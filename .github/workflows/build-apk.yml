@@ -34,10 +34,11 @@ jobs:
           test -f android/app/google-services.json
           echo "Firebase config file found"
 
-      - name: Configure Firebase Gradle plugin
+      - name: Configure Firebase and package name
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           settings = Path("android/settings.gradle.kts")
           app = Path("android/app/build.gradle.kts")
@@ -46,20 +47,39 @@ jobs:
               raise SystemExit("Android Gradle files not found")
 
           s = settings.read_text()
-          s = s.replace(
-              "plugins {",
-              'plugins {\n    id("com.google.gms.google-services") version "4.6.0" apply false',
-              1
-          )
+
+          if 'id("com.google.gms.google-services")' not in s:
+              s = s.replace(
+                  "plugins {",
+                  'plugins {\n    id("com.google.gms.google-services") version "4.6.0" apply false',
+                  1
+              )
+
           settings.write_text(s)
 
           a = app.read_text()
-          a = a.replace(
-              "plugins {",
-              'plugins {\n    id("com.google.gms.google-services")',
-              1
+
+          if 'id("com.google.gms.google-services")' not in a:
+              a = a.replace(
+                  "plugins {",
+                  'plugins {\n    id("com.google.gms.google-services")',
+                  1
+              )
+
+          a, count = re.subn(
+              r'applicationId\s*=\s*"[^"]+"',
+              'applicationId = "com.hapitash.app"',
+              a,
+              count=1
           )
+
+          if count != 1:
+              raise SystemExit("Could not set Android applicationId")
+
           app.write_text(a)
+
+          print("Firebase Gradle plugin configured")
+          print("Application ID: com.hapitash.app")
           PY
 
       - name: Install dependencies
