@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "579036574703",
+    "project_id": "hapi-tash-5c13a",
+    "storage_bucket": "hapi-tash-5c13a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:579036574703:android:5d908ed70fb5af93edfc1a",
+        "android_client_info": {
+          "package_name": "com.hapitash.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA4MthNi784xwRkO3l0WCibrg3P_jvavfk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
