@@ -1,7 +1,12 @@
-// ignore_for_file: deprecated_member_use
-import 'package:flutter/material.dart';
 
-void main() => runApp(const HapiTashApp());
+import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  runApp(const HapiTashApp());
+}
 
 const Color blueDark = Color(0xFF064A96);
 const Color blueMid = Color(0xFF0868B8);
@@ -78,6 +83,7 @@ class _HapiTashMainScreenState extends State<HapiTashMainScreen> {
             child: Row(
               children: List.generate(labels.length, (index) {
                 final selected = selectedIndex == index;
+
                 return Expanded(
                   child: InkWell(
                     onTap: () => setState(() => selectedIndex = index),
@@ -99,8 +105,9 @@ class _HapiTashMainScreenState extends State<HapiTashMainScreen> {
                                 ? Colors.white
                                 : const Color(0xFFB9DDF7),
                             fontSize: 10,
-                            fontWeight:
-                                selected ? FontWeight.w800 : FontWeight.w500,
+                            fontWeight: selected
+                                ? FontWeight.w800
+                                : FontWeight.w500,
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -129,25 +136,29 @@ class EmptyBluePage extends StatelessWidget {
   const EmptyBluePage({super.key});
 
   @override
-  Widget build(BuildContext context) => const DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [blueDark, blueMid, blueLight],
-            stops: [0.0, 0.52, 1.0],
-          ),
+  Widget build(BuildContext context) {
+    return const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [blueDark, blueMid, blueLight],
+          stops: [0.0, 0.52, 1.0],
         ),
-        child: SizedBox.expand(),
-      );
+      ),
+      child: SizedBox.expand(),
+    );
+  }
 }
 
 class EmptyWhitePage extends StatelessWidget {
   const EmptyWhitePage({super.key});
 
   @override
-  Widget build(BuildContext context) => const ColoredBox(
-        color: Colors.white,
-        child: SizedBox.expand(),
-      );
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: Colors.white,
+      child: SizedBox.expand(),
+    );
+  }
 }
