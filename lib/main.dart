@@ -1533,7 +1533,7 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
             const Text('COUNTRY', style: TextStyle(color: Color(0xFF173653), fontWeight: FontWeight.w900, fontSize: 12)),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
-              value: country,
+              initialValue: country,
               isExpanded: true,
               decoration: InputDecoration(filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
               items: countries.map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis))).toList(),
@@ -1578,7 +1578,7 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
   }
 
   Widget _dateDropdown(String label, String value, List<String> values, ValueChanged<String?> onChanged) => DropdownButtonFormField<String>(
-    value: values.contains(value) ? value : null,
+    initialValue: values.contains(value) ? value : null,
     isExpanded: true,
     decoration: InputDecoration(hintText: label, filled: true, fillColor: Colors.white, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12), border: OutlineInputBorder(borderRadius: BorderRadius.circular(11))),
     items: values.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
