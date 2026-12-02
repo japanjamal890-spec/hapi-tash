@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -188,6 +189,8 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
         return 'Please check your internet connection and try again.';
       case 'operation-not-allowed':
         return 'Please enable the required sign-in provider in Firebase Console.';
+      case 'account-exists-with-different-credential':
+        return 'An account already exists with this email using another login method.';
       default:
         return error.message ?? 'Authentication failed. Please try again.';
     }
@@ -240,7 +243,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
     }
   }
 
-  // Google Sign-In connected with Firebase Authentication.
+  // Google Sign-In with Firebase.
   Future<void> _googleSignIn() async {
     if (isLoading) return;
 
@@ -250,7 +253,6 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
       final GoogleSignInAccount? googleUser =
           await GoogleSignIn().signIn();
 
-      // Stop if the user closes the Google account picker.
       if (googleUser == null) return;
 
       final GoogleSignInAuthentication googleAuth =
@@ -275,6 +277,61 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
       _showMessage(_friendlyAuthError(error));
     } catch (_) {
       _showMessage('Google Sign-In failed. Please try again.');
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
+  // Facebook Login with Firebase Authentication.
+  Future<void> _facebookSignIn() async {
+    if (isLoading) return;
+
+    setState(() => isLoading = true);
+
+    try {
+      final LoginResult result = await FacebookAuth.instance.login(
+        permissions: ['email', 'public_profile'],
+      );
+
+      if (result.status != LoginStatus.success) {
+        if (result.status == LoginStatus.cancelled) {
+          _showMessage('Facebook login was cancelled.');
+        } else {
+          _showMessage(
+            result.message ?? 'Facebook Login failed. Please try again.',
+          );
+        }
+        return;
+      }
+
+      final accessToken = result.accessToken;
+
+      if (accessToken == null) {
+        _showMessage('Facebook access token was not received.');
+        return;
+      }
+
+      final OAuthCredential credential =
+          FacebookAuthProvider.credential(
+        accessToken.tokenString,
+      );
+
+      await FirebaseAuth.instance.signInWithCredential(credential);
+
+      if (!mounted) return;
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => const HapiTashMainScreen(),
+        ),
+        (route) => false,
+      );
+    } on FirebaseAuthException catch (error) {
+      _showMessage(_friendlyAuthError(error));
+    } catch (_) {
+      _showMessage(
+        'Facebook Sign-In failed. Please check your connection and try again.',
+      );
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
@@ -546,7 +603,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                               label: 'Continue with Facebook',
                               icon: Icons.facebook_rounded,
                               iconColor: const Color(0xFF1877F2),
-                              onTap: () => showComingSoon('Facebook Login'),
+                              onTap: _facebookSignIn,
                             ),
                             const SizedBox(height: 10),
                             _socialButton(
@@ -821,7 +878,6 @@ class HapiGradientBackground extends StatelessWidget {
   }
 }
 
-// Existing six-page Hapi Tash structure is kept.
 class HapiTashMainScreen extends StatefulWidget {
   const HapiTashMainScreen({super.key});
 
