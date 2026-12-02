@@ -10,8 +10,20 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+
   cupertino_icons: ^1.0.8
+
+  # Firebase
   firebase_core: ^4.2.1
+  firebase_auth: ^6.4.0
+
+  # Google Sign-In
+  google_sign_in: ^6.2.2
+
+  # Facebook Sign-In
+  flutter_facebook_auth: ^7.3.2
+
+  # UI
   material_ui: ^1.12.0
 
 dev_dependencies:
