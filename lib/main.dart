@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,9 +49,11 @@ class _SplashScreenState extends State<SplashScreen> {
     super.initState();
     Future<void>.delayed(const Duration(seconds: 5), () {
       if (!mounted) return;
+      final user = FirebaseAuth.instance.currentUser;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
-          builder: (_) => const WelcomeAuthScreen(),
+          builder: (_) =>
+              user == null ? const WelcomeAuthScreen() : const HapiTashMainScreen(),
         ),
       );
     });
@@ -129,7 +132,9 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
   bool showSignUp = true;
   bool obscurePassword = true;
   bool obscureConfirmPassword = true;
+  bool isLoading = false;
 
+  final _formKey = GlobalKey<FormState>();
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
@@ -144,13 +149,88 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
     super.dispose();
   }
 
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
+  String _friendlyAuthError(FirebaseAuthException error) {
+    switch (error.code) {
+      case 'email-already-in-use':
+        return 'Is email par pehle se account bana hua hai. Login karein.';
+      case 'invalid-email':
+        return 'Email address sahi nahi hai.';
+      case 'weak-password':
+        return 'Password kam az kam 6 characters ka hona chahiye.';
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Email ya password ghalat hai.';
+      case 'user-disabled':
+        return 'Yeh account disable hai. Support se rabta karein.';
+      case 'too-many-requests':
+        return 'Bohat zyada koshishen hui hain. Kuch dair baad dobara try karein.';
+      case 'network-request-failed':
+        return 'Internet connection check karein aur dobara try karein.';
+      case 'operation-not-allowed':
+        return 'Firebase Console mein Email/Password sign-in enable karein.';
+      default:
+        return error.message ?? 'Authentication mein masla aaya. Dobara try karein.';
+    }
+  }
+
+  Future<void> _submitEmailAuth() async {
+    FocusScope.of(context).unfocus();
+
+    if (!_formKey.currentState!.validate()) return;
+
+    if (showSignUp &&
+        passwordController.text != confirmPasswordController.text) {
+      _showMessage('Dono passwords match nahi karte.');
+      return;
+    }
+
+    setState(() => isLoading = true);
+
+    try {
+      final auth = FirebaseAuth.instance;
+      if (showSignUp) {
+        await auth.createUserWithEmailAndPassword(
+          email: emailController.text.trim(),
+          password: passwordController.text,
+        );
+      } else {
+        await auth.signInWithEmailAndPassword(
+          email: emailController.text.trim(),
+          password: passwordController.text,
+        );
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => const HapiTashMainScreen(),
+        ),
+        (route) => false,
+      );
+    } on FirebaseAuthException catch (error) {
+      _showMessage(_friendlyAuthError(error));
+    } catch (error) {
+      _showMessage('Kuch masla aaya. Internet check karke dobara try karein.');
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
   void showComingSoon(String method) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$method setup aglay step mein connect hoga.'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    _showMessage('$method aglay step mein connect hoga.');
   }
 
   @override
@@ -199,170 +279,213 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                           ),
                         ],
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Text(
-                            'Welcome to Hapi Tash',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: blueDark,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            showSignUp
-                                ? 'Create your account and join the fun'
-                                : 'Login to continue your journey',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Color(0xFF68778A),
-                              fontSize: 12,
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEAF3FC),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              children: [
-                                _modeTab('Sign Up', showSignUp, () {
-                                  setState(() => showSignUp = true);
-                                }),
-                                _modeTab('Login', !showSignUp, () {
-                                  setState(() => showSignUp = false);
-                                }),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          _field(
-                            controller: emailController,
-                            label: 'Email address',
-                            hint: 'Enter your email',
-                            icon: Icons.email_outlined,
-                            keyboardType: TextInputType.emailAddress,
-                          ),
-                          const SizedBox(height: 12),
-                          _field(
-                            controller: passwordController,
-                            label: 'Password',
-                            hint: showSignUp
-                                ? 'Create a password'
-                                : 'Enter your password',
-                            icon: Icons.lock_outline_rounded,
-                            obscure: obscurePassword,
-                            suffix: IconButton(
-                              onPressed: () => setState(
-                                () => obscurePassword = !obscurePassword,
-                              ),
-                              icon: Icon(
-                                obscurePassword
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
-                                color: const Color(0xFF718096),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text(
+                              'Welcome to Hapi Tash',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: blueDark,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w900,
                               ),
                             ),
-                          ),
-                          if (showSignUp) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              showSignUp
+                                  ? 'Create your account and join the fun'
+                                  : 'Login to continue your journey',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Color(0xFF68778A),
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEAF3FC),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Row(
+                                children: [
+                                  _modeTab('Sign Up', showSignUp, () {
+                                    setState(() => showSignUp = true);
+                                  }),
+                                  _modeTab('Login', !showSignUp, () {
+                                    setState(() => showSignUp = false);
+                                  }),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            _field(
+                              controller: emailController,
+                              label: 'Email address',
+                              hint: 'Enter your email',
+                              icon: Icons.email_outlined,
+                              keyboardType: TextInputType.emailAddress,
+                              validator: (value) {
+                                final email = (value ?? '').trim();
+                                if (email.isEmpty) return 'Email enter karein.';
+                                if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                    .hasMatch(email)) {
+                                  return 'Valid email address enter karein.';
+                                }
+                                return null;
+                              },
+                            ),
                             const SizedBox(height: 12),
                             _field(
-                              controller: confirmPasswordController,
-                              label: 'Confirm password',
-                              hint: 'Enter password again',
-                              icon: Icons.verified_user_outlined,
-                              obscure: obscureConfirmPassword,
+                              controller: passwordController,
+                              label: 'Password',
+                              hint: showSignUp
+                                  ? 'Create a password'
+                                  : 'Enter your password',
+                              icon: Icons.lock_outline_rounded,
+                              obscure: obscurePassword,
                               suffix: IconButton(
                                 onPressed: () => setState(
-                                  () => obscureConfirmPassword =
-                                      !obscureConfirmPassword,
+                                  () => obscurePassword = !obscurePassword,
                                 ),
                                 icon: Icon(
-                                  obscureConfirmPassword
+                                  obscurePassword
                                       ? Icons.visibility_off_outlined
                                       : Icons.visibility_outlined,
                                   color: const Color(0xFF718096),
                                 ),
                               ),
+                              validator: (value) {
+                                if ((value ?? '').isEmpty) {
+                                  return 'Password enter karein.';
+                                }
+                                if (showSignUp && value!.length < 6) {
+                                  return 'Password kam az kam 6 characters ka ho.';
+                                }
+                                return null;
+                              },
                             ),
-                          ],
-                          if (!showSignUp)
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton(
-                                onPressed: () => showComingSoon('Password reset'),
-                                child: const Text('Forgot password?'),
-                              ),
-                            ),
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            height: 52,
-                            child: FilledButton(
-                              onPressed: () => showComingSoon(
-                                showSignUp ? 'Email Sign Up' : 'Email Login',
-                              ),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: blueMid,
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              child: Text(
-                                showSignUp ? 'CREATE ACCOUNT' : 'LOGIN',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 1,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          const Row(
-                            children: [
-                              Expanded(child: Divider(color: Color(0xFFDCE5EF))),
-                              Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 12),
-                                child: Text(
-                                  'OR CONTINUE WITH',
-                                  style: TextStyle(
-                                    color: Color(0xFF8290A1),
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1,
+                            if (showSignUp) ...[
+                              const SizedBox(height: 12),
+                              _field(
+                                controller: confirmPasswordController,
+                                label: 'Confirm password',
+                                hint: 'Enter password again',
+                                icon: Icons.verified_user_outlined,
+                                obscure: obscureConfirmPassword,
+                                suffix: IconButton(
+                                  onPressed: () => setState(
+                                    () => obscureConfirmPassword =
+                                        !obscureConfirmPassword,
+                                  ),
+                                  icon: Icon(
+                                    obscureConfirmPassword
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                    color: const Color(0xFF718096),
                                   ),
                                 ),
+                                validator: (value) {
+                                  if ((value ?? '').isEmpty) {
+                                    return 'Password dobara enter karein.';
+                                  }
+                                  if (value != passwordController.text) {
+                                    return 'Dono passwords match nahi karte.';
+                                  }
+                                  return null;
+                                },
                               ),
-                              Expanded(child: Divider(color: Color(0xFFDCE5EF))),
                             ],
-                          ),
-                          const SizedBox(height: 15),
-                          _socialButton(
-                            label: 'Continue with Google',
-                            icon: Icons.g_mobiledata_rounded,
-                            iconColor: const Color(0xFF4285F4),
-                            onTap: () => showComingSoon('Google Login'),
-                          ),
-                          const SizedBox(height: 10),
-                          _socialButton(
-                            label: 'Continue with Facebook',
-                            icon: Icons.facebook_rounded,
-                            iconColor: const Color(0xFF1877F2),
-                            onTap: () => showComingSoon('Facebook Login'),
-                          ),
-                          const SizedBox(height: 10),
-                          _socialButton(
-                            label: 'Continue with Mobile OTP',
-                            icon: Icons.phone_android_rounded,
-                            iconColor: blueMid,
-                            onTap: () => _showPhoneDialog(),
-                          ),
-                        ],
+                            if (!showSignUp)
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: isLoading ? null : _resetPassword,
+                                  child: const Text('Forgot password?'),
+                                ),
+                              ),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              height: 52,
+                              child: FilledButton(
+                                onPressed: isLoading ? null : _submitEmailAuth,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: blueMid,
+                                  foregroundColor: Colors.white,
+                                  disabledBackgroundColor: blueMid.withValues(alpha: 0.6),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                child: isLoading
+                                    ? const SizedBox(
+                                        width: 23,
+                                        height: 23,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.5,
+                                          valueColor:
+                                              AlwaysStoppedAnimation<Color>(
+                                            Colors.white,
+                                          ),
+                                        ),
+                                      )
+                                    : Text(
+                                        showSignUp
+                                            ? 'CREATE ACCOUNT'
+                                            : 'LOGIN',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 1,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            const Row(
+                              children: [
+                                Expanded(child: Divider(color: Color(0xFFDCE5EF))),
+                                Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 12),
+                                  child: Text(
+                                    'OR CONTINUE WITH',
+                                    style: TextStyle(
+                                      color: Color(0xFF8290A1),
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 1,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(child: Divider(color: Color(0xFFDCE5EF))),
+                              ],
+                            ),
+                            const SizedBox(height: 15),
+                            _socialButton(
+                              label: 'Continue with Google',
+                              icon: Icons.g_mobiledata_rounded,
+                              iconColor: const Color(0xFF4285F4),
+                              onTap: () => showComingSoon('Google Login'),
+                            ),
+                            const SizedBox(height: 10),
+                            _socialButton(
+                              label: 'Continue with Facebook',
+                              icon: Icons.facebook_rounded,
+                              iconColor: const Color(0xFF1877F2),
+                              onTap: () => showComingSoon('Facebook Login'),
+                            ),
+                            const SizedBox(height: 10),
+                            _socialButton(
+                              label: 'Continue with Mobile OTP',
+                              icon: Icons.phone_android_rounded,
+                              iconColor: blueMid,
+                              onTap: () => _showPhoneDialog(),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(height: 18),
@@ -384,10 +507,31 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
     );
   }
 
+  Future<void> _resetPassword() async {
+    final email = emailController.text.trim();
+    if (email.isEmpty ||
+        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      _showMessage('Password reset ke liye pehle valid email enter karein.');
+      return;
+    }
+
+    setState(() => isLoading = true);
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      _showMessage('Password reset email bhej di gayi hai. Inbox check karein.');
+    } on FirebaseAuthException catch (error) {
+      _showMessage(_friendlyAuthError(error));
+    } catch (_) {
+      _showMessage('Password reset email nahi bheji ja saki. Dobara try karein.');
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
   Widget _modeTab(String title, bool selected, VoidCallback onTap) {
     return Expanded(
       child: GestureDetector(
-        onTap: onTap,
+        onTap: isLoading ? null : onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 11),
@@ -416,6 +560,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
     TextInputType? keyboardType,
     bool obscure = false,
     Widget? suffix,
+    String? Function(String?)? validator,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -429,10 +574,12 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
           ),
         ),
         const SizedBox(height: 7),
-        TextField(
+        TextFormField(
           controller: controller,
           keyboardType: keyboardType,
           obscureText: obscure,
+          validator: validator,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           style: const TextStyle(color: blueDark, fontSize: 14),
           decoration: InputDecoration(
             hintText: hint,
@@ -455,6 +602,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
               borderRadius: BorderRadius.circular(13),
               borderSide: const BorderSide(color: aqua, width: 1.6),
             ),
+            errorMaxLines: 2,
           ),
         ),
       ],
@@ -470,7 +618,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
     return SizedBox(
       height: 49,
       child: OutlinedButton(
-        onPressed: onTap,
+        onPressed: isLoading ? null : onTap,
         style: OutlinedButton.styleFrom(
           foregroundColor: blueDark,
           side: const BorderSide(color: Color(0xFFDCE5EF)),
@@ -585,8 +733,7 @@ class HapiGradientBackground extends StatelessWidget {
   }
 }
 
-
-// Existing six-page Hapi Tash structure is kept for the next authentication step.
+// Existing six-page Hapi Tash structure is kept.
 class HapiTashMainScreen extends StatefulWidget {
   const HapiTashMainScreen({super.key});
 
