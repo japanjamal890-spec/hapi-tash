@@ -164,25 +164,25 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
   String _friendlyAuthError(FirebaseAuthException error) {
     switch (error.code) {
       case 'email-already-in-use':
-        return 'Is email par pehle se account bana hua hai. Login karein.';
+        return 'An account already exists with this email. Please log in.';
       case 'invalid-email':
-        return 'Email address sahi nahi hai.';
+        return 'The email address is invalid.';
       case 'weak-password':
-        return 'Password kam az kam 6 characters ka hona chahiye.';
+        return 'The password must be at least 6 characters long.';
       case 'user-not-found':
       case 'wrong-password':
       case 'invalid-credential':
-        return 'Email ya password ghalat hai.';
+        return 'The email or password is incorrect.';
       case 'user-disabled':
-        return 'Yeh account disable hai. Support se rabta karein.';
+        return 'This account has been disabled. Please contact support.';
       case 'too-many-requests':
-        return 'Bohat zyada koshishen hui hain. Kuch dair baad dobara try karein.';
+        return 'Too many attempts. Please try again later.';
       case 'network-request-failed':
-        return 'Internet connection check karein aur dobara try karein.';
+        return 'Please check your internet connection and try again.';
       case 'operation-not-allowed':
-        return 'Firebase Console mein Email/Password sign-in enable karein.';
+        return 'Please enable Email/Password sign-in in the Firebase Console.';
       default:
-        return error.message ?? 'Authentication mein masla aaya. Dobara try karein.';
+        return error.message ?? 'Authentication failed. Please try again.';
     }
   }
 
@@ -193,7 +193,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
 
     if (showSignUp &&
         passwordController.text != confirmPasswordController.text) {
-      _showMessage('Dono passwords match nahi karte.');
+      _showMessage('The passwords do not match.');
       return;
     }
 
@@ -223,14 +223,14 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
     } on FirebaseAuthException catch (error) {
       _showMessage(_friendlyAuthError(error));
     } catch (error) {
-      _showMessage('Kuch masla aaya. Internet check karke dobara try karein.');
+      _showMessage('Something went wrong. Please check your internet connection and try again.');
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
   }
 
   void showComingSoon(String method) {
-    _showMessage('$method aglay step mein connect hoga.');
+    _showMessage('$method will be connected in a future update.');
   }
 
   @override
@@ -331,10 +331,10 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                               keyboardType: TextInputType.emailAddress,
                               validator: (value) {
                                 final email = (value ?? '').trim();
-                                if (email.isEmpty) return 'Email enter karein.';
+                                if (email.isEmpty) return 'Please enter your email address.';
                                 if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
                                     .hasMatch(email)) {
-                                  return 'Valid email address enter karein.';
+                                  return 'Please enter a valid email address.';
                                 }
                                 return null;
                               },
@@ -361,10 +361,10 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                               ),
                               validator: (value) {
                                 if ((value ?? '').isEmpty) {
-                                  return 'Password enter karein.';
+                                  return 'Please enter your password.';
                                 }
                                 if (showSignUp && value!.length < 6) {
-                                  return 'Password kam az kam 6 characters ka ho.';
+                                  return 'Password must be at least 6 characters long.';
                                 }
                                 return null;
                               },
@@ -391,10 +391,10 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                                 ),
                                 validator: (value) {
                                   if ((value ?? '').isEmpty) {
-                                    return 'Password dobara enter karein.';
+                                    return 'Please enter your password again.';
                                   }
                                   if (value != passwordController.text) {
-                                    return 'Dono passwords match nahi karte.';
+                                    return 'The passwords do not match.';
                                   }
                                   return null;
                                 },
@@ -511,18 +511,18 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
     final email = emailController.text.trim();
     if (email.isEmpty ||
         !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-      _showMessage('Password reset ke liye pehle valid email enter karein.');
+      _showMessage('Enter a valid email address first to reset your password.');
       return;
     }
 
     setState(() => isLoading = true);
     try {
       await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
-      _showMessage('Password reset email bhej di gayi hai. Inbox check karein.');
+      _showMessage('A password reset email has been sent. Please check your inbox.');
     } on FirebaseAuthException catch (error) {
       _showMessage(_friendlyAuthError(error));
     } catch (_) {
-      _showMessage('Password reset email nahi bheji ja saki. Dobara try karein.');
+      _showMessage('The password reset email could not be sent. Please try again.');
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
