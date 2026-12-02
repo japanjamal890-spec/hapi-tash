@@ -12,7 +12,20 @@
           "package_name": "com.hapitash.app"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "579036574703-pn80db7r8u1ekc4gip08kk9rue7035iq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hapitash.app",
+            "certificate_hash": "b957a4173e581a790d7f1ab5c3d03c7a9a5704c3"
+          }
+        },
+        {
+          "client_id": "579036574703-c0203kpgphg365htvf61nr24k7pj3092.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyA4MthNi784xwRkO3l0WCibrg3P_jvavfk"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "579036574703-c0203kpgphg365htvf61nr24k7pj3092.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
