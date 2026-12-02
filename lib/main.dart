@@ -10,26 +10,583 @@ Future<void> main() async {
 const Color blueDark = Color(0xFF064A96);
 const Color blueMid = Color(0xFF0868B8);
 const Color blueLight = Color(0xFF087ACB);
+const Color aqua = Color(0xFF35C9E8);
+const Color gold = Color(0xFFFFD166);
 
 class HapiTashApp extends StatelessWidget {
   const HapiTashApp({super.key});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'Hapi Tash',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          scaffoldBackgroundColor: blueDark,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: blueMid,
-            brightness: Brightness.dark,
-          ),
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Hapi Tash',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: blueMid,
+          brightness: Brightness.light,
         ),
-        home: const HapiTashMainScreen(),
-      );
+        scaffoldBackgroundColor: Colors.white,
+        fontFamily: 'Roboto',
+      ),
+      home: const SplashScreen(),
+    );
+  }
 }
 
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> {
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.delayed(const Duration(seconds: 5), () {
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => const WelcomeAuthScreen(),
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: HapiGradientBackground(
+        child: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 28),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Spacer(),
+                  HapiLogo(size: 112),
+                  SizedBox(height: 22),
+                  Text(
+                    'HAPI TASH',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 34,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 3.2,
+                    ),
+                  ),
+                  SizedBox(height: 12),
+                  Text(
+                    'Get Chat Friend Party Game',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color(0xFFE4F7FF),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                  Spacer(),
+                  SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 3,
+                      valueColor: AlwaysStoppedAnimation<Color>(aqua),
+                    ),
+                  ),
+                  SizedBox(height: 18),
+                  Text(
+                    'Loading your experience...',
+                    style: TextStyle(
+                      color: Color(0xFFD5ECFF),
+                      fontSize: 12,
+                    ),
+                  ),
+                  SizedBox(height: 34),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class WelcomeAuthScreen extends StatefulWidget {
+  const WelcomeAuthScreen({super.key});
+
+  @override
+  State<WelcomeAuthScreen> createState() => _WelcomeAuthScreenState();
+}
+
+class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
+  bool showSignUp = true;
+  bool obscurePassword = true;
+  bool obscureConfirmPassword = true;
+
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
+  final confirmPasswordController = TextEditingController();
+  final phoneController = TextEditingController();
+
+  @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    confirmPasswordController.dispose();
+    phoneController.dispose();
+    super.dispose();
+  }
+
+  void showComingSoon(String method) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$method setup aglay step mein connect hoga.'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: HapiGradientBackground(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 20, 22, 28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  children: [
+                    const HapiLogo(size: 76),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'HAPI TASH',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 29,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 2.5,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    const Text(
+                      'Get Chat Friend Party Game',
+                      style: TextStyle(
+                        color: Color(0xFFE4F7FF),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 26),
+                    Container(
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(26),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.16),
+                            blurRadius: 26,
+                            offset: const Offset(0, 12),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text(
+                            'Welcome to Hapi Tash',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: blueDark,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            showSignUp
+                                ? 'Create your account and join the fun'
+                                : 'Login to continue your journey',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Color(0xFF68778A),
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEAF3FC),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              children: [
+                                _modeTab('Sign Up', showSignUp, () {
+                                  setState(() => showSignUp = true);
+                                }),
+                                _modeTab('Login', !showSignUp, () {
+                                  setState(() => showSignUp = false);
+                                }),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          _field(
+                            controller: emailController,
+                            label: 'Email address',
+                            hint: 'Enter your email',
+                            icon: Icons.email_outlined,
+                            keyboardType: TextInputType.emailAddress,
+                          ),
+                          const SizedBox(height: 12),
+                          _field(
+                            controller: passwordController,
+                            label: 'Password',
+                            hint: showSignUp
+                                ? 'Create a password'
+                                : 'Enter your password',
+                            icon: Icons.lock_outline_rounded,
+                            obscure: obscurePassword,
+                            suffix: IconButton(
+                              onPressed: () => setState(
+                                () => obscurePassword = !obscurePassword,
+                              ),
+                              icon: Icon(
+                                obscurePassword
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                color: const Color(0xFF718096),
+                              ),
+                            ),
+                          ),
+                          if (showSignUp) ...[
+                            const SizedBox(height: 12),
+                            _field(
+                              controller: confirmPasswordController,
+                              label: 'Confirm password',
+                              hint: 'Enter password again',
+                              icon: Icons.verified_user_outlined,
+                              obscure: obscureConfirmPassword,
+                              suffix: IconButton(
+                                onPressed: () => setState(
+                                  () => obscureConfirmPassword =
+                                      !obscureConfirmPassword,
+                                ),
+                                icon: Icon(
+                                  obscureConfirmPassword
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  color: const Color(0xFF718096),
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (!showSignUp)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: () => showComingSoon('Password reset'),
+                                child: const Text('Forgot password?'),
+                              ),
+                            ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            height: 52,
+                            child: FilledButton(
+                              onPressed: () => showComingSoon(
+                                showSignUp ? 'Email Sign Up' : 'Email Login',
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: blueMid,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              child: Text(
+                                showSignUp ? 'CREATE ACCOUNT' : 'LOGIN',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 1,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          const Row(
+                            children: [
+                              Expanded(child: Divider(color: Color(0xFFDCE5EF))),
+                              Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 12),
+                                child: Text(
+                                  'OR CONTINUE WITH',
+                                  style: TextStyle(
+                                    color: Color(0xFF8290A1),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1,
+                                  ),
+                                ),
+                              ),
+                              Expanded(child: Divider(color: Color(0xFFDCE5EF))),
+                            ],
+                          ),
+                          const SizedBox(height: 15),
+                          _socialButton(
+                            label: 'Continue with Google',
+                            icon: Icons.g_mobiledata_rounded,
+                            iconColor: const Color(0xFF4285F4),
+                            onTap: () => showComingSoon('Google Login'),
+                          ),
+                          const SizedBox(height: 10),
+                          _socialButton(
+                            label: 'Continue with Facebook',
+                            icon: Icons.facebook_rounded,
+                            iconColor: const Color(0xFF1877F2),
+                            onTap: () => showComingSoon('Facebook Login'),
+                          ),
+                          const SizedBox(height: 10),
+                          _socialButton(
+                            label: 'Continue with Mobile OTP',
+                            icon: Icons.phone_android_rounded,
+                            iconColor: blueMid,
+                            onTap: () => _showPhoneDialog(),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    const Text(
+                      'By continuing, you agree to our Terms & Privacy Policy.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Color(0xFFD5ECFF),
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _modeTab(String title, bool selected, VoidCallback onTap) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(
+            color: selected ? blueMid : Colors.transparent,
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Text(
+            title,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: selected ? Colors.white : blueDark,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _field({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+    TextInputType? keyboardType,
+    bool obscure = false,
+    Widget? suffix,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: blueDark,
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 7),
+        TextField(
+          controller: controller,
+          keyboardType: keyboardType,
+          obscureText: obscure,
+          style: const TextStyle(color: blueDark, fontSize: 14),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: const TextStyle(color: Color(0xFF9AA8B8), fontSize: 13),
+            prefixIcon: Icon(icon, color: blueMid, size: 20),
+            suffixIcon: suffix,
+            filled: true,
+            fillColor: const Color(0xFFF5F8FC),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: const BorderSide(color: Color(0xFFE0E8F1)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: const BorderSide(color: Color(0xFFE0E8F1)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(13),
+              borderSide: const BorderSide(color: aqua, width: 1.6),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _socialButton({
+    required String label,
+    required IconData icon,
+    required Color iconColor,
+    required VoidCallback onTap,
+  }) {
+    return SizedBox(
+      height: 49,
+      child: OutlinedButton(
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: blueDark,
+          side: const BorderSide(color: Color(0xFFDCE5EF)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(13),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: iconColor, size: 25),
+            const SizedBox(width: 10),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showPhoneDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Mobile OTP Login'),
+          content: TextField(
+            controller: phoneController,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(
+              hintText: 'e.g. +971 5X XXX XXXX',
+              prefixIcon: Icon(Icons.phone_android),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('CANCEL'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                showComingSoon('Mobile OTP');
+              },
+              child: const Text('CONTINUE'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class HapiLogo extends StatelessWidget {
+  const HapiLogo({super.key, this.size = 90});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [aqua, Color(0xFF1685D0), blueDark],
+        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: 3),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.20),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Icon(
+        Icons.forum_rounded,
+        color: Colors.white,
+        size: size * 0.48,
+      ),
+    );
+  }
+}
+
+class HapiGradientBackground extends StatelessWidget {
+  const HapiGradientBackground({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [blueDark, blueMid, blueLight],
+          stops: [0.0, 0.55, 1.0],
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+
+// Existing six-page Hapi Tash structure is kept for the next authentication step.
 class HapiTashMainScreen extends StatefulWidget {
   const HapiTashMainScreen({super.key});
 
@@ -82,7 +639,6 @@ class _HapiTashMainScreenState extends State<HapiTashMainScreen> {
             child: Row(
               children: List.generate(labels.length, (index) {
                 final selected = selectedIndex == index;
-
                 return Expanded(
                   child: InkWell(
                     onTap: () => setState(() => selectedIndex = index),
