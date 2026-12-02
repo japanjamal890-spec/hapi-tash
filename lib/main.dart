@@ -1098,9 +1098,11 @@ class _HapiTashMainScreenState extends State<HapiTashMainScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: selectedIndex == 4 || selectedIndex == 5
-          ? const EmptyWhitePage()
-          : const EmptyBluePage(),
+      body: selectedIndex == 5
+          ? const HapiProfilePage()
+          : selectedIndex == 4
+              ? const EmptyWhitePage()
+              : const EmptyBluePage(),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
@@ -1172,6 +1174,418 @@ class _HapiTashMainScreenState extends State<HapiTashMainScreen> {
     );
   }
 }
+
+
+
+// ============================================================
+// HAPI TASH PROFILE + EDIT PROFILE
+// Profile details are currently held in this screen's state.
+// Secure permanent public-ID allocation and cloud profile
+// persistence will be connected after backend/rules are ready.
+// ============================================================
+
+class HapiProfilePage extends StatefulWidget {
+  const HapiProfilePage({super.key});
+
+  @override
+  State<HapiProfilePage> createState() => _HapiProfilePageState();
+}
+
+class _HapiProfilePageState extends State<HapiProfilePage> {
+  String displayName = FirebaseAuth.instance.currentUser?.displayName ?? 'Hapi Tash User';
+  String bio = 'Hey! I am on Hapi Tash.';
+  String gender = 'Non';
+  String country = 'United Arab Emirates';
+  String birthDate = 'Not set';
+  String publicId = 'ID PENDING';
+  String? photoUrl;
+
+  void _openEdit() async {
+    final result = await Navigator.of(context).push<ProfileEditResult>(
+      MaterialPageRoute(
+        builder: (_) => EditHapiProfilePage(
+          name: displayName,
+          bio: bio,
+          gender: gender,
+          country: country,
+          birthDate: birthDate,
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      displayName = result.name;
+      bio = result.bio;
+      gender = result.gender;
+      country = result.country;
+      birthDate = result.birthDate;
+    });
+    try {
+      await FirebaseAuth.instance.currentUser?.updateDisplayName(displayName);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    final emailName = user?.email?.split('@').first;
+    final name = displayName == 'Hapi Tash User' && emailName != null
+        ? emailName
+        : displayName;
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4F8FC),
+      body: SafeArea(
+        child: CustomScrollView(
+          slivers: [
+            SliverAppBar(
+              pinned: true,
+              backgroundColor: blueDark,
+              foregroundColor: Colors.white,
+              title: const Text('My Profile', style: TextStyle(fontWeight: FontWeight.w900)),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: TextButton.icon(
+                    onPressed: _openEdit,
+                    icon: const Icon(Icons.edit_outlined, color: Colors.white, size: 18),
+                    label: const Text('Edit Profile', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+              ],
+            ),
+            SliverToBoxAdapter(
+              child: Column(
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(18, 26, 18, 22),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [blueDark, blueMid, blueLight],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 86, height: 86,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Colors.white,
+                                border: Border.all(color: gold, width: 3),
+                                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .2), blurRadius: 12)],
+                              ),
+                              child: photoUrl != null
+                                  ? ClipOval(child: Image.network(photoUrl!, fit: BoxFit.cover))
+                                  : const Icon(Icons.person, color: blueDark, size: 48),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+                                  const SizedBox(height: 9),
+                                  const Text('USER ID', style: TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+                                  const SizedBox(height: 4),
+                                  _PublicIdBadge(value: publicId, premium: publicId == '111123' || publicId == '111124'),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(bio, style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4)),
+                        ),
+                        const SizedBox(height: 18),
+                        Container(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .13), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white24)),
+                          child: const Row(
+                            children: [
+                              _ProfileStat(value: '0', label: 'Followers'),
+                              _ProfileStat(value: '0', label: 'Following'),
+                              _ProfileStat(value: '0', label: 'Visitors'),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _sectionHeading('PROFILE COLLECTION'),
+                        const SizedBox(height: 10),
+                        _ProfileMenuTile(icon: Icons.style_rounded, title: 'Card', subtitle: 'Choose your card style', onTap: () => _comingSoon(context, 'Card')),
+                        _ProfileMenuTile(icon: Icons.crop_portrait_rounded, title: 'Frame', subtitle: 'Profile picture frames', onTap: () => _comingSoon(context, 'Frame')),
+                        _ProfileMenuTile(icon: Icons.palette_rounded, title: 'Themes', subtitle: 'Personalise your profile', onTap: () => _comingSoon(context, 'Themes')),
+                        _ProfileMenuTile(icon: Icons.auto_awesome_rounded, title: 'Ornament', subtitle: 'Decorative profile effects', onTap: () => _comingSoon(context, 'Ornament')),
+                        _ProfileMenuTile(icon: Icons.login_rounded, title: 'Entry', subtitle: 'Room entry effects', onTap: () => _comingSoon(context, 'Entry')),
+                        _ProfileMenuTile(icon: Icons.account_balance_wallet_rounded, title: 'My Wallet', subtitle: 'Wallet overview', onTap: () => _comingSoon(context, 'My Wallet')),
+                        const SizedBox(height: 12),
+                        _sectionHeading('BADGES'),
+                        const SizedBox(height: 10),
+                        _ProfileMenuTile(icon: Icons.card_giftcard_rounded, title: 'Gifting Badge', onTap: () => _comingSoon(context, 'Gifting Badge')),
+                        _ProfileMenuTile(icon: Icons.workspace_premium_rounded, title: 'Royal Badge', onTap: () => _comingSoon(context, 'Royal Badge')),
+                        _ProfileMenuTile(icon: Icons.diamond_rounded, title: 'HVIP', onTap: () => _comingSoon(context, 'HVIP')),
+                        _ProfileMenuTile(icon: Icons.monetization_on_rounded, title: 'Money Badge', onTap: () => _comingSoon(context, 'Money Badge')),
+                        _ProfileMenuTile(icon: Icons.sports_esports_rounded, title: 'Game Badge', onTap: () => _comingSoon(context, 'Game Badge')),
+                        _ProfileMenuTile(icon: Icons.meeting_room_rounded, title: 'Room Badge', onTap: () => _comingSoon(context, 'Room Badge')),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileStat extends StatelessWidget {
+  const _ProfileStat({required this.value, required this.label});
+  final String value;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Column(children: [
+      Text(value, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 3),
+      Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600)),
+    ]),
+  );
+}
+
+class _PublicIdBadge extends StatefulWidget {
+  const _PublicIdBadge({required this.value, required this.premium});
+  final String value;
+  final bool premium;
+  @override
+  State<_PublicIdBadge> createState() => _PublicIdBadgeState();
+}
+
+class _PublicIdBadgeState extends State<_PublicIdBadge> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200))..repeat();
+  @override
+  void dispose() { _controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.premium) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), borderRadius: BorderRadius.circular(7), border: Border.all(color: Colors.white54)),
+        child: Text(widget.value, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+      );
+    }
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (_, child) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [Color(0xFFFFF2A6), Color(0xFFFFC928), Color(0xFFFFE98A), Color(0xFFD58A00)]),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFFFFECA0), width: 2),
+          boxShadow: [BoxShadow(color: gold.withValues(alpha: .35 + (_controller.value * .35)), blurRadius: 9 + _controller.value * 12)],
+        ),
+        child: ShaderMask(
+          shaderCallback: (bounds) => LinearGradient(
+            begin: Alignment(-1.5 + 3 * _controller.value, 0),
+            end: Alignment(-.5 + 3 * _controller.value, 0),
+            colors: const [Color(0xFF9B4D00), Color(0xFFFFFDE0), Color(0xFF9B4D00)],
+          ).createShader(bounds),
+          child: Text(widget.value, style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: 2, shadows: [Shadow(color: Colors.brown, blurRadius: 3, offset: Offset(1, 2))])),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileMenuTile extends StatelessWidget {
+  const _ProfileMenuTile({required this.icon, required this.title, this.subtitle, required this.onTap});
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0xFFDCE8F4)), boxShadow: [BoxShadow(color: blueDark.withValues(alpha: .07), blurRadius: 10, offset: const Offset(0, 3))]),
+    child: ListTile(
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
+      leading: Container(width: 42, height: 42, decoration: BoxDecoration(gradient: const LinearGradient(colors: [blueDark, blueMid]), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: Colors.white, size: 22)),
+      title: Text(title, style: const TextStyle(color: Color(0xFF173653), fontWeight: FontWeight.w900, fontSize: 14)),
+      subtitle: subtitle == null ? null : Text(subtitle!, style: const TextStyle(color: Colors.black54, fontSize: 11)),
+      trailing: const Icon(Icons.chevron_right_rounded, color: blueMid),
+    ),
+  );
+}
+
+Widget _sectionHeading(String text) => Container(
+  width: double.infinity,
+  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+  decoration: BoxDecoration(gradient: const LinearGradient(colors: [blueDark, blueMid]), borderRadius: BorderRadius.circular(10)),
+  child: Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1.2, fontSize: 12)),
+);
+
+void _comingSoon(BuildContext context, String item) {
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$item will be available in a future update.')));
+}
+
+class ProfileEditResult {
+  ProfileEditResult({required this.name, required this.bio, required this.gender, required this.country, required this.birthDate});
+  final String name, bio, gender, country, birthDate;
+}
+
+class EditHapiProfilePage extends StatefulWidget {
+  const EditHapiProfilePage({super.key, required this.name, required this.bio, required this.gender, required this.country, required this.birthDate});
+  final String name, bio, gender, country, birthDate;
+  @override
+  State<EditHapiProfilePage> createState() => _EditHapiProfilePageState();
+}
+
+class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
+  late final nameController = TextEditingController(text: widget.name);
+  late final bioController = TextEditingController(text: widget.bio);
+  late String gender = widget.gender;
+  late String country = widget.country;
+  late String day = widget.birthDate == 'Not set' ? 'Day' : widget.birthDate.split('/')[0];
+  late String month = widget.birthDate == 'Not set' ? 'Month' : widget.birthDate.split('/')[1];
+  late String year = widget.birthDate == 'Not set' ? 'Year' : widget.birthDate.split('/')[2];
+
+  static const countries = <String>[
+    '🇦🇫 Afghanistan','🇦🇱 Albania','🇩🇿 Algeria','🇦🇷 Argentina','🇦🇺 Australia','🇦🇹 Austria','🇧🇭 Bahrain','🇧🇩 Bangladesh','🇧🇪 Belgium','🇧🇷 Brazil',
+    '🇨🇦 Canada','🇨🇱 Chile','🇨🇳 China','🇨🇴 Colombia','🇩🇰 Denmark','🇪🇬 Egypt','🇫🇮 Finland','🇫🇷 France','🇩🇪 Germany','🇬🇷 Greece',
+    '🇭🇰 Hong Kong','🇮🇳 India','🇮🇩 Indonesia','🇮🇷 Iran','🇮🇶 Iraq','🇮🇪 Ireland','🇮🇹 Italy','🇯🇵 Japan','🇯🇴 Jordan','🇰🇪 Kenya',
+    '🇰🇼 Kuwait','🇱🇧 Lebanon','🇱🇾 Libya','🇲🇾 Malaysia','🇲🇻 Maldives','🇲🇽 Mexico','🇲🇦 Morocco','🇳🇵 Nepal','🇳🇱 Netherlands','🇳🇿 New Zealand',
+    '🇳🇬 Nigeria','🇳🇴 Norway','🇴🇲 Oman','🇵🇰 Pakistan','🇵🇸 Palestine','🇵🇭 Philippines','🇵🇱 Poland','🇵🇹 Portugal','🇶🇦 Qatar','🇷🇴 Romania',
+    '🇷🇺 Russia','🇸🇦 Saudi Arabia','🇷🇸 Serbia','🇸🇬 Singapore','🇿🇦 South Africa','🇰🇷 South Korea','🇪🇸 Spain','🇱🇰 Sri Lanka','🇸🇪 Sweden','🇨🇭 Switzerland',
+    '🇸🇾 Syria','🇹🇼 Taiwan','🇹🇭 Thailand','🇹🇳 Tunisia','🇹🇷 Turkey','🇺🇦 Ukraine','🇦🇪 United Arab Emirates','🇬🇧 United Kingdom','🇺🇸 United States','🇺🇿 Uzbekistan',
+    '🇻🇳 Vietnam','🇾🇪 Yemen','🇦🇲 Armenia','🇦🇿 Azerbaijan','🇧🇹 Bhutan','🇧🇴 Bolivia','🇧🇬 Bulgaria','🇰🇭 Cambodia','🇨🇷 Costa Rica','🇭🇷 Croatia',
+    '🇨🇾 Cyprus','🇨🇿 Czechia','🇪🇹 Ethiopia','🇬🇪 Georgia','🇬🇭 Ghana','🇭🇺 Hungary','🇮🇸 Iceland','🇯🇲 Jamaica','🇱🇦 Laos','🇱🇺 Luxembourg',
+  ];
+
+  @override
+  void dispose() { nameController.dispose(); bioController.dispose(); super.dispose(); }
+
+  Widget _input(String label, TextEditingController controller, {int maxLines = 1}) => Padding(
+    padding: const EdgeInsets.only(bottom: 15),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: const TextStyle(color: Color(0xFF173653), fontWeight: FontWeight.w900, fontSize: 12)),
+      const SizedBox(height: 7),
+      TextField(controller: controller, maxLines: maxLines, style: const TextStyle(color: Color(0xFF173653)), decoration: InputDecoration(filled: true, fillColor: Colors.white, contentPadding: const EdgeInsets.all(14), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFDCE8F4))), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFDCE8F4))))),
+    ]),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final days = List.generate(31, (i) => '${i + 1}');
+    final months = List.generate(12, (i) => '${i + 1}');
+    final years = List.generate(100, (i) => '${DateTime.now().year - i}');
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4F8FC),
+      appBar: AppBar(backgroundColor: blueDark, foregroundColor: Colors.white, title: const Text('Edit Profile', style: TextStyle(fontWeight: FontWeight.w900))),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 30),
+          children: [
+            Center(
+              child: Column(children: [
+                Container(width: 94, height: 94, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, border: Border.all(color: blueMid, width: 2)), child: const Icon(Icons.person, size: 54, color: blueMid)),
+                TextButton.icon(onPressed: () => _comingSoon(context, 'Change DP'), icon: const Icon(Icons.camera_alt_rounded), label: const Text('Change DP')),
+              ]),
+            ),
+            _input('NAME', nameController),
+            _input('BIO', bioController, maxLines: 3),
+            const Text('GENDER', style: TextStyle(color: Color(0xFF173653), fontWeight: FontWeight.w900, fontSize: 12)),
+            const SizedBox(height: 8),
+            Row(children: [
+              _genderChoice('Male', Icons.male, const Color(0xFF2584E8), const Color(0xFFE7F1FF)),
+              const SizedBox(width: 8),
+              _genderChoice('Female', Icons.female, const Color(0xFFE66CA8), const Color(0xFFFCE8F1)),
+              const SizedBox(width: 8),
+              _genderChoice('Non', null, const Color(0xFF496174), const Color(0xFFEAF0F5)),
+            ]),
+            const SizedBox(height: 17),
+            const Text('DATE OF BIRTH', style: TextStyle(color: Color(0xFF173653), fontWeight: FontWeight.w900, fontSize: 12)),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: _dateDropdown('Date', day, days, (v) => setState(() => day = v!))),
+              const SizedBox(width: 8),
+              Expanded(child: _dateDropdown('Month', month, months, (v) => setState(() => month = v!))),
+              const SizedBox(width: 8),
+              Expanded(child: _dateDropdown('Year', year, years, (v) => setState(() => year = v!))),
+            ]),
+            const SizedBox(height: 17),
+            const Text('COUNTRY', style: TextStyle(color: Color(0xFF173653), fontWeight: FontWeight.w900, fontSize: 12)),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              value: country,
+              isExpanded: true,
+              decoration: InputDecoration(filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+              items: countries.map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis))).toList(),
+              onChanged: (v) => setState(() => country = v!),
+            ),
+            const SizedBox(height: 22),
+            SizedBox(height: 52, child: FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: blueMid, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
+              onPressed: () {
+                if (nameController.text.trim().isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter your name.')));
+                  return;
+                }
+                final dob = day == 'Day' || month == 'Month' || year == 'Year' ? 'Not set' : '$day/$month/$year';
+                Navigator.pop(context, ProfileEditResult(name: nameController.text.trim(), bio: bioController.text.trim(), gender: gender, country: country, birthDate: dob));
+              },
+              child: const Text('SAVE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+            )),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _genderChoice(String label, IconData? icon, Color color, Color bg) {
+    final selected = gender == label;
+    return Expanded(child: InkWell(
+      onTap: () => setState(() => gender = label),
+      borderRadius: BorderRadius.circular(12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: BoxDecoration(color: selected ? bg : Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: selected ? color : const Color(0xFFDCE8F4), width: selected ? 1.8 : 1)),
+        child: Column(children: [
+          if (icon != null) Icon(icon, color: color, size: 25),
+          if (icon == null) const SizedBox(height: 25),
+          const SizedBox(height: 4),
+          Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 12)),
+        ]),
+      ),
+    ));
+  }
+
+  Widget _dateDropdown(String label, String value, List<String> values, ValueChanged<String?> onChanged) => DropdownButtonFormField<String>(
+    value: values.contains(value) ? value : null,
+    isExpanded: true,
+    decoration: InputDecoration(hintText: label, filled: true, fillColor: Colors.white, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12), border: OutlineInputBorder(borderRadius: BorderRadius.circular(11))),
+    items: values.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+    onChanged: onChanged,
+  );
+}
+
 
 // EMPTY BLUE PAGES
 class EmptyBluePage extends StatelessWidget {
