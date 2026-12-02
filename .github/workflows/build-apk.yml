@@ -82,6 +82,72 @@ jobs:
           print("Application ID: com.hapitash.app")
           PY
 
+      - name: Configure Facebook Android SDK
+        env:
+          FACEBOOK_CLIENT_TOKEN: ${{ secrets.FACEBOOK_CLIENT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          from xml.sax.saxutils import escape
+
+          app_id = "4584915768439919"
+          token = os.environ.get("FACEBOOK_CLIENT_TOKEN", "").strip()
+
+          if not token:
+              raise SystemExit("FACEBOOK_CLIENT_TOKEN GitHub Secret is missing")
+
+          values = Path("android/app/src/main/res/values")
+          values.mkdir(parents=True, exist_ok=True)
+
+          strings = values / "strings.xml"
+          strings.write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources>\n'
+              f'    <string name="facebook_app_id">{app_id}</string>\n'
+              f'    <string name="facebook_client_token">{escape(token)}</string>\n'
+              '</resources>\n'
+          )
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+
+          if "android.permission.INTERNET" not in content:
+              content = content.replace(
+                  "<application",
+                  '<uses-permission android:name="android.permission.INTERNET" />\n'
+                  '    <application',
+                  1
+              )
+
+          if "com.facebook.katana.provider.PlatformProvider" not in content:
+              content = content.replace(
+                  "<application",
+                  '<queries>\n'
+                  '        <provider android:authorities="com.facebook.katana.provider.PlatformProvider" />\n'
+                  '    </queries>\n'
+                  '    <application',
+                  1
+              )
+
+          if "com.facebook.sdk.ApplicationId" not in content:
+              content = re.sub(
+                  r'(<application\b[^>]*>)',
+                  r'\1\n'
+                  '        <meta-data android:name="com.facebook.sdk.ApplicationId" android:value="@string/facebook_app_id" />\n'
+                  '        <meta-data android:name="com.facebook.sdk.ClientToken" android:value="@string/facebook_client_token" />',
+                  content,
+                  count=1
+              )
+
+          manifest.write_text(content)
+
+          print("Facebook App ID configured")
+          print("Facebook Client Token configured securely")
+          print("Facebook Android Manifest configured")
+          PY
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -118,10 +184,8 @@ jobs:
             | openssl sha1 -binary \
             | openssl base64)
 
-          echo "================================"
           echo "FACEBOOK ANDROID KEY HASH:"
           echo "$KEY_HASH"
-          echo "================================"
 
       - name: Generate SHA-1 fingerprint
         run: |
