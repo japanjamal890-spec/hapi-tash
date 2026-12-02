@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
+import 'profile_api.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -203,6 +204,19 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
     );
   }
 
+  // Create the cloud profile once, or load the existing one for this Firebase UID.
+  // The backend keeps the same public ID on every later login.
+  Future<void> _createCloudProfileAndContinue() async {
+    try {
+      await ProfileApi.createOrGetMyProfile();
+      _goToHome();
+    } catch (error) {
+      _showMessage(
+        'Login successful, but profile setup failed. Please check your connection and try again.',
+      );
+    }
+  }
+
   // EMAIL SIGN UP AND LOGIN
   Future<void> _submitEmailAuth() async {
     FocusScope.of(context).unfocus();
@@ -232,7 +246,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
         );
       }
 
-      _goToHome();
+      await _createCloudProfileAndContinue();
     } on FirebaseAuthException catch (error) {
       _showMessage(_friendlyAuthError(error));
     } catch (_) {
@@ -264,7 +278,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
 
       await FirebaseAuth.instance.signInWithCredential(credential);
 
-      _goToHome();
+      await _createCloudProfileAndContinue();
     } on FirebaseAuthException catch (error) {
       _showMessage(_friendlyAuthError(error));
     } catch (_) {
@@ -310,7 +324,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
 
       await FirebaseAuth.instance.signInWithCredential(credential);
 
-      _goToHome();
+      await _createCloudProfileAndContinue();
     } on FirebaseAuthException catch (error) {
       _showMessage(_friendlyAuthError(error));
     } catch (_) {
@@ -1179,9 +1193,7 @@ class _HapiTashMainScreenState extends State<HapiTashMainScreen> {
 
 // ============================================================
 // HAPI TASH PROFILE + EDIT PROFILE
-// Profile details are currently held in this screen's state.
-// Secure permanent public-ID allocation and cloud profile
-// persistence will be connected after backend/rules are ready.
+// Profile details and public ID are loaded from the Cloudflare API.
 // ============================================================
 
 class HapiProfilePage extends StatefulWidget {
@@ -1197,8 +1209,52 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
   String gender = 'Non';
   String country = 'United Arab Emirates';
   String birthDate = 'Not set';
-  String publicId = 'ID PENDING';
+  String publicId = 'Loading...';
   String? photoUrl;
+  bool isProfileLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCloudProfile();
+  }
+
+  String _stringValue(Map<String, dynamic> profile, List<String> keys, String fallback) {
+    for (final key in keys) {
+      final value = profile[key];
+      if (value != null && value.toString().trim().isNotEmpty) {
+        return value.toString();
+      }
+    }
+    return fallback;
+  }
+
+  Future<void> _loadCloudProfile() async {
+    try {
+      final profile = await ProfileApi.createOrGetMyProfile();
+      if (!mounted) return;
+      setState(() {
+        displayName = _stringValue(profile, ['name'], displayName);
+        bio = _stringValue(profile, ['bio'], bio);
+        gender = _stringValue(profile, ['gender'], gender);
+        country = _stringValue(profile, ['country'], country);
+        birthDate = _stringValue(profile, ['birth_date', 'birthDate'], birthDate);
+        publicId = _stringValue(profile, ['public_id', 'publicId'], 'ID PENDING');
+        photoUrl = _stringValue(profile, ['photo_url', 'photoUrl'], photoUrl ?? '');
+        if (photoUrl != null && photoUrl!.isEmpty) photoUrl = null;
+        isProfileLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        publicId = 'ID PENDING';
+        isProfileLoading = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile load nahi ho saka. Internet check karke dobara try karein.')),
+      );
+    }
+  }
 
   void _openEdit() async {
     final result = await Navigator.of(context).push<ProfileEditResult>(
@@ -1542,13 +1598,26 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
             const SizedBox(height: 22),
             SizedBox(height: 52, child: FilledButton(
               style: FilledButton.styleFrom(backgroundColor: blueMid, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
-              onPressed: () {
+              onPressed: () async {
                 if (nameController.text.trim().isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter your name.')));
                   return;
                 }
                 final dob = day == 'Day' || month == 'Month' || year == 'Year' ? 'Not set' : '$day/$month/$year';
-                Navigator.pop(context, ProfileEditResult(name: nameController.text.trim(), bio: bioController.text.trim(), gender: gender, country: country, birthDate: dob));
+                try {
+                  await ProfileApi.updateMyProfile(fields: {
+                    'name': nameController.text.trim(),
+                    'bio': bioController.text.trim(),
+                    'gender': gender,
+                    'country': country,
+                    'birthDate': dob,
+                  });
+                  if (!context.mounted) return;
+                  Navigator.pop(context, ProfileEditResult(name: nameController.text.trim(), bio: bioController.text.trim(), gender: gender, country: country, birthDate: dob));
+                } catch (_) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile save nahi hua. Internet check karke dobara try karein.')));
+                }
               },
               child: const Text('SAVE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2)),
             )),
