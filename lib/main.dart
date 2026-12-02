@@ -1,6 +1,8 @@
+
 import 'package:material_ui/material_ui.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,13 +49,17 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
+
     Future<void>.delayed(const Duration(seconds: 5), () {
       if (!mounted) return;
+
       final user = FirebaseAuth.instance.currentUser;
+
       Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              user == null ? const WelcomeAuthScreen() : const HapiTashMainScreen(),
+          builder: (_) => user == null
+              ? const WelcomeAuthScreen()
+              : const HapiTashMainScreen(),
         ),
       );
     });
@@ -151,6 +157,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -180,7 +187,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
       case 'network-request-failed':
         return 'Please check your internet connection and try again.';
       case 'operation-not-allowed':
-        return 'Please enable Email/Password sign-in in the Firebase Console.';
+        return 'Please enable the required sign-in provider in Firebase Console.';
       default:
         return error.message ?? 'Authentication failed. Please try again.';
     }
@@ -201,6 +208,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
 
     try {
       final auth = FirebaseAuth.instance;
+
       if (showSignUp) {
         await auth.createUserWithEmailAndPassword(
           email: emailController.text.trim(),
@@ -214,6 +222,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
       }
 
       if (!mounted) return;
+
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute<void>(
           builder: (_) => const HapiTashMainScreen(),
@@ -222,8 +231,50 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
       );
     } on FirebaseAuthException catch (error) {
       _showMessage(_friendlyAuthError(error));
-    } catch (error) {
-      _showMessage('Something went wrong. Please check your internet connection and try again.');
+    } catch (_) {
+      _showMessage(
+        'Something went wrong. Please check your internet connection and try again.',
+      );
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
+  // Google Sign-In connected with Firebase Authentication.
+  Future<void> _googleSignIn() async {
+    if (isLoading) return;
+
+    setState(() => isLoading = true);
+
+    try {
+      final GoogleSignInAccount? googleUser =
+          await GoogleSignIn().signIn();
+
+      // Stop if the user closes the Google account picker.
+      if (googleUser == null) return;
+
+      final GoogleSignInAuthentication googleAuth =
+          await googleUser.authentication;
+
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+
+      await FirebaseAuth.instance.signInWithCredential(credential);
+
+      if (!mounted) return;
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => const HapiTashMainScreen(),
+        ),
+        (route) => false,
+      );
+    } on FirebaseAuthException catch (error) {
+      _showMessage(_friendlyAuthError(error));
+    } catch (_) {
+      _showMessage('Google Sign-In failed. Please try again.');
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
@@ -331,11 +382,17 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                               keyboardType: TextInputType.emailAddress,
                               validator: (value) {
                                 final email = (value ?? '').trim();
-                                if (email.isEmpty) return 'Please enter your email address.';
-                                if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                                    .hasMatch(email)) {
+
+                                if (email.isEmpty) {
+                                  return 'Please enter your email address.';
+                                }
+
+                                if (!RegExp(
+                                  r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                                ).hasMatch(email)) {
                                   return 'Please enter a valid email address.';
                                 }
+
                                 return null;
                               },
                             ),
@@ -363,9 +420,11 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                                 if ((value ?? '').isEmpty) {
                                   return 'Please enter your password.';
                                 }
+
                                 if (showSignUp && value!.length < 6) {
                                   return 'Password must be at least 6 characters long.';
                                 }
+
                                 return null;
                               },
                             ),
@@ -393,9 +452,11 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                                   if ((value ?? '').isEmpty) {
                                     return 'Please enter your password again.';
                                   }
+
                                   if (value != passwordController.text) {
                                     return 'The passwords do not match.';
                                   }
+
                                   return null;
                                 },
                               ),
@@ -412,11 +473,13 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                             SizedBox(
                               height: 52,
                               child: FilledButton(
-                                onPressed: isLoading ? null : _submitEmailAuth,
+                                onPressed:
+                                    isLoading ? null : _submitEmailAuth,
                                 style: FilledButton.styleFrom(
                                   backgroundColor: blueMid,
                                   foregroundColor: Colors.white,
-                                  disabledBackgroundColor: blueMid.withValues(alpha: 0.6),
+                                  disabledBackgroundColor:
+                                      blueMid.withValues(alpha: 0.6),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(14),
                                   ),
@@ -447,7 +510,11 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                             const SizedBox(height: 18),
                             const Row(
                               children: [
-                                Expanded(child: Divider(color: Color(0xFFDCE5EF))),
+                                Expanded(
+                                  child: Divider(
+                                    color: Color(0xFFDCE5EF),
+                                  ),
+                                ),
                                 Padding(
                                   padding: EdgeInsets.symmetric(horizontal: 12),
                                   child: Text(
@@ -460,7 +527,11 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                                     ),
                                   ),
                                 ),
-                                Expanded(child: Divider(color: Color(0xFFDCE5EF))),
+                                Expanded(
+                                  child: Divider(
+                                    color: Color(0xFFDCE5EF),
+                                  ),
+                                ),
                               ],
                             ),
                             const SizedBox(height: 15),
@@ -468,7 +539,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                               label: 'Continue with Google',
                               icon: Icons.g_mobiledata_rounded,
                               iconColor: const Color(0xFF4285F4),
-                              onTap: () => showComingSoon('Google Login'),
+                              onTap: _googleSignIn,
                             ),
                             const SizedBox(height: 10),
                             _socialButton(
@@ -482,7 +553,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                               label: 'Continue with Mobile OTP',
                               icon: Icons.phone_android_rounded,
                               iconColor: blueMid,
-                              onTap: () => _showPhoneDialog(),
+                              onTap: _showPhoneDialog,
                             ),
                           ],
                         ),
@@ -509,20 +580,29 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
 
   Future<void> _resetPassword() async {
     final email = emailController.text.trim();
+
     if (email.isEmpty ||
         !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-      _showMessage('Enter a valid email address first to reset your password.');
+      _showMessage(
+        'Enter a valid email address first to reset your password.',
+      );
       return;
     }
 
     setState(() => isLoading = true);
+
     try {
       await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
-      _showMessage('A password reset email has been sent. Please check your inbox.');
+
+      _showMessage(
+        'A password reset email has been sent. Please check your inbox.',
+      );
     } on FirebaseAuthException catch (error) {
       _showMessage(_friendlyAuthError(error));
     } catch (_) {
-      _showMessage('The password reset email could not be sent. Please try again.');
+      _showMessage(
+        'The password reset email could not be sent. Please try again.',
+      );
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
@@ -583,13 +663,18 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
           style: const TextStyle(color: blueDark, fontSize: 14),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: const TextStyle(color: Color(0xFF9AA8B8), fontSize: 13),
+            hintStyle: const TextStyle(
+              color: Color(0xFF9AA8B8),
+              fontSize: 13,
+            ),
             prefixIcon: Icon(icon, color: blueMid, size: 20),
             suffixIcon: suffix,
             filled: true,
             fillColor: const Color(0xFFF5F8FC),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 15,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(13),
               borderSide: const BorderSide(color: Color(0xFFE0E8F1)),
@@ -694,7 +779,10 @@ class HapiLogo extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [aqua, Color(0xFF1685D0), blueDark],
         ),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: 3),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.85),
+          width: 3,
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.20),
@@ -786,6 +874,7 @@ class _HapiTashMainScreenState extends State<HapiTashMainScreen> {
             child: Row(
               children: List.generate(labels.length, (index) {
                 final selected = selectedIndex == index;
+
                 return Expanded(
                   child: InkWell(
                     onTap: () => setState(() => selectedIndex = index),
