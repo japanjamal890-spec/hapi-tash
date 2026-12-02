@@ -85,6 +85,11 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Generate SHA-1 fingerprint
+        run: |
+          cd android
+          ./gradlew signingReport
+
       - name: Generate app launcher icon
         run: dart run flutter_launcher_icons
 
