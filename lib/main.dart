@@ -1480,12 +1480,17 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
       if (cropped == null || !mounted) return null;
 
       final appDirectory = await getApplicationDocumentsDirectory();
-      final permanentLocalCopy = File(
-        '${appDirectory.path}/hapi_profile_dp.png',
-      );
+      final uid = FirebaseAuth.instance.currentUser!.uid;
+
+final permanentLocalCopy = File(
+  '${appDirectory.path}/hapi_profile_dp_$uid.png',
+);
       await cropped.copy(permanentLocalCopy.path);
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('hapi_tash_local_dp_path', permanentLocalCopy.path);
+      await prefs.setString(
+  'hapi_tash_local_dp_path_$uid',
+  permanentLocalCopy.path,
+);
       if (!mounted) return null;
       setState(() => localDpFile = permanentLocalCopy);
       ScaffoldMessenger.of(context).showSnackBar(
