@@ -213,35 +213,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
   }
 
   
-Future<void> _showProviderIdentity(String providerLabel) async {
-  final user = FirebaseAuth.instance.currentUser;
-  if (user == null || !mounted) return;
 
-  final providers = user.providerData
-      .map((provider) => provider.providerId)
-      .toSet()
-      .join(', ');
-
-  await showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (dialogContext) => AlertDialog(
-      backgroundColor: panelBlack,
-      title: Text('$providerLabel identity check',
-          style: const TextStyle(color: gold)),
-      content: SelectableText(
-        'Firebase UID:\n${user.uid}\n\nLinked providers:\n${providers.isEmpty ? 'none' : providers}',
-        style: const TextStyle(color: Colors.white, height: 1.5),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('CONTINUE', style: TextStyle(color: aqua)),
-        ),
-      ],
-    ),
-  );
-}
 
 
   // Create the cloud profile once, or load the existing one for this Firebase UID.
