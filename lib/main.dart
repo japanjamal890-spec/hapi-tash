@@ -285,6 +285,11 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
       );
 
       await FirebaseAuth.instance.signInWithCredential(credential);
+      final user = FirebaseAuth.instance.currentUser!;
+debugPrint('GOOGLE UID: ${user.uid}');
+debugPrint(
+  'GOOGLE PROVIDERS: ${user.providerData.map((p) => p.providerId).toList()}',
+);
 
       await _createCloudProfileAndContinue();
     } on FirebaseAuthException catch (error) {
