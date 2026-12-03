@@ -28,6 +28,9 @@ dependencies:
   # UI
   material_ui: ^1.12.0
 
+  # Gallery / Profile Picture
+  image_picker: ^1.1.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
