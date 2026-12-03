@@ -285,11 +285,6 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
       );
 
       await FirebaseAuth.instance.signInWithCredential(credential);
-      final user = FirebaseAuth.instance.currentUser!;
-debugPrint('GOOGLE UID: ${user.uid}');
-debugPrint(
-  'GOOGLE PROVIDERS: ${user.providerData.map((p) => p.providerId).toList()}',
-);
 
       await _createCloudProfileAndContinue();
     } on FirebaseAuthException catch (error) {
@@ -1454,8 +1449,10 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
 
   Future<void> _loadSavedLocalDp() async {
     try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
       final prefs = await SharedPreferences.getInstance();
-      final savedPath = prefs.getString('hapi_tash_local_dp_path');
+      final savedPath = prefs.getString('hapi_tash_local_dp_path_${user.uid}');
       if (savedPath == null || savedPath.isEmpty) return;
       final savedFile = File(savedPath);
       if (await savedFile.exists() && mounted) {
@@ -1479,18 +1476,19 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
       );
       if (cropped == null || !mounted) return null;
 
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return null;
       final appDirectory = await getApplicationDocumentsDirectory();
-      final uid = FirebaseAuth.instance.currentUser!.uid;
-
-final permanentLocalCopy = File(
-  '${appDirectory.path}/hapi_profile_dp_$uid.png',
-);
+      // A unique filename prevents Flutter's image cache from showing an old DP.
+      final permanentLocalCopy = File(
+        '${appDirectory.path}/hapi_profile_dp_${user.uid}_${DateTime.now().microsecondsSinceEpoch}.png',
+      );
       await cropped.copy(permanentLocalCopy.path);
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
-  'hapi_tash_local_dp_path_$uid',
-  permanentLocalCopy.path,
-);
+        'hapi_tash_local_dp_path_${user.uid}',
+        permanentLocalCopy.path,
+      );
       if (!mounted) return null;
       setState(() => localDpFile = permanentLocalCopy);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1593,9 +1591,9 @@ final permanentLocalCopy = File(
                               ),
                               child: ClipOval(
                                 child: localDpFile != null
-                                    ? Image.file(localDpFile!, fit: BoxFit.cover, width: 86, height: 86)
+                                    ? Image.file(localDpFile!, fit: BoxFit.contain, width: 86, height: 86)
                                     : photoUrl != null
-                                        ? Image.network(photoUrl!, fit: BoxFit.cover, width: 86, height: 86)
+                                        ? Image.network(photoUrl!, fit: BoxFit.contain, width: 86, height: 86)
                                         : const Icon(Icons.person, color: blueDark, size: 48),
                               ),
                             ),
@@ -1868,9 +1866,9 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
                   decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, border: Border.all(color: blueMid, width: 2)),
                   child: ClipOval(
                     child: _previewDpFile != null
-                        ? Image.file(_previewDpFile!, fit: BoxFit.cover)
+                        ? Image.file(_previewDpFile!, fit: BoxFit.contain)
                         : (widget.initialPhotoUrl != null && widget.initialPhotoUrl!.isNotEmpty)
-                            ? Image.network(widget.initialPhotoUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.person, size: 54, color: blueMid))
+                            ? Image.network(widget.initialPhotoUrl!, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Icon(Icons.person, size: 54, color: blueMid))
                             : const Icon(Icons.person, size: 54, color: blueMid),
                   ),
                 ),
@@ -2067,7 +2065,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(18, 14, 18, 12),
                 child: Text(
-                  'Move the photo and pinch to zoom. Keep the part you want inside the square.',
+                  'The full gallery photo appears first. Pinch to zoom in or out, then move it if needed.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Colors.white,
@@ -2094,31 +2092,34 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
                             RepaintBoundary(
                               key: _cropKey,
                               child: ClipRect(
-                                child: InteractiveViewer(
-                                  transformationController:
-                                      _transformController,
-                                  minScale: 1,
-                                  maxScale: 5,
-                                  panEnabled: true,
-                                  scaleEnabled: true,
-                                  boundaryMargin: const EdgeInsets.all(400),
-                                  onInteractionUpdate: (details) {
-                                    setState(() {
-                                      _scale = _transformController.value
-                                          .getMaxScaleOnAxis();
-                                    });
-                                  },
-                                  child: SizedBox.square(
-                                    dimension: side,
-                                    child: Image.file(
-                                      widget.imageFile,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (context, error, stack) =>
-                                          const Center(
-                                        child: Icon(
-                                          Icons.broken_image_rounded,
-                                          color: Colors.white,
-                                          size: 48,
+                                child: ColoredBox(
+                                  color: Colors.white,
+                                  child: InteractiveViewer(
+                                    transformationController:
+                                        _transformController,
+                                    minScale: 0.5,
+                                    maxScale: 5,
+                                    panEnabled: true,
+                                    scaleEnabled: true,
+                                    boundaryMargin: const EdgeInsets.all(400),
+                                    onInteractionUpdate: (details) {
+                                      setState(() {
+                                        _scale = _transformController.value
+                                            .getMaxScaleOnAxis();
+                                      });
+                                    },
+                                    child: SizedBox.square(
+                                      dimension: side,
+                                      child: Image.file(
+                                        widget.imageFile,
+                                        fit: BoxFit.contain,
+                                        errorBuilder: (context, error, stack) =>
+                                            const Center(
+                                          child: Icon(
+                                            Icons.broken_image_rounded,
+                                            color: Colors.white,
+                                            size: 48,
+                                          ),
                                         ),
                                       ),
                                     ),
