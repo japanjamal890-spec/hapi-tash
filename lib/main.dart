@@ -2015,31 +2015,73 @@ class _AccountInformationPageState
     final currentController = TextEditingController();
 
     final currentPassword = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Verify Your Account'),
-        content: TextField(
-          controller: currentController,
-          obscureText: true,
-          decoration: const InputDecoration(
-            labelText: 'Current Password',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('CANCEL'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(
-              ctx,
-              currentController.text,
+  context: context,
+  builder: (ctx) => Dialog(
+    insetPadding: const EdgeInsets.symmetric(
+      horizontal: 20,
+      vertical: 24,
+    ),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Verify Your Account',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 21,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-            child: const Text('VERIFY'),
-          ),
-        ],
+            const SizedBox(height: 24),
+            TextField(
+              controller: currentController,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: 'Current Password',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 28),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('CANCEL'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.black,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 14,
+                      ),
+                    ),
+                    onPressed: () => Navigator.pop(
+                      ctx,
+                      currentController.text,
+                    ),
+                    child: const Text('VERIFY'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
-    );
+    ),
+  ),
+);
 
     currentController.dispose();
 
