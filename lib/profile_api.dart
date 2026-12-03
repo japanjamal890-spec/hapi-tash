@@ -3,10 +3,60 @@ import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 class ProfileApi {
   static const String baseUrl =
       'https://hapi-tash-api.hamzajarar67.workers.dev';
+
+  static String _cacheKey(String uid) =>
+      'hapi_tash_profile_cache_$uid';
+
+  static Future<void> cacheMyProfile(
+    Map<String, dynamic> profile,
+  ) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setString(
+      _cacheKey(user.uid),
+      jsonEncode(profile),
+    );
+  }
+
+  static Future<Map<String, dynamic>?> getCachedMyProfile() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return null;
+
+    final prefs = await SharedPreferences.getInstance();
+    final cached = prefs.getString(_cacheKey(user.uid));
+
+    if (cached == null || cached.isEmpty) return null;
+
+    try {
+      final decoded = jsonDecode(cached);
+
+      if (decoded is Map) {
+        return Map<String, dynamic>.from(decoded);
+      }
+    } catch (_) {
+      return null;
+    }
+
+    return null;
+  }
+
+  static Future<String?> getCachedPublicId() async {
+    final profile = await getCachedMyProfile();
+
+    final id = profile?['public_id'] ?? profile?['publicId'];
+
+    if (id == null || id.toString().isEmpty) return null;
+
+    return id.toString();
+  }
 
   static Future<Map<String, dynamic>> createOrGetMyProfile() async {
     final user = FirebaseAuth.instance.currentUser;
@@ -42,7 +92,12 @@ class ProfileApi {
       );
     }
 
-    return Map<String, dynamic>.from(data['profile'] as Map);
+    final profile =
+        Map<String, dynamic>.from(data['profile'] as Map);
+
+    await cacheMyProfile(profile);
+
+    return profile;
   }
 
   static Future<Map<String, dynamic>> updateMyProfile({
@@ -78,6 +133,11 @@ class ProfileApi {
       );
     }
 
-    return Map<String, dynamic>.from(data['profile'] as Map);
+    final profile =
+        Map<String, dynamic>.from(data['profile'] as Map);
+
+    await cacheMyProfile(profile);
+
+    return profile;
   }
 }
