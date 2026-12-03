@@ -13,6 +13,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'profile_api.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1850,6 +1851,9 @@ class _AccountInformationPageState
       return;
     }
 
+    
+
+
     final newController = TextEditingController();
     final confirmController = TextEditingController();
 
@@ -2068,6 +2072,32 @@ class _AccountInformationPageState
     );
   }
 
+Future<void> _openGooglePasswordSettings() async {
+  final uri = Uri.parse(
+    'https://myaccount.google.com/signinoptions/password',
+  );
+
+  try {
+    final opened = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
+
+    if (!opened && mounted) {
+      _showMessage('Could not open Google Password Settings.');
+    }
+  } catch (_) {
+    if (mounted) {
+      _showMessage('Could not open Google Password Settings.');
+    }
+  }
+}
+
+
+
+
+  
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -2159,19 +2189,27 @@ class _AccountInformationPageState
                     ],
                   ),
                 ),
-                SizedBox(
-                  height: 52,
-                  child: FilledButton.icon(
-                    onPressed: hasEmailPassword
-                        ? _changePassword
-                        : () => _showMessage(
-                              'Your password is managed by Google.',
-                            ),
-                    icon: const Icon(Icons.lock_reset),
-                    label: const Text(
-                      'Change Password',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
+                
+SizedBox(
+  height: 52,
+  child: FilledButton.icon(
+    onPressed: hasEmailPassword
+        ? _changePassword
+        : _openGooglePasswordSettings,
+    icon: const Icon(Icons.lock_reset),
+    label: Text(
+      hasEmailPassword
+          ? 'Change Password'
+          : 'Change Google Password',
+      style: const TextStyle(fontWeight: FontWeight.w800),
+    ),
+    style: FilledButton.styleFrom(
+      backgroundColor: aqua,
+      foregroundColor: blueDark,
+    ),
+  ),
+),
+                
                     style: FilledButton.styleFrom(
                       backgroundColor: aqua,
                       foregroundColor: blueDark,
