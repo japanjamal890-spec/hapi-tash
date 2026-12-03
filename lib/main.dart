@@ -1368,13 +1368,14 @@ Future<void> _select(BuildContext context, String item) async {
       break;
 
     case 'Help Center':
-      await _message(
-        context,
-        item,
-        'For help, please contact Hapi Tash support.',
-      );
-      break;
+  Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => const HelpCenterPage(),
+    ),
+  );
+  break;
 
+      
     case 'Logout Account':
       await _logout(context);
       break;
