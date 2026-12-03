@@ -2877,3 +2877,136 @@ class EmptyWhitePage extends StatelessWidget {
     );
   }
 }
+
+
+class HelpCenterPage extends StatelessWidget {
+  const HelpCenterPage({super.key});
+
+  static const Color blueDark = Color(0xFF123B70);
+  static const Color aqua = Color(0xFF4DD0E1);
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F8FC),
+      appBar: AppBar(
+        title: const Text(
+          'Help Center',
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+        backgroundColor: blueDark,
+        foregroundColor: Colors.white,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: blueDark,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.support_agent,
+                  color: aqua,
+                  size: 42,
+                ),
+                SizedBox(height: 12),
+                Text(
+                  'How can we help you?',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 21,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                SizedBox(height: 6),
+                Text(
+                  'Welcome to Hapi Tash Support.',
+                  style: TextStyle(color: Colors.white70),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          _helpItem(
+            Icons.help_outline,
+            'FAQs',
+            'Find answers to common questions.',
+          ),
+          _helpItem(
+            Icons.person_outline,
+            'Account & Login Help',
+            'Get help with your account and login.',
+          ),
+          _helpItem(
+            Icons.account_balance_wallet_outlined,
+            'Wallet & Payments Help',
+            'Help with coins and payments.',
+          ),
+          _helpItem(
+            Icons.sports_esports,
+            'Game & Room Help',
+            'Get help with games and rooms.',
+          ),
+          _helpItem(
+            Icons.report_problem_outlined,
+            'Report a Problem',
+            'Report an issue with the app.',
+          ),
+          _helpItem(
+            Icons.privacy_tip_outlined,
+            'Privacy & Security',
+            'Learn about account safety and privacy.',
+          ),
+          _helpItem(
+            Icons.support_agent,
+            'Contact Support',
+            'Contact the Hapi Tash support team.',
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Widget _helpItem(
+    IconData icon,
+    String title,
+    String subtitle,
+  ) {
+    return Card(
+      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: ListTile(
+        leading: Icon(icon, color: blueDark, size: 28),
+        title: Text(
+          title,
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            color: blueDark,
+          ),
+        ),
+        subtitle: Text(subtitle),
+        trailing: const Icon(
+          Icons.arrow_forward_ios,
+          size: 16,
+          color: aqua,
+        ),
+      ),
+    );
+  }
+}
+
+
+
+
+
