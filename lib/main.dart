@@ -3182,7 +3182,17 @@ class HelpCenterPage extends StatelessWidget {
   }
 }
 
+class EmptyBluePage extends StatelessWidget {
+  const EmptyBluePage({super.key});
 
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: Color(0xFF123B70),
+      child: SizedBox.expand(),
+    );
+  }
+}
 
 
 
