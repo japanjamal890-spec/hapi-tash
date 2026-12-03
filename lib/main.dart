@@ -1974,7 +1974,7 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
 }
 
 
-// FULL-SCREEN DP EDITOR - rectangular preview, no circular crop mask.
+// FULL-SCREEN DP EDITOR - square crop frame with edge/corner guides.
 class DpCropEditorPage extends StatefulWidget {
   const DpCropEditorPage({super.key, required this.imageFile});
   final File imageFile;
@@ -1984,8 +1984,9 @@ class DpCropEditorPage extends StatefulWidget {
 }
 
 class _DpCropEditorPageState extends State<DpCropEditorPage> {
-  final GlobalKey _previewKey = GlobalKey();
-  final TransformationController _transformController = TransformationController();
+  final GlobalKey _cropKey = GlobalKey();
+  final TransformationController _transformController =
+      TransformationController();
   double _scale = 1;
   bool _saving = false;
 
@@ -1995,103 +1996,204 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
     super.dispose();
   }
 
+  void _resetZoom() {
+    _transformController.value = Matrix4.identity();
+    setState(() => _scale = 1);
+  }
+
   Future<void> _saveCrop() async {
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      final boundary = _previewKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) throw Exception('Preview is not ready');
-      final ui.Image image = await boundary.toImage(pixelRatio: 2.5);
+      final boundary =
+          _cropKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary == null) throw Exception('Crop area is not ready');
+
+      final ui.Image image = await boundary.toImage(pixelRatio: 3);
       final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
       image.dispose();
-      if (byteData == null) throw Exception('Could not create image');
-      final output = File('${Directory.systemTemp.path}/hapi_dp_${DateTime.now().millisecondsSinceEpoch}.png');
+      if (byteData == null) throw Exception('Could not create cropped image');
+
+      final output = File(
+        '${Directory.systemTemp.path}/hapi_dp_${DateTime.now().millisecondsSinceEpoch}.png',
+      );
       await output.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
       if (!mounted) return;
       Navigator.of(context).pop(output);
     } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save this photo. Please try again.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save this photo. Please try again.'),
+        ),
+      );
     }
   }
 
+
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFF05070D),
-    appBar: AppBar(
-      backgroundColor: blueDark, foregroundColor: Colors.white,
-      title: const Text('Adjust Profile Picture', style: TextStyle(fontWeight: FontWeight.w900)),
-      actions: [
-        IconButton(
-          tooltip: 'Reset zoom',
-          onPressed: () { _transformController.value = Matrix4.identity(); setState(() => _scale = 1); },
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-      ],
-    ),
-    body: SafeArea(
-      child: Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(18, 12, 18, 8),
-            child: Text('Pinch to zoom and drag to position your complete photo', textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
+        backgroundColor: const Color(0xFF05070D),
+        appBar: AppBar(
+          backgroundColor: blueDark,
+          foregroundColor: Colors.white,
+          title: const Text(
+            'Adjust Profile Picture',
+            style: TextStyle(fontWeight: FontWeight.w900),
           ),
-          Expanded(
-            child: LayoutBuilder(builder: (context, constraints) {
-              return Center(
-                child: RepaintBoundary(
-                  key: _previewKey,
-                  child: SizedBox(
-                    width: constraints.maxWidth,
-                    height: constraints.maxHeight,
-                    child: ClipRect(
-                      child: InteractiveViewer(
-                        transformationController: _transformController,
-                        minScale: 1,
-                        maxScale: 5,
-                        panEnabled: true,
-                        scaleEnabled: true,
-                        boundaryMargin: const EdgeInsets.all(300),
-                        onInteractionUpdate: (details) => setState(() => _scale = details.scale),
-                        child: SizedBox(
-                          width: constraints.maxWidth,
-                          height: constraints.maxHeight,
-                          child: Image.file(widget.imageFile, fit: BoxFit.contain),
+          actions: [
+            IconButton(
+              tooltip: 'Reset zoom',
+              onPressed: _saving ? null : _resetZoom,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(18, 14, 18, 12),
+                child: Text(
+                  'Move the photo and pinch to zoom. Keep the part you want inside the square.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final availableSide = constraints.maxWidth < constraints.maxHeight
+                        ? constraints.maxWidth
+                        : constraints.maxHeight;
+                    final side = (availableSide - 36)
+                        .clamp(1.0, 10000.0)
+                        .toDouble();
+                    return Center(
+                      child: SizedBox.square(
+                        dimension: side,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            RepaintBoundary(
+                              key: _cropKey,
+                              child: ClipRect(
+                                child: InteractiveViewer(
+                                  transformationController:
+                                      _transformController,
+                                  minScale: 1,
+                                  maxScale: 5,
+                                  panEnabled: true,
+                                  scaleEnabled: true,
+                                  boundaryMargin: const EdgeInsets.all(400),
+                                  onInteractionUpdate: (details) {
+                                    setState(() {
+                                      _scale = _transformController.value
+                                          .getMaxScaleOnAxis();
+                                    });
+                                  },
+                                  child: SizedBox.square(
+                                    dimension: side,
+                                    child: Image.file(
+                                      widget.imageFile,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (context, error, stack) =>
+                                          const Center(
+                                        child: Icon(
+                                          Icons.broken_image_rounded,
+                                          color: Colors.white,
+                                          size: 48,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 2.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
+                child: Text(
+                  'Zoom: ${_scale.toStringAsFixed(1)}x',
+                  style: const TextStyle(
+                    color: aqua,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _saving
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: aqua),
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                        ),
+                        child: const Text(
+                          'CANCEL',
+                          style: TextStyle(fontWeight: FontWeight.w900),
                         ),
                       ),
                     ),
-                  ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _saving ? null : _saveCrop,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: blueMid,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                        ),
+                        icon: _saving
+                            ? const SizedBox(
+                                width: 17,
+                                height: 17,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.check_circle_rounded),
+                        label: Text(
+                          _saving ? 'SAVING' : 'SAVE DP',
+                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              );
-            }),
+              ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 8),
-            child: Text('Zoom: ${_scale.toStringAsFixed(1)}x', style: const TextStyle(color: aqua, fontWeight: FontWeight.w800)),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
-            child: Row(children: [
-              Expanded(child: OutlinedButton(
-                onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: aqua), padding: const EdgeInsets.symmetric(vertical: 15)),
-                child: const Text('CANCEL', style: TextStyle(fontWeight: FontWeight.w900)),
-              )),
-              const SizedBox(width: 12),
-              Expanded(child: FilledButton.icon(
-                onPressed: _saving ? null : _saveCrop,
-                style: FilledButton.styleFrom(backgroundColor: blueMid, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 15)),
-                icon: _saving ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.check_circle_rounded),
-                label: Text(_saving ? 'SAVING' : 'SAVE DP', style: const TextStyle(fontWeight: FontWeight.w900)),
-              )),
-            ]),
-          ),
-        ],
-      ),
-    ),
-  );
+        ),
+      );
 }
 
 // EMPTY BLUE PAGES
