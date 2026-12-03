@@ -1352,9 +1352,13 @@ class HapiSettingsPage extends StatelessWidget {
       case 'Account Information':
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HapiProfilePage()));
         break;
-      case 'Account Link':
-        await _message(context, item, 'Account linking will be available in a future update.');
-        break;
+      case 'Account Information':
+  Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => const AccountInformationPage(),
+    ),
+  );
+  break;
       case 'Help Center':
         await _message(context, item, 'For help, please contact Hapi Tash support.');
         break;
@@ -1748,6 +1752,429 @@ void initState() {
     );
   }
 }
+
+
+
+class AccountInformationPage extends StatefulWidget {
+  const AccountInformationPage({super.key});
+
+  @override
+  State<AccountInformationPage> createState() =>
+      _AccountInformationPageState();
+}
+
+class _AccountInformationPageState
+    extends State<AccountInformationPage> {
+  String name = 'Loading...';
+  String publicId = 'Loading...';
+  String birthDate = 'Not set';
+  bool isLoading = true;
+  bool showPasswordInfo = false;
+
+  final user = FirebaseAuth.instance.currentUser;
+
+  bool get hasEmailPassword {
+    return user?.providerData.any(
+          (provider) => provider.providerId == 'password',
+        ) ??
+        false;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadInformation();
+  }
+
+  Future<void> _loadInformation() async {
+    try {
+      final profile = await ProfileApi.getCachedMyProfile();
+
+      if (!mounted) return;
+
+      setState(() {
+        name = profile?['name']?.toString() ??
+            user?.displayName ??
+            'Hapi Tash User';
+
+        publicId = (profile?['public_id'] ??
+                profile?['publicId'] ??
+                'ID PENDING')
+            .toString();
+
+        birthDate = (profile?['birth_date'] ??
+                profile?['birthDate'] ??
+                'Not set')
+            .toString();
+
+        isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        name = user?.displayName ?? 'Hapi Tash User';
+        isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _changePassword() async {
+    if (!hasEmailPassword) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Your password is managed by Google. '
+            'You cannot change it here.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final newController = TextEditingController();
+    final confirmController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        bool obscureNew = true;
+        bool obscureConfirm = true;
+
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              title: const Text('Change Password'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: newController,
+                    obscureText: obscureNew,
+                    decoration: InputDecoration(
+                      labelText: 'New Password',
+                      suffixIcon: IconButton(
+                        icon: Icon(obscureNew
+                            ? Icons.visibility_off
+                            : Icons.visibility),
+                        onPressed: () => setDialogState(
+                          () => obscureNew = !obscureNew,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: confirmController,
+                    obscureText: obscureConfirm,
+                    decoration: InputDecoration(
+                      labelText: 'Confirm Password',
+                      suffixIcon: IconButton(
+                        icon: Icon(obscureConfirm
+                            ? Icons.visibility_off
+                            : Icons.visibility),
+                        onPressed: () => setDialogState(
+                          () => obscureConfirm = !obscureConfirm,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text(
+                    'CANCEL',
+                    style: TextStyle(color: Colors.black),
+                  ),
+                ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.black,
+                  ),
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('CHANGE'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (confirmed != true) {
+      newController.dispose();
+      confirmController.dispose();
+      return;
+    }
+
+    final newPassword = newController.text.trim();
+    final confirmPassword = confirmController.text.trim();
+
+    newController.dispose();
+    confirmController.dispose();
+
+    if (newPassword.length < 6) {
+      _showMessage('Password must be at least 6 characters.');
+      return;
+    }
+
+    if (newPassword != confirmPassword) {
+      _showMessage('Passwords do not match.');
+      return;
+    }
+
+    try {
+      final currentUser = FirebaseAuth.instance.currentUser;
+      if (currentUser == null) return;
+
+      await currentUser.updatePassword(newPassword);
+
+      if (!mounted) return;
+      _showMessage('Password changed successfully.');
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'requires-recent-login') {
+        await _reauthenticateAndChange(newPassword);
+      } else {
+        _showMessage(e.message ?? 'Could not change password.');
+      }
+    } catch (_) {
+      _showMessage('Something went wrong. Please try again.');
+    }
+  }
+
+  Future<void> _reauthenticateAndChange(String newPassword) async {
+    final currentController = TextEditingController();
+
+    final currentPassword = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Verify Your Account'),
+        content: TextField(
+          controller: currentController,
+          obscureText: true,
+          decoration: const InputDecoration(
+            labelText: 'Current Password',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('CANCEL'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              ctx,
+              currentController.text,
+            ),
+            child: const Text('VERIFY'),
+          ),
+        ],
+      ),
+    );
+
+    currentController.dispose();
+
+    if (currentPassword == null || currentPassword.isEmpty) return;
+
+    try {
+      final currentUser = FirebaseAuth.instance.currentUser;
+      final email = currentUser?.email;
+
+      if (currentUser == null || email == null) return;
+
+      final credential = EmailAuthProvider.credential(
+        email: email,
+        password: currentPassword,
+      );
+
+      await currentUser.reauthenticateWithCredential(credential);
+      await currentUser.updatePassword(newPassword);
+
+      if (!mounted) return;
+      _showMessage('Password changed successfully.');
+    } on FirebaseAuthException catch (e) {
+      _showMessage(e.message ?? 'Verification failed.');
+    } catch (_) {
+      _showMessage('Could not change password.');
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Widget _infoRow(String label, String value, IconData icon) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2EAF3)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: blueDark),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.grey,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    color: Colors.black87,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4F8FC),
+      appBar: AppBar(
+        title: const Text(
+          'Account Information',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        backgroundColor: blueDark,
+        foregroundColor: Colors.white,
+      ),
+      body: isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(18),
+              children: [
+                _infoRow(
+                  'Name',
+                  name,
+                  Icons.person_outline,
+                ),
+                _infoRow(
+                  'Public ID',
+                  publicId,
+                  Icons.badge_outlined,
+                ),
+                _infoRow(
+                  'Date of Birth',
+                  birthDate,
+                  Icons.calendar_today_outlined,
+                ),
+                _infoRow(
+                  'Email',
+                  user?.email ?? 'Not available',
+                  Icons.email_outlined,
+                ),
+                Container(
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: const Color(0xFFE2EAF3),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.lock_outline,
+                        color: blueDark,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Password',
+                              style: TextStyle(
+                                color: Colors.grey,
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              showPasswordInfo
+                                  ? 'Password is protected'
+                                  : '••••••••',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => setState(
+                          () => showPasswordInfo = !showPasswordInfo,
+                        ),
+                        icon: Icon(
+                          showPasswordInfo
+                              ? Icons.visibility_off
+                              : Icons.visibility,
+                          color: blueDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  height: 52,
+                  child: FilledButton.icon(
+                    onPressed: hasEmailPassword
+                        ? _changePassword
+                        : () => _showMessage(
+                              'Your password is managed by Google.',
+                            ),
+                    icon: const Icon(Icons.lock_reset),
+                    label: const Text(
+                      'Change Password',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: aqua,
+                      foregroundColor: blueDark,
+                    ),
+                  ),
+                ),
+                if (!hasEmailPassword)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Text(
+                      'Google account password is managed by Google.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+
 
 class _ProfileStat extends StatelessWidget {
   const _ProfileStat({required this.value, required this.label});
