@@ -1,5 +1,11 @@
 
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -1211,12 +1217,15 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
   String birthDate = 'Not set';
   String publicId = 'Loading...';
   String? photoUrl;
+  File? localDpFile;
   bool isProfileLoading = true;
+  final ImagePicker _imagePicker = ImagePicker();
 
   @override
   void initState() {
     super.initState();
     _loadCloudProfile();
+    _loadSavedLocalDp();
   }
 
   String _stringValue(Map<String, dynamic> profile, List<String> keys, String fallback) {
@@ -1256,6 +1265,55 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
     }
   }
 
+  Future<void> _loadSavedLocalDp() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedPath = prefs.getString('hapi_tash_local_dp_path');
+      if (savedPath == null || savedPath.isEmpty) return;
+      final savedFile = File(savedPath);
+      if (await savedFile.exists() && mounted) {
+        setState(() => localDpFile = savedFile);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _pickAndCropPhoto() async {
+    try {
+      final XFile? selected = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 95,
+      );
+      if (selected == null || !mounted) return;
+
+      final File? cropped = await Navigator.of(context).push<File>(
+        MaterialPageRoute(
+          builder: (_) => DpCropEditorPage(imageFile: File(selected.path)),
+        ),
+      );
+      if (cropped == null || !mounted) return;
+
+      final appDirectory = await getApplicationDocumentsDirectory();
+      final permanentLocalCopy = File(
+        '${appDirectory.path}/hapi_profile_dp.png',
+      );
+      await cropped.copy(permanentLocalCopy.path);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('hapi_tash_local_dp_path', permanentLocalCopy.path);
+      if (!mounted) return;
+      setState(() => localDpFile = permanentLocalCopy);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('DP set on this device. Online sync will be available after R2 setup.'),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the gallery. Please try again.')),
+      );
+    }
+  }
+
   void _openEdit() async {
     final result = await Navigator.of(context).push<ProfileEditResult>(
       MaterialPageRoute(
@@ -1265,6 +1323,7 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
           gender: gender,
           country: country,
           birthDate: birthDate,
+          onChangePhoto: _pickAndCropPhoto,
         ),
       ),
     );
@@ -1336,9 +1395,13 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
                                 border: Border.all(color: gold, width: 3),
                                 boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .2), blurRadius: 12)],
                               ),
-                              child: photoUrl != null
-                                  ? ClipOval(child: Image.network(photoUrl!, fit: BoxFit.cover))
-                                  : const Icon(Icons.person, color: blueDark, size: 48),
+                              child: ClipOval(
+                                child: localDpFile != null
+                                    ? Image.file(localDpFile!, fit: BoxFit.cover, width: 86, height: 86)
+                                    : photoUrl != null
+                                        ? Image.network(photoUrl!, fit: BoxFit.cover, width: 86, height: 86)
+                                        : const Icon(Icons.person, color: blueDark, size: 48),
+                              ),
                             ),
                             const SizedBox(width: 16),
                             Expanded(
@@ -1515,8 +1578,9 @@ class ProfileEditResult {
 }
 
 class EditHapiProfilePage extends StatefulWidget {
-  const EditHapiProfilePage({super.key, required this.name, required this.bio, required this.gender, required this.country, required this.birthDate});
+  const EditHapiProfilePage({super.key, required this.name, required this.bio, required this.gender, required this.country, required this.birthDate, required this.onChangePhoto});
   final String name, bio, gender, country, birthDate;
+  final VoidCallback onChangePhoto;
   @override
   State<EditHapiProfilePage> createState() => _EditHapiProfilePageState();
 }
@@ -1583,7 +1647,7 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
             Center(
               child: Column(children: [
                 Container(width: 94, height: 94, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, border: Border.all(color: blueMid, width: 2)), child: const Icon(Icons.person, size: 54, color: blueMid)),
-                TextButton.icon(onPressed: () => _comingSoon(context, 'Change DP'), icon: const Icon(Icons.camera_alt_rounded), label: const Text('Change DP')),
+                TextButton.icon(onPressed: widget.onChangePhoto, icon: const Icon(Icons.camera_alt_rounded), label: const Text('Change DP')), 
               ]),
             ),
             _input('NAME', nameController),
@@ -1683,6 +1747,189 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
   );
 }
 
+
+// ============================================================
+// DP CROP EDITOR
+// Drag to reposition and pinch with two fingers to zoom.
+// The cropped preview is saved locally on this device for now.
+// ============================================================
+class DpCropEditorPage extends StatefulWidget {
+  const DpCropEditorPage({super.key, required this.imageFile});
+  final File imageFile;
+
+  @override
+  State<DpCropEditorPage> createState() => _DpCropEditorPageState();
+}
+
+class _DpCropEditorPageState extends State<DpCropEditorPage> {
+  final GlobalKey _cropKey = GlobalKey();
+  final TransformationController _transformController = TransformationController();
+  double _scale = 1;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _transformController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveCrop() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final boundary = _cropKey.currentContext?.findRenderObject()
+          as RenderRepaintBoundary?;
+      if (boundary == null) throw Exception('Crop area not ready');
+      final ui.Image image = await boundary.toImage(pixelRatio: 3);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      if (byteData == null) throw Exception('Could not create cropped image');
+      final bytes = byteData.buffer.asUint8List();
+      final output = File(
+        '${Directory.systemTemp.path}/hapi_dp_${DateTime.now().millisecondsSinceEpoch}.png',
+      );
+      await output.writeAsBytes(bytes, flush: true);
+      if (!mounted) return;
+      Navigator.of(context).pop(output);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not crop this photo. Please try another image.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const cropSize = 300.0;
+    return Scaffold(
+      backgroundColor: const Color(0xFF05070D),
+      appBar: AppBar(
+        backgroundColor: blueDark,
+        foregroundColor: Colors.white,
+        title: const Text('Adjust Profile Picture', style: TextStyle(fontWeight: FontWeight.w900)),
+        actions: [
+          IconButton(
+            tooltip: 'Reset zoom',
+            onPressed: () {
+              _transformController.value = Matrix4.identity();
+              setState(() => _scale = 1);
+            },
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            const SizedBox(height: 24),
+            const Text(
+              'Move and zoom your photo to fit the circle',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 28),
+            Center(
+              child: SizedBox(
+                width: cropSize,
+                height: cropSize,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    RepaintBoundary(
+                      key: _cropKey,
+                      child: ClipRect(
+                        child: SizedBox(
+                          width: cropSize,
+                          height: cropSize,
+                          child: InteractiveViewer(
+                            transformationController: _transformController,
+                            minScale: 1,
+                            maxScale: 4,
+                            scaleEnabled: true,
+                            panEnabled: true,
+                            boundaryMargin: const EdgeInsets.all(120),
+                            onInteractionUpdate: (details) {
+                              setState(() => _scale = details.scale);
+                            },
+                            child: SizedBox(
+                              width: cropSize,
+                              height: cropSize,
+                              child: Image.file(widget.imageFile, fit: BoxFit.cover),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    IgnorePointer(
+                      child: Container(
+                        width: cropSize,
+                        height: cropSize,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: gold, width: 3),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            Text(
+              'Zoom: ${_scale.toStringAsFixed(1)}x',
+              style: const TextStyle(color: aqua, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 12),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 30),
+              child: Text(
+                'Use two fingers to zoom in or out. Drag the photo with one finger to adjust its position.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70, height: 1.5),
+              ),
+            ),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: aqua),
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                      ),
+                      child: const Text('CANCEL', style: TextStyle(fontWeight: FontWeight.w900)),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _saving ? null : _saveCrop,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: blueMid,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                      ),
+                      icon: _saving
+                          ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.check_circle_rounded),
+                      label: Text(_saving ? 'SAVING' : 'SET DP', style: const TextStyle(fontWeight: FontWeight.w900)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 // EMPTY BLUE PAGES
 class EmptyBluePage extends StatelessWidget {
