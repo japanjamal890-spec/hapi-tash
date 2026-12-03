@@ -1128,7 +1128,7 @@ class _HapiTashMainScreenState extends State<HapiTashMainScreen> {
           : selectedIndex == 5
               ? const HapiProfilePage()
               : selectedIndex == 4
-                  ? const EmptyWhitePage()
+                  ? const FriendPage()
                   : const EmptyBluePage(),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
@@ -2845,25 +2845,201 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
       );
 }
 
-// EMPTY BLUE PAGES
-class EmptyBluePage extends StatelessWidget {
-  const EmptyBluePage({super.key});
+
+class FriendPage extends StatefulWidget {
+  const FriendPage({super.key});
+
+  @override
+  State<FriendPage> createState() => _FriendPageState();
+}
+
+class _FriendPageState extends State<FriendPage> {
+  int selectedTab = 0;
+  bool showSearch = false;
+
+  final List<String> tabs = [
+    'Friend',
+    'Message',
+    'Online\nFriend',
+    'Friend\nRequest',
+    'Recently\nPlayed',
+  ];
+
+  final List<IconData> tabIcons = [
+    Icons.people_outline,
+    Icons.message_outlined,
+    Icons.circle,
+    Icons.person_add_alt_1,
+    Icons.history,
+  ];
+
+  final List<String> descriptions = [
+    'Your friends will appear here.',
+    'Your conversations will appear here.',
+    'Your online friends will appear here.',
+    'Your friend requests will appear here.',
+    'Your recently played friends will appear here.',
+  ];
 
   @override
   Widget build(BuildContext context) {
-    return const DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [blueDark, blueMid, blueLight],
-          stops: [0.0, 0.52, 1.0],
+    return SafeArea(
+      child: Container(
+        color: Colors.white,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 14,
+              ),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Friends',
+                      style: TextStyle(
+                        fontSize: 23,
+                        fontWeight: FontWeight.bold,
+                        color: blueDark,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () {
+                      setState(() {
+                        showSearch = !showSearch;
+                      });
+                    },
+                    icon: const Icon(
+                      Icons.search,
+                      color: blueDark,
+                      size: 27,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            if (showSearch)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: TextField(
+                  decoration: InputDecoration(
+                    hintText: 'Search Name or Public ID',
+                    prefixIcon: const Icon(Icons.search),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    contentPadding:
+                        const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 4,
+                vertical: 8,
+              ),
+              child: Row(
+                children: List.generate(tabs.length, (index) {
+                  final selected = selectedTab == index;
+
+                  return Expanded(
+                    child: InkWell(
+                      onTap: () {
+                        setState(() {
+                          selectedTab = index;
+                        });
+                      },
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            tabIcons[index],
+                            size: 21,
+                            color: selected ? blueDark : Colors.grey,
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            tabs[index],
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 9,
+                              height: 1.2,
+                              fontWeight: selected
+                                  ? FontWeight.w800
+                                  : FontWeight.w500,
+                              color: selected ? blueDark : Colors.grey,
+                            ),
+                          ),
+                          const SizedBox(height: 7),
+                          Container(
+                            height: 3,
+                            width: selected ? 25 : 0,
+                            decoration: BoxDecoration(
+                              color: aqua,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+
+            const Divider(height: 1),
+
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      tabIcons[selectedTab],
+                      size: 48,
+                      color: aqua,
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      tabs[selectedTab].replaceAll('\n', ' '),
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.bold,
+                        color: blueDark,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 25,
+                      ),
+                      child: Text(
+                        descriptions[selectedTab],
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.grey,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
-      child: SizedBox.expand(),
     );
   }
 }
+
 
 // EMPTY WHITE PAGES
 class EmptyWhitePage extends StatelessWidget {
