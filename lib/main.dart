@@ -2210,12 +2210,7 @@ SizedBox(
   ),
 ),
                 
-                    style: FilledButton.styleFrom(
-                      backgroundColor: aqua,
-                      foregroundColor: blueDark,
-                    ),
-                  ),
-                ),
+                    
                 if (!hasEmailPassword)
                   const Padding(
                     padding: EdgeInsets.only(top: 12),
