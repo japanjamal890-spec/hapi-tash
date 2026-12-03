@@ -1298,22 +1298,45 @@ class HapiSettingsPage extends StatelessWidget {
   }
 
   Future<void> _logout(BuildContext context) async {
-    final confirm = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+  final confirm = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
       title: const Text('Logout Account?'),
-      content: const Text('Are you sure you want to log out of Hapi Tash?'),
+      content: const Text(
+        'Are you sure you want to log out of Hapi Tash?',
+      ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('CANCEL')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('LOGOUT')),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('CANCEL'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('LOGOUT'),
+        ),
       ],
-    ));
-    if (confirm != true || !context.mounted) return;
-    await FirebaseAuth.instance.signOut();
-    if (!context.mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const WelcomeAuthScreen()),
-      (route) => false,
-    );
-  }
+    ),
+  );
+
+  if (confirm != true || !context.mounted) return;
+
+  // Google account se bhi sign out karo.
+  try {
+    await GoogleSignIn().signOut();
+  } catch (_) {}
+
+  // Firebase se logout karo.
+  await FirebaseAuth.instance.signOut();
+
+  if (!context.mounted) return;
+
+  Navigator.of(context).pushAndRemoveUntil(
+    MaterialPageRoute(
+      builder: (_) => const WelcomeAuthScreen(),
+    ),
+    (route) => false,
+  );
+}
 
   Future<void> _deleteInfo(BuildContext context) async {
     final confirm = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
