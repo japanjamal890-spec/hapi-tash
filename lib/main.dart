@@ -1251,7 +1251,7 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
         isProfileLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profile load nahi ho saka. Internet check karke dobara try karein.')),
+        const SnackBar(content: Text('Could not load your profile. Please check your internet connection and try again.')),
       );
     }
   }
@@ -1348,8 +1348,6 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
                                   Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
                                   const SizedBox(height: 9),
-                                  const Text('USER ID', style: TextStyle(color: Colors.white70, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
-                                  const SizedBox(height: 4),
                                   _PublicIdBadge(value: publicId, premium: publicId == '111123' || publicId == '111124'),
                                 ],
                               ),
@@ -1449,7 +1447,7 @@ class _PublicIdBadgeState extends State<_PublicIdBadge> with SingleTickerProvide
     return AnimatedBuilder(
       animation: _controller,
       builder: (_, child) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           gradient: const LinearGradient(colors: [Color(0xFFFFF2A6), Color(0xFFFFC928), Color(0xFFFFE98A), Color(0xFFD58A00)]),
           borderRadius: BorderRadius.circular(10),
@@ -1462,7 +1460,17 @@ class _PublicIdBadgeState extends State<_PublicIdBadge> with SingleTickerProvide
             end: Alignment(-.5 + 3 * _controller.value, 0),
             colors: const [Color(0xFF9B4D00), Color(0xFFFFFDE0), Color(0xFF9B4D00)],
           ).createShader(bounds),
-          child: Text(widget.value, style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: 2, shadows: [Shadow(color: Colors.brown, blurRadius: 3, offset: Offset(1, 2))])),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('GOLDEN CARD ID', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: 1.25, shadows: [Shadow(color: Colors.brown, blurRadius: 2)])),
+              const SizedBox(height: 7),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(widget.value, style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: 2, shadows: [Shadow(color: Colors.brown, blurRadius: 3, offset: Offset(1, 2))])),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1518,9 +1526,23 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
   late final bioController = TextEditingController(text: widget.bio);
   late String gender = widget.gender;
   late String country = widget.country;
-  late String day = widget.birthDate == 'Not set' ? 'Day' : widget.birthDate.split('/')[0];
-  late String month = widget.birthDate == 'Not set' ? 'Month' : widget.birthDate.split('/')[1];
-  late String year = widget.birthDate == 'Not set' ? 'Year' : widget.birthDate.split('/')[2];
+  List<String> get _initialBirthDateParts {
+    final raw = widget.birthDate.trim();
+    if (raw.isEmpty || raw == 'Not set') return ['Day', 'Month', 'Year'];
+    final parts = raw.contains('-') ? raw.split('-').reversed.toList() : raw.split('/');
+    if (parts.length != 3) return ['Day', 'Month', 'Year'];
+    final parsedDay = int.tryParse(parts[0]);
+    final parsedMonth = int.tryParse(parts[1]);
+    final parsedYear = int.tryParse(parts[2]);
+    if (parsedDay == null || parsedMonth == null || parsedYear == null || parsedDay < 1 || parsedDay > 31 || parsedMonth < 1 || parsedMonth > 12) {
+      return ['Day', 'Month', 'Year'];
+    }
+    return [parsedDay.toString(), parsedMonth.toString(), parsedYear.toString()];
+  }
+
+  late String day = _initialBirthDateParts[0];
+  late String month = _initialBirthDateParts[1];
+  late String year = _initialBirthDateParts[2];
 
   static const countries = <String>[
     '🇦🇫 Afghanistan','🇦🇱 Albania','🇩🇿 Algeria','🇦🇷 Argentina','🇦🇺 Australia','🇦🇹 Austria','🇧🇭 Bahrain','🇧🇩 Bangladesh','🇧🇪 Belgium','🇧🇷 Brazil',
@@ -1592,7 +1614,9 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
               initialValue: country,
               isExpanded: true,
               decoration: InputDecoration(filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
-              items: countries.map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis))).toList(),
+              style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w700, fontSize: 14),
+              dropdownColor: Colors.white,
+              items: countries.map((c) => DropdownMenuItem(value: c, child: Text(c, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w700)))).toList(),
               onChanged: (v) => setState(() => country = v!),
             ),
             const SizedBox(height: 22),
@@ -1603,20 +1627,22 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter your name.')));
                   return;
                 }
-                final dob = day == 'Day' || month == 'Month' || year == 'Year' ? 'Not set' : '$day/$month/$year';
+                final hasCompleteDob = day != 'Day' && month != 'Month' && year != 'Year';
+                final dob = hasCompleteDob ? '$day/${month.padLeft(2, '0')}/$year' : 'Not set';
+                final apiDob = hasCompleteDob ? '$year-${month.padLeft(2, '0')}-${day.padLeft(2, '0')}' : null;
                 try {
                   await ProfileApi.updateMyProfile(fields: {
                     'name': nameController.text.trim(),
                     'bio': bioController.text.trim(),
                     'gender': gender,
                     'country': country,
-                    'birthDate': dob,
+                    'birthDate': apiDob,
                   });
                   if (!context.mounted) return;
                   Navigator.pop(context, ProfileEditResult(name: nameController.text.trim(), bio: bioController.text.trim(), gender: gender, country: country, birthDate: dob));
                 } catch (_) {
                   if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile save nahi hua. Internet check karke dobara try karein.')));
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save your profile. Please check your internet connection and try again.')));
                 }
               },
               child: const Text('SAVE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2)),
@@ -1650,7 +1676,9 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
     initialValue: values.contains(value) ? value : null,
     isExpanded: true,
     decoration: InputDecoration(hintText: label, filled: true, fillColor: Colors.white, contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12), border: OutlineInputBorder(borderRadius: BorderRadius.circular(11))),
-    items: values.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+    style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w800, fontSize: 14),
+    dropdownColor: Colors.white,
+    items: values.map((v) => DropdownMenuItem(value: v, child: Text(v, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w700)))).toList(),
     onChanged: onChanged,
   );
 }
