@@ -212,35 +212,37 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
     );
   }
 
-  Future<void> _showProviderIdentity(String providerLabel) async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || !mounted) return;
+  
+Future<void> _showProviderIdentity(String providerLabel) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null || !mounted) return;
 
-    final providers = user.providerData
-        .map((provider) => provider.providerId)
-        .toSet()
-        .join(', ');
+  final providers = user.providerData
+      .map((provider) => provider.providerId)
+      .toSet()
+      .join(', ');
 
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: panelBlack,
-        title: Text('$providerLabel identity check',
-            style: const TextStyle(color: gold)),
-        content: SelectableText(
-          'Firebase UID:\n${user.uid}\n\nLinked providers:\n${providers.isEmpty ? 'none' : providers}',
-          style: const TextStyle(color: Colors.white, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('CONTINUE', style: TextStyle(color: aqua)),
-          ),
-        ],
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: panelBlack,
+      title: Text('$providerLabel identity check',
+          style: const TextStyle(color: gold)),
+      content: SelectableText(
+        'Firebase UID:\n${user.uid}\n\nLinked providers:\n${providers.isEmpty ? 'none' : providers}',
+        style: const TextStyle(color: Colors.white, height: 1.5),
       ),
-    );
-  }
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('CONTINUE', style: TextStyle(color: aqua)),
+        ),
+      ],
+    ),
+  );
+}
+
 
   // Create the cloud profile once, or load the existing one for this Firebase UID.
   // The backend keeps the same public ID on every later login.
@@ -315,7 +317,6 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
       );
 
       await FirebaseAuth.instance.signInWithCredential(credential);
-      await _showProviderIdentity('Google');
       await _createCloudProfileAndContinue();
     } on FirebaseAuthException catch (error) {
       _showMessage(_friendlyAuthError(error));
@@ -361,7 +362,6 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
       );
 
       await FirebaseAuth.instance.signInWithCredential(credential);
-      await _showProviderIdentity('Facebook');
       await _createCloudProfileAndContinue();
     } on FirebaseAuthException catch (error) {
       _showMessage(_friendlyAuthError(error));
@@ -1427,18 +1427,18 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
   String gender = 'Non';
   String country = '🇦🇪 United Arab Emirates';
   String birthDate = 'Not set';
-  String publicId = 'Loading...';
+  String publicId = 'ID PENDING';
   String? photoUrl;
   File? localDpFile;
   bool isProfileLoading = true;
   final ImagePicker _imagePicker = ImagePicker();
 
-  @override
-  void initState() {
-    super.initState();
-    _loadCloudProfile();
-    _loadSavedLocalDp();
-  }
+@override
+void initState() {
+  super.initState();
+  _loadCachedThenCloudProfile();
+  _loadSavedLocalDp();
+}
 
   String _stringValue(Map<String, dynamic> profile, List<String> keys, String fallback) {
     for (final key in keys) {
@@ -1450,32 +1450,78 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
     return fallback;
   }
 
-  Future<void> _loadCloudProfile() async {
-    try {
-      final profile = await ProfileApi.createOrGetMyProfile();
-      if (!mounted) return;
+  Future<void> _loadCachedThenCloudProfile() async {
+  // Pehle saved profile load karo.
+  try {
+    final cachedProfile = await ProfileApi.getCachedMyProfile();
+
+    if (!mounted) return;
+
+    if (cachedProfile != null) {
       setState(() {
-        displayName = _stringValue(profile, ['name'], displayName);
-        bio = _stringValue(profile, ['bio'], bio);
-        gender = _stringValue(profile, ['gender'], gender);
-        country = _stringValue(profile, ['country'], country);
-        birthDate = _stringValue(profile, ['birth_date', 'birthDate'], birthDate);
-        publicId = _stringValue(profile, ['public_id', 'publicId'], 'ID PENDING');
-        photoUrl = _stringValue(profile, ['photo_url', 'photoUrl'], photoUrl ?? '');
-        if (photoUrl != null && photoUrl!.isEmpty) photoUrl = null;
+        displayName =
+            _stringValue(cachedProfile, ['name'], displayName);
+        bio = _stringValue(cachedProfile, ['bio'], bio);
+        gender = _stringValue(cachedProfile, ['gender'], gender);
+        country = _stringValue(cachedProfile, ['country'], country);
+        birthDate = _stringValue(
+            cachedProfile, ['birth_date', 'birthDate'], birthDate);
+        publicId = _stringValue(
+            cachedProfile, ['public_id', 'publicId'], 'ID PENDING');
+        photoUrl = _stringValue(
+            cachedProfile, ['photo_url', 'photoUrl'], photoUrl ?? '');
+
+        if (photoUrl != null && photoUrl!.isEmpty) {
+          photoUrl = null;
+        }
+
         isProfileLoading = false;
       });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        publicId = 'ID PENDING';
-        isProfileLoading = false;
-      });
+    }
+  } catch (_) {}
+
+  // Phir server se latest profile load karo.
+  try {
+    final profile = await ProfileApi.createOrGetMyProfile();
+
+    if (!mounted) return;
+
+    setState(() {
+      displayName = _stringValue(profile, ['name'], displayName);
+      bio = _stringValue(profile, ['bio'], bio);
+      gender = _stringValue(profile, ['gender'], gender);
+      country = _stringValue(profile, ['country'], country);
+      birthDate = _stringValue(
+          profile, ['birth_date', 'birthDate'], birthDate);
+      publicId = _stringValue(
+          profile, ['public_id', 'publicId'], publicId);
+      photoUrl = _stringValue(
+          profile, ['photo_url', 'photoUrl'], photoUrl ?? '');
+
+      if (photoUrl != null && photoUrl!.isEmpty) {
+        photoUrl = null;
+      }
+
+      isProfileLoading = false;
+    });
+  } catch (_) {
+    if (!mounted) return;
+
+    setState(() {
+      isProfileLoading = false;
+    });
+
+    if (publicId == 'ID PENDING') {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not load your profile. Please check your internet connection and try again.')),
+        const SnackBar(
+          content: Text(
+            'Could not load your profile. Please check your internet connection and try again.',
+          ),
+        ),
       );
     }
   }
+}
 
   Future<void> _loadSavedLocalDp() async {
     try {
