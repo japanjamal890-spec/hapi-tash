@@ -1347,32 +1347,51 @@ class HapiSettingsPage extends StatelessWidget {
     if (confirm == true && context.mounted) return;
   }
 
-  Future<void> _select(BuildContext context, String item) async {
-    switch (item) {
-      case 'Account Information':
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HapiProfilePage()));
-        break;
-      case 'Account Information':
-  Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (_) => const AccountInformationPage(),
-    ),
-  );
-  break;
-      case 'Help Center':
-        await _message(context, item, 'For help, please contact Hapi Tash support.');
-        break;
-      case 'Logout Account':
-        await _logout(context);
-        break;
-      case 'Delete Account':
-        await _deleteInfo(context);
-        break;
-      case 'About the App':
-        await _message(context, item, 'Hapi Tash\nGet Chat Friend Party Game\nVersion 1.0.0');
-        break;
-    }
+  
+Future<void> _select(BuildContext context, String item) async {
+  switch (item) {
+    case 'Account Information':
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => const AccountInformationPage(),
+        ),
+      );
+      break;
+
+    case 'Account Link':
+      await _message(
+        context,
+        item,
+        'Account linking will be available in a future update.',
+      );
+      break;
+
+    case 'Help Center':
+      await _message(
+        context,
+        item,
+        'For help, please contact Hapi Tash support.',
+      );
+      break;
+
+    case 'Logout Account':
+      await _logout(context);
+      break;
+
+    case 'Delete Account':
+      await _deleteInfo(context);
+      break;
+
+    case 'About the App':
+      await _message(
+        context,
+        item,
+        'Hapi Tash\nGet Chat Friend Party Game\nVersion 1.0.0',
+      );
+      break;
   }
+}
+
 
   @override
   Widget build(BuildContext context) => Scaffold(
