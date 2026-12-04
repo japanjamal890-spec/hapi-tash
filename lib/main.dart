@@ -1,6 +1,7 @@
 
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'friend_api.dart';
 
 import 'package:flutter/rendering.dart';
 
