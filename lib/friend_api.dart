@@ -100,17 +100,27 @@ class FriendApi {
   }
 
   static Future<Map<String, dynamic>> getFriends() {
-  return _request('GET', '/friends');
-}
+    return _request('GET', '/friends');
+  }
 
-static Future<Map<String, dynamic>> getFriendStatus(
-  String publicId,
-) {
-  final encodedId = Uri.encodeQueryComponent(publicId);
+  static Future<Map<String, dynamic>> getFriendStatus(
+    String publicId,
+  ) {
+    final encodedId = Uri.encodeQueryComponent(publicId);
 
-  return _request(
-    'GET',
-    '/friends/status?publicId=$encodedId',
-  );
-}
+    return _request(
+      'GET',
+      '/friends/status?publicId=$encodedId',
+    );
+  }
+
+  // Fetches the searched player's public profile (name and profile photo).
+  static Future<Map<String, dynamic>> getUserProfile(String publicId) {
+    final encodedId = Uri.encodeQueryComponent(publicId);
+
+    return _request(
+      'GET',
+      '/profile?publicId=$encodedId',
+    );
+  }
 }
