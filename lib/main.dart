@@ -3531,13 +3531,31 @@ class _RoomPageState extends State<RoomPage> {
       final result =
           await FriendApi.getFriendStatus(publicId);
 
+      // The status endpoint may not include profile details, so fetch the
+      // public profile separately to show the real player's DP and name.
+      Map<String, dynamic>? profile;
+      final statusProfile = result['profile'];
+      if (statusProfile is Map) {
+        profile = Map<String, dynamic>.from(statusProfile);
+      }
+
+      try {
+        final profileResult = await FriendApi.getUserProfile(publicId);
+        final fetchedProfile = profileResult['profile'];
+        if (fetchedProfile is Map) {
+          profile = Map<String, dynamic>.from(fetchedProfile);
+        }
+      } catch (_) {
+        // Keep status usable even if the profile endpoint is temporarily
+        // unavailable; the status message will still be shown.
+      }
+
       if (!mounted) return;
 
       setState(() {
         friendStatus = result['status']?.toString();
         searchedPublicId = publicId;
-        final profile = result['profile'];
-        searchedProfile = profile is Map ? Map<String, dynamic>.from(profile) : null;
+        searchedProfile = profile;
       });
     } catch (error) {
       if (!mounted) return;
