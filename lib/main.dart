@@ -2892,6 +2892,7 @@ List<Map<String, dynamic>> friendRequests = [];
 void initState() {
   super.initState();
   _loadFriends();
+  _loadFriendRequests();
 }
   
 
@@ -2917,7 +2918,30 @@ Future<void> _loadFriends() async {
     );
   }
 }
-  
+
+
+
+
+  Future<void> _loadFriendRequests() async {
+  try {
+    final result = await FriendApi.getFriendRequests();
+
+    if (!mounted) return;
+
+    setState(() {
+      friendRequests =
+          (result['requests'] as List? ?? [])
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList();
+    });
+  } catch (error) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Could not load requests: $error')),
+    );
+  }
+  }
 
   @override
   Widget build(BuildContext context) {
