@@ -1187,8 +1187,7 @@ Future<void> _loadFriendRequestCount() async {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          Stack(
+  Stack(
   clipBehavior: Clip.none,
   children: [
     Icon(
