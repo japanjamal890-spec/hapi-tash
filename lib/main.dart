@@ -1102,6 +1102,30 @@ class HapiTashMainScreen extends StatefulWidget {
 
 class _HapiTashMainScreenState extends State<HapiTashMainScreen> {
   int selectedIndex = 0;
+  int friendRequestCount = 0;
+
+
+@override
+void initState() {
+  super.initState();
+  _loadFriendRequestCount();
+}
+
+Future<void> _loadFriendRequestCount() async {
+  try {
+    final result = await FriendApi.getFriendRequestCount();
+
+    if (!mounted) return;
+
+    setState(() {
+      friendRequestCount = int.tryParse(
+        '${result['count'] ?? 0}',
+      ) ?? 0;
+    });
+  } catch (_) {}
+}
+
+  
 
   static const icons = [
     Icons.home_rounded,
@@ -1164,12 +1188,31 @@ class _HapiTashMainScreenState extends State<HapiTashMainScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
-                          icons[index],
-                          size: 22,
-                          color: selected
-                              ? Colors.white
-                              : const Color(0xFFB9DDF7),
-                        ),
+                          Stack(
+  clipBehavior: Clip.none,
+  children: [
+    Icon(
+      icons[index],
+      size: 22,
+      color: selected
+          ? Colors.white
+          : const Color(0xFFB9DDF7),
+    ),
+    if (index == 4 && friendRequestCount > 0)
+      Positioned(
+        right: -7,
+        top: -5,
+        child: Container(
+          width: 9,
+          height: 9,
+          decoration: const BoxDecoration(
+            color: Colors.red,
+            shape: BoxShape.circle,
+          ),
+        ),
+      ),
+  ],
+),
                         const SizedBox(height: 4),
                         Text(
                           labels[index],
