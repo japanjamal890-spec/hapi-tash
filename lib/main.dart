@@ -2862,6 +2862,7 @@ List<Map<String, dynamic>> friends = [];
 List<Map<String, dynamic>> friendRequests = [];
   int selectedTab = 0;
   bool showSearch = false;
+  int friendRequestCount = 0;
 
   final List<String> tabs = [
     'Friend',
@@ -2933,6 +2934,7 @@ Future<void> _loadFriends() async {
           (result['requests'] as List? ?? [])
               .map((item) => Map<String, dynamic>.from(item))
               .toList();
+      friendRequestCount = friendRequests.length;
     });
   } catch (error) {
     if (!mounted) return;
@@ -2942,6 +2944,8 @@ Future<void> _loadFriends() async {
     );
   }
   }
+
+  
 
 Future<void> _respondToRequest(
   int requestId,
@@ -3058,11 +3062,29 @@ Future<void> _respondToRequest(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            tabIcons[index],
-                            size: 21,
-                            color: selected ? blueDark : Colors.grey,
-                          ),
+                     Stack(
+  clipBehavior: Clip.none,
+  children: [
+    Icon(
+      tabIcons[index],
+      size: 21,
+      color: selected ? blueDark : Colors.grey,
+    ),
+    if (index == 3 && friendRequestCount > 0)
+      Positioned(
+        right: -7,
+        top: -5,
+        child: Container(
+          width: 9,
+          height: 9,
+          decoration: const BoxDecoration(
+            color: Colors.red,
+            shape: BoxShape.circle,
+          ),
+        ),
+      ),
+  ],
+),
                           const SizedBox(height: 5),
                           Text(
                             tabs[index],
