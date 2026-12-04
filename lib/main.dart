@@ -41,12 +41,19 @@ class HapiTashApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: darkBackground,
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: const Color(0xFFF4F8FC),
         colorScheme: ColorScheme.fromSeed(
           seedColor: blueMid,
-          brightness: Brightness.dark,
+          brightness: Brightness.light,
+          primary: blueDark,
+          secondary: aqua,
+          surface: Colors.white,
         ),
+        appBarTheme: const AppBarTheme(backgroundColor: blueDark, foregroundColor: Colors.white, elevation: 0, titleTextStyle: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900)),
+        dialogTheme: DialogThemeData(backgroundColor: Colors.white, surfaceTintColor: Colors.white, titleTextStyle: TextStyle(color: Color(0xFF173653), fontSize: 20, fontWeight: FontWeight.w900), contentTextStyle: TextStyle(color: Color(0xFF334B60), fontSize: 15)),
+        inputDecorationTheme: InputDecorationTheme(filled: true, fillColor: Colors.white, labelStyle: const TextStyle(color: Color(0xFF35536D), fontWeight: FontWeight.w700), hintStyle: const TextStyle(color: Color(0xFF71869A)), border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(13)), borderSide: BorderSide(color: Color(0xFFDCE8F4))), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(13)), borderSide: BorderSide(color: Color(0xFFDCE8F4))), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(13)), borderSide: BorderSide(color: blueMid, width: 1.8))),
+        snackBarTheme: const SnackBarThemeData(backgroundColor: Color(0xFF173653), contentTextStyle: TextStyle(color: Colors.white, fontWeight: FontWeight.w700), behavior: SnackBarBehavior.floating),
         fontFamily: 'Roboto',
       ),
       home: const SplashScreen(),
@@ -1183,6 +1190,7 @@ Future<void> _loadFriendRequestCount() async {
                   child: InkWell(
                     onTap: () {
                       setState(() => selectedIndex = index);
+                      if (index == 4) _loadFriendRequestCount();
                     },
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -1199,14 +1207,20 @@ Future<void> _loadFriendRequestCount() async {
     ),
     if (index == 4 && friendRequestCount > 0)
       Positioned(
-        right: -7,
-        top: -5,
+        right: -12,
+        top: -9,
         child: Container(
-          width: 9,
-          height: 9,
-          decoration: const BoxDecoration(
-            color: Colors.red,
-            shape: BoxShape.circle,
+          constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          decoration: BoxDecoration(
+            color: const Color(0xFFE53935),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white, width: 1.2),
+          ),
+          child: Text(
+            friendRequestCount > 99 ? '99+' : '$friendRequestCount',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, height: 1.1),
           ),
         ),
       ),
@@ -1259,6 +1273,34 @@ class HapiHomePage extends StatelessWidget {
     );
   }
 
+  Widget _homeTile(BuildContext context, IconData icon, String title, String subtitle, List<Color> colors) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () => showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        icon: Icon(icon, color: blueMid, size: 38),
+        title: Text(title),
+        content: Text('$subtitle is being prepared for Hapi Tash.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+      )),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Colors.white.withValues(alpha: .55), width: 1.1),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .16), blurRadius: 12, offset: const Offset(0, 5))],
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+          Container(width: 47, height: 47, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .19), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white38)), child: Icon(icon, color: Colors.white, size: 28)),
+          const Spacer(),
+          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: .5)),
+          const SizedBox(height: 3),
+          Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: .88), fontSize: 10, fontWeight: FontWeight.w600)),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
@@ -1298,22 +1340,49 @@ class HapiHomePage extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.casino_rounded, size: 76, color: gold),
-                      const SizedBox(height: 14),
-                      const Text('Welcome to Hapi Tash', style: TextStyle(
-                        color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900,
-                      )),
-                      const SizedBox(height: 8),
-                      Text(user?.displayName?.trim().isNotEmpty == true
-                          ? user!.displayName! : 'Get Chat Friend Party Game',
-                        style: const TextStyle(color: Colors.white70, fontSize: 13),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(colors: [Color(0xFF0A3978), Color(0xFF087ACB), Color(0xFF20B6D5)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                        borderRadius: BorderRadius.circular(23),
+                        border: Border.all(color: const Color(0xFFFFD166), width: 1.4),
+                        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .20), blurRadius: 18, offset: const Offset(0, 8))],
                       ),
-                    ],
-                  ),
+                      child: Row(children: [
+                        Container(width: 66, height: 66, decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(colors: [Color(0xFFFFF0A8), Color(0xFFFFC12E), Color(0xFFDA8B00)]), boxShadow: [BoxShadow(color: gold.withValues(alpha: .35), blurRadius: 14)]), child: const Icon(Icons.casino_rounded, color: Color(0xFF704000), size: 39)),
+                        const SizedBox(width: 15),
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const Text('WELCOME TO HAPI TASH', style: TextStyle(color: Color(0xFFFFE49A), fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                          const SizedBox(height: 5),
+                          Text(user?.displayName?.trim().isNotEmpty == true ? user!.displayName! : 'Player', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+                          const SizedBox(height: 3),
+                          const Text('Chat • Friends • Party Games', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
+                        ])),
+                      ]),
+                    ),
+                    const SizedBox(height: 22),
+                    const Row(children: [Icon(Icons.stars_rounded, color: gold, size: 23), SizedBox(width: 8), Text('PLAY & EXPLORE', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 1))]),
+                    const SizedBox(height: 12),
+                    GridView.count(
+                      crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+                      mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 1.22,
+                      children: [
+                        _homeTile(context, Icons.casino_rounded, 'LUDO', 'Classic board fun', const [Color(0xFF1B75D0), Color(0xFF20B7D7)]),
+                        _homeTile(context, Icons.style_rounded, 'CARD GAMES', 'Play with friends', const [Color(0xFF6B43B8), Color(0xFFAA64D8)]),
+                        _homeTile(context, Icons.mic_rounded, 'VOICE ROOMS', 'Talk & make friends', const [Color(0xFF087C83), Color(0xFF35C9B0)]),
+                        _homeTile(context, Icons.people_alt_rounded, 'FRIENDS', 'Connect with players', const [Color(0xFFB66A16), Color(0xFFE5A52B)]),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: .10), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white24)),
+                      child: const Row(children: [Icon(Icons.workspace_premium_rounded, color: gold, size: 31), SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('YOUR HAPI TASH WORLD', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)), SizedBox(height: 4), Text('Your rooms, friends and games in one place.', style: TextStyle(color: Colors.white70, fontSize: 12))]))]),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -3114,15 +3183,13 @@ Future<void> _respondToRequest(
     ),
     if (index == 3 && friendRequestCount > 0)
       Positioned(
-        right: -7,
-        top: -5,
+        right: -12,
+        top: -9,
         child: Container(
-          width: 9,
-          height: 9,
-          decoration: const BoxDecoration(
-            color: Colors.red,
-            shape: BoxShape.circle,
-          ),
+          constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          decoration: BoxDecoration(color: const Color(0xFFE53935), borderRadius: BorderRadius.circular(20)),
+          child: Text(friendRequestCount > 99 ? '99+' : '$friendRequestCount', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, height: 1.1)),
         ),
       ),
   ],
@@ -3132,7 +3199,7 @@ Future<void> _respondToRequest(
                             tabs[index],
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              fontSize: 9,
+                              fontSize: 10,
                               height: 1.2,
                               fontWeight: selected
                                   ? FontWeight.w800
@@ -3169,20 +3236,27 @@ Future<void> _respondToRequest(
                   itemCount: friends.length,
                   itemBuilder: (context, index) {
                     final friend = friends[index];
-                    return ListTile(
-                      leading: CircleAvatar(
-                        backgroundImage:
-                            (friend['photo_url'] ?? '').toString().isNotEmpty
-                                ? NetworkImage(friend['photo_url'])
-                                : null,
-                        child: (friend['photo_url'] ?? '').toString().isEmpty
-                            ? const Icon(Icons.person)
-                            : null,
+                    final photoUrl = (friend['photo_url'] ?? '').toString();
+                    return Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFDCE8F4)),
+                        boxShadow: [BoxShadow(color: blueDark.withValues(alpha: .07), blurRadius: 10, offset: const Offset(0, 3))],
                       ),
-                      title: Text(friend['name'] ?? 'Friend'),
-                      subtitle: Text(
-                        'ID: ${friend['public_id'] ?? ''}',
-                      ),
+                      child: Row(children: [
+                        CircleAvatar(
+                          radius: 27,
+                          backgroundColor: const Color(0xFFE8F3FF),
+                          backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+                          child: photoUrl.isEmpty ? const Icon(Icons.person_rounded, color: blueMid, size: 30) : null,
+                        ),
+                        const SizedBox(width: 13),
+                        Expanded(child: Text((friend['name'] ?? 'Friend').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF173653), fontSize: 16, fontWeight: FontWeight.w800))),
+                        const Icon(Icons.verified_rounded, color: Color(0xFF20A66B), size: 21),
+                      ]),
                     );
                   },
                 )
@@ -3199,57 +3273,44 @@ Future<void> _respondToRequest(
                           '${request['id'] ?? request['requestId']}',
                         );
 
-                        return Card(
-                          margin: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
+                        final photoUrl = (request['photo_url'] ?? '').toString();
+                        return Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                          padding: const EdgeInsets.all(13),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(17),
+                            border: Border.all(color: const Color(0xFFDCE8F4)),
+                            boxShadow: [BoxShadow(color: blueDark.withValues(alpha: .08), blurRadius: 12, offset: const Offset(0, 4))],
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              children: [
-                                ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: CircleAvatar(
-                                    child: const Icon(Icons.person),
-                                  ),
-                                  title: Text(
-                                    request['name'] ?? 'New Friend',
-                                  ),
-                                  subtitle: Text(
-                                    'ID: ${request['public_id'] ?? ''}',
-                                  ),
-                                ),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: ElevatedButton(
-                                        onPressed: requestId == null
-                                            ? null
-                                            : () => _respondToRequest(
-                                                  requestId,
-                                                  'accept',
-                                                ),
-                                        child: const Text('Accept'),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: OutlinedButton(
-                                        onPressed: requestId == null
-                                            ? null
-                                            : () => _respondToRequest(
-                                                  requestId,
-                                                  'reject',
-                                                ),
-                                        child: const Text('Reject'),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
+                          child: Column(children: [
+                            Row(children: [
+                              CircleAvatar(
+                                radius: 28,
+                                backgroundColor: const Color(0xFFE8F3FF),
+                                backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+                                child: photoUrl.isEmpty ? const Icon(Icons.person_rounded, color: blueMid, size: 31) : null,
+                              ),
+                              const SizedBox(width: 13),
+                              Expanded(child: Text((request['name'] ?? 'New Friend').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF173653), fontSize: 16, fontWeight: FontWeight.w900))),
+                            ]),
+                            const SizedBox(height: 13),
+                            Row(children: [
+                              Expanded(child: OutlinedButton.icon(
+                                onPressed: requestId == null ? null : () => _respondToRequest(requestId, 'reject'),
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                label: const Text('Reject'),
+                                style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFD43B45), side: const BorderSide(color: Color(0xFFE7A6AA)), padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                              )),
+                              const SizedBox(width: 10),
+                              Expanded(child: FilledButton.icon(
+                                onPressed: requestId == null ? null : () => _respondToRequest(requestId, 'accept'),
+                                icon: const Icon(Icons.check_rounded, size: 18),
+                                label: const Text('Accept'),
+                                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF159B68), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                              )),
+                            ]),
+                          ]),
                         );
                       },
                     )
@@ -3439,6 +3500,7 @@ class _RoomPageState extends State<RoomPage> {
   String? friendStatus;
   String? errorMessage;
   String? searchedPublicId;
+  Map<String, dynamic>? searchedProfile;
 
   @override
   void dispose() {
@@ -3462,6 +3524,7 @@ class _RoomPageState extends State<RoomPage> {
       friendStatus = null;
       errorMessage = null;
       searchedPublicId = null;
+      searchedProfile = null;
     });
 
     try {
@@ -3473,6 +3536,8 @@ class _RoomPageState extends State<RoomPage> {
       setState(() {
         friendStatus = result['status']?.toString();
         searchedPublicId = publicId;
+        final profile = result['profile'];
+        searchedProfile = profile is Map ? Map<String, dynamic>.from(profile) : null;
       });
     } catch (error) {
       if (!mounted) return;
@@ -3771,7 +3836,27 @@ class _RoomPageState extends State<RoomPage> {
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: _buildFriendStatus(),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (searchedProfile != null) ...[
+                              Row(children: [
+                                CircleAvatar(
+                                  radius: 30,
+                                  backgroundColor: const Color(0xFFE8F3FF),
+                                  backgroundImage: (searchedProfile!['photo_url'] ?? '').toString().isNotEmpty
+                                      ? NetworkImage(searchedProfile!['photo_url'].toString()) : null,
+                                  child: (searchedProfile!['photo_url'] ?? '').toString().isEmpty
+                                      ? const Icon(Icons.person_rounded, color: blueMid, size: 32) : null,
+                                ),
+                                const SizedBox(width: 13),
+                                Expanded(child: Text((searchedProfile!['name'] ?? 'Player').toString(), style: const TextStyle(color: Color(0xFF173653), fontSize: 17, fontWeight: FontWeight.w900))),
+                              ]),
+                              const Divider(height: 24),
+                            ],
+                            _buildFriendStatus(),
+                          ],
+                        ),
                       ),
                     ],
                   ],
