@@ -100,6 +100,17 @@ class FriendApi {
   }
 
   static Future<Map<String, dynamic>> getFriends() {
-    return _request('GET', '/friends');
-  }
+  return _request('GET', '/friends');
+}
+
+static Future<Map<String, dynamic>> getFriendStatus(
+  String publicId,
+) {
+  final encodedId = Uri.encodeQueryComponent(publicId);
+
+  return _request(
+    'GET',
+    '/friends/status?publicId=$encodedId',
+  );
+}
 }
