@@ -3418,6 +3418,7 @@ class EmptyBluePage extends StatelessWidget {
   }
 }
 
+
 class RoomPage extends StatefulWidget {
   const RoomPage({super.key});
 
@@ -3427,6 +3428,65 @@ class RoomPage extends StatefulWidget {
 
 class _RoomPageState extends State<RoomPage> {
   bool showSearch = false;
+  bool isSendingRequest = false;
+
+  final TextEditingController publicIdController =
+      TextEditingController();
+
+  @override
+  void dispose() {
+    publicIdController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendFriendRequest() async {
+    final publicId = publicIdController.text.trim();
+
+    if (!RegExp(r'^(\d{6}|\d{10})$').hasMatch(publicId)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter a valid 6 or 10 digit Public ID.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      isSendingRequest = true;
+    });
+
+    try {
+      final result =
+          await FriendApi.sendFriendRequest(publicId);
+
+      if (!mounted) return;
+
+      publicIdController.clear();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result['message'] ??
+                'Friend request sent successfully!',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not send request: $error'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isSendingRequest = false;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -3467,26 +3527,64 @@ class _RoomPageState extends State<RoomPage> {
                 ],
               ),
             ),
+
             if (showSearch)
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: TextField(
-                  style: const TextStyle(color: Colors.white),
-                  decoration: InputDecoration(
-                    hintText: 'Search Room',
-                    hintStyle: const TextStyle(color: Colors.white70),
-                    prefixIcon: const Icon(
-                      Icons.search,
-                      color: Colors.white,
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: publicIdController,
+                      keyboardType: TextInputType.number,
+                      maxLength: 10,
+                      style: const TextStyle(
+                        color: Colors.white,
+                      ),
+                      decoration: InputDecoration(
+                        counterText: '',
+                        hintText: 'Enter Friend Public ID',
+                        hintStyle: const TextStyle(
+                          color: Colors.white70,
+                        ),
+                        prefixIcon: const Icon(
+                          Icons.person_search,
+                          color: Colors.white,
+                        ),
+                        filled: true,
+                        fillColor: Colors.white24,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                     ),
-                    filled: true,
-                    fillColor: Colors.white24,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: isSendingRequest
+                            ? null
+                            : _sendFriendRequest,
+                        icon: isSendingRequest
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.person_add),
+                        label: Text(
+                          isSendingRequest
+                              ? 'Sending...'
+                              : 'Send Friend Request',
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
+
             const Expanded(
               child: Center(
                 child: Text(
@@ -3504,4 +3602,3 @@ class _RoomPageState extends State<RoomPage> {
     );
   }
 }
-
