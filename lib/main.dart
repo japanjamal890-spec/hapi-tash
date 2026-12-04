@@ -2943,6 +2943,43 @@ Future<void> _loadFriends() async {
   }
   }
 
+Future<void> _respondToRequest(
+  int requestId,
+  String action,
+) async {
+  try {
+    await FriendApi.respondToFriendRequest(
+      requestId: requestId,
+      action: action,
+    );
+
+    await _loadFriendRequests();
+    await _loadFriends();
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          action == 'accept'
+              ? 'Friend request accepted!'
+              : 'Friend request rejected.',
+        ),
+      ),
+    );
+  } catch (error) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Action failed: $error')),
+    );
+  }
+}
+
+
+
+  
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
