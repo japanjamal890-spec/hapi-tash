@@ -1,3 +1,4 @@
+import 'dart:async';
 
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -1112,10 +1113,23 @@ class _HapiTashMainScreenState extends State<HapiTashMainScreen> {
   int friendRequestCount = 0;
 
 
+Timer? _friendCountRefreshTimer;
+
 @override
 void initState() {
   super.initState();
   _loadFriendRequestCount();
+  // Keep the bottom navigation badge fresh while the user is on other tabs.
+  _friendCountRefreshTimer = Timer.periodic(
+    const Duration(seconds: 30),
+    (_) => _loadFriendRequestCount(),
+  );
+}
+
+@override
+void dispose() {
+  _friendCountRefreshTimer?.cancel();
+  super.dispose();
 }
 
 Future<void> _loadFriendRequestCount() async {
@@ -1160,7 +1174,12 @@ Future<void> _loadFriendRequestCount() async {
           : selectedIndex == 5
               ? const HapiProfilePage()
               : selectedIndex == 4
-                  ? const FriendPage()
+                  ? FriendPage(
+                      onUnreadCountChanged: (count) {
+                        if (!mounted) return;
+                        setState(() => friendRequestCount = count);
+                      },
+                    )
                   : selectedIndex == 1
     ? const RoomPage()
     : const EmptyBluePage(),
@@ -1190,6 +1209,7 @@ Future<void> _loadFriendRequestCount() async {
                   child: InkWell(
                     onTap: () {
                       setState(() => selectedIndex = index);
+                      // Refresh unread count, but do not mark requests as read.
                       if (index == 4) _loadFriendRequestCount();
                     },
                     child: Column(
@@ -2961,7 +2981,12 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
 
 
 class FriendPage extends StatefulWidget {
-  const FriendPage({super.key});
+  const FriendPage({
+    super.key,
+    this.onUnreadCountChanged,
+  });
+
+  final ValueChanged<int>? onUnreadCountChanged;
 
   @override
   State<FriendPage> createState() => _FriendPageState();
@@ -3004,7 +3029,7 @@ List<Map<String, dynamic>> friendRequests = [];
 void initState() {
   super.initState();
   _loadFriends();
-  _loadFriendRequests();
+  _refreshUnreadCount();
 }
   
 
@@ -3034,26 +3059,48 @@ Future<void> _loadFriends() async {
 
 
 
-  Future<void> _loadFriendRequests() async {
-  try {
-    final result = await FriendApi.getFriendRequests();
-
-    if (!mounted) return;
-
-    setState(() {
-      friendRequests =
-          (result['requests'] as List? ?? [])
-              .map((item) => Map<String, dynamic>.from(item))
-              .toList();
-      friendRequestCount = friendRequests.length;
-    });
-  } catch (error) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Could not load requests: $error')),
-    );
+  Future<void> _refreshUnreadCount() async {
+    try {
+      final result = await FriendApi.getFriendRequestCount();
+      if (!mounted) return;
+      final count = int.tryParse('${result['count'] ?? 0}') ?? 0;
+      setState(() => friendRequestCount = count);
+      widget.onUnreadCountChanged?.call(count);
+    } catch (_) {
+      // Keep the last known count if the network is temporarily unavailable.
+    }
   }
+
+  Future<void> _loadFriendRequests() async {
+    try {
+      final result = await FriendApi.getFriendRequests();
+      if (!mounted) return;
+      setState(() {
+        friendRequests = (result['requests'] as List? ?? [])
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
+      });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load requests: $error')),
+      );
+    }
+  }
+
+  Future<void> _openFriendRequests() async {
+    setState(() => selectedTab = 3);
+    try {
+      // The server marks only requests already pending at this moment as read.
+      await FriendApi.markFriendRequestsRead();
+      await _refreshUnreadCount();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update request notifications: $error')),
+      );
+    }
+    await _loadFriendRequests();
   }
 
   
@@ -3070,6 +3117,7 @@ Future<void> _respondToRequest(
 
     await _loadFriendRequests();
     await _loadFriends();
+    await _refreshUnreadCount();
 
     if (!mounted) return;
 
@@ -3166,9 +3214,12 @@ Future<void> _respondToRequest(
                   return Expanded(
                     child: InkWell(
                       onTap: () {
-                        setState(() {
-                          selectedTab = index;
-                        });
+                        if (index == 3) {
+                          _openFriendRequests();
+                        } else {
+                          setState(() => selectedTab = index);
+                          if (index == 0) _loadFriends();
+                        }
                       },
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -3270,7 +3321,7 @@ Future<void> _respondToRequest(
                       itemBuilder: (context, index) {
                         final request = friendRequests[index];
                         final requestId = int.tryParse(
-                          '${request['id'] ?? request['requestId']}',
+                          '${request['id'] ?? request['request_id'] ?? request['requestId']}',
                         );
 
                         final photoUrl = (request['photo_url'] ?? '').toString();
