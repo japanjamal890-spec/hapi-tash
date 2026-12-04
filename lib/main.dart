@@ -3096,42 +3096,103 @@ Future<void> _respondToRequest(
             const Divider(height: 1),
 
             Expanded(
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      tabIcons[selectedTab],
-                      size: 48,
-                      color: aqua,
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      tabs[selectedTab].replaceAll('\n', ' '),
-                      style: const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.bold,
-                        color: blueDark,
+  child: isLoading && selectedTab == 0
+      ? const Center(child: CircularProgressIndicator())
+      : selectedTab == 0
+          ? friends.isEmpty
+              ? const Center(child: Text('Your friends will appear here.'))
+              : ListView.builder(
+                  itemCount: friends.length,
+                  itemBuilder: (context, index) {
+                    final friend = friends[index];
+                    return ListTile(
+                      leading: CircleAvatar(
+                        backgroundImage:
+                            (friend['photo_url'] ?? '').toString().isNotEmpty
+                                ? NetworkImage(friend['photo_url'])
+                                : null,
+                        child: (friend['photo_url'] ?? '').toString().isEmpty
+                            ? const Icon(Icons.person)
+                            : null,
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 25,
+                      title: Text(friend['name'] ?? 'Friend'),
+                      subtitle: Text(
+                        'ID: ${friend['public_id'] ?? ''}',
                       ),
-                      child: Text(
-                        descriptions[selectedTab],
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.grey,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  ],
+                    );
+                  },
+                )
+          : selectedTab == 3
+              ? friendRequests.isEmpty
+                  ? const Center(
+                      child: Text('Your friend requests will appear here.'),
+                    )
+                  : ListView.builder(
+                      itemCount: friendRequests.length,
+                      itemBuilder: (context, index) {
+                        final request = friendRequests[index];
+                        final requestId = int.tryParse(
+                          '${request['id'] ?? request['requestId']}',
+                        );
+
+                        return Card(
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              children: [
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: CircleAvatar(
+                                    child: const Icon(Icons.person),
+                                  ),
+                                  title: Text(
+                                    request['name'] ?? 'New Friend',
+                                  ),
+                                  subtitle: Text(
+                                    'ID: ${request['public_id'] ?? ''}',
+                                  ),
+                                ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: ElevatedButton(
+                                        onPressed: requestId == null
+                                            ? null
+                                            : () => _respondToRequest(
+                                                  requestId,
+                                                  'accept',
+                                                ),
+                                        child: const Text('Accept'),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: OutlinedButton(
+                                        onPressed: requestId == null
+                                            ? null
+                                            : () => _respondToRequest(
+                                                  requestId,
+                                                  'reject',
+                                                ),
+                                        child: const Text('Reject'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    )
+              : Center(
+                  child: Text(descriptions[selectedTab]),
                 ),
-              ),
-            ),
+),
           ],
         ),
       ),
