@@ -85,6 +85,12 @@ class FriendApi {
     return _request('GET', '/friends/requests/count');
   }
 
+  // Marks only the pending requests that exist when the requests screen opens.
+  // New requests arriving afterwards remain unread.
+  static Future<Map<String, dynamic>> markFriendRequestsRead() {
+    return _request('POST', '/friends/requests/read', body: {});
+  }
+
   static Future<Map<String, dynamic>> respondToFriendRequest({
     required int requestId,
     required String action,
