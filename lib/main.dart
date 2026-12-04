@@ -1129,7 +1129,9 @@ class _HapiTashMainScreenState extends State<HapiTashMainScreen> {
               ? const HapiProfilePage()
               : selectedIndex == 4
                   ? const FriendPage()
-                  : const EmptyBluePage(),
+                  : selectedIndex == 1
+    ? const RoomPage()
+    : const EmptyBluePage(),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
