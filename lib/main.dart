@@ -2857,6 +2857,9 @@ class FriendPage extends StatefulWidget {
 }
 
 class _FriendPageState extends State<FriendPage> {
+ bool isLoading = false;
+List<Map<String, dynamic>> friends = [];
+List<Map<String, dynamic>> friendRequests = [];
   int selectedTab = 0;
   bool showSearch = false;
 
@@ -2883,6 +2886,38 @@ class _FriendPageState extends State<FriendPage> {
     'Your friend requests will appear here.',
     'Your recently played friends will appear here.',
   ];
+
+
+  @override
+void initState() {
+  super.initState();
+  _loadFriends();
+}
+  
+
+Future<void> _loadFriends() async {
+  setState(() => isLoading = true);
+
+  try {
+    final result = await FriendApi.getFriends();
+
+    if (!mounted) return;
+
+    setState(() {
+      friends = (result['friends'] as List? ?? [])
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+      isLoading = false;
+    });
+  } catch (error) {
+    if (!mounted) return;
+    setState(() => isLoading = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Could not load friends: $error')),
+    );
+  }
+}
+  
 
   @override
   Widget build(BuildContext context) {
