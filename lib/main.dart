@@ -3419,6 +3419,8 @@ class EmptyBluePage extends StatelessWidget {
 }
 
 
+
+
 class RoomPage extends StatefulWidget {
   const RoomPage({super.key});
 
@@ -3428,10 +3430,15 @@ class RoomPage extends StatefulWidget {
 
 class _RoomPageState extends State<RoomPage> {
   bool showSearch = false;
+  bool isChecking = false;
   bool isSendingRequest = false;
 
   final TextEditingController publicIdController =
       TextEditingController();
+
+  String? friendStatus;
+  String? errorMessage;
+  String? searchedPublicId;
 
   @override
   void dispose() {
@@ -3439,20 +3446,58 @@ class _RoomPageState extends State<RoomPage> {
     super.dispose();
   }
 
-  Future<void> _sendFriendRequest() async {
+  Future<void> _checkFriendStatus() async {
     final publicId = publicIdController.text.trim();
 
     if (!RegExp(r'^(\d{6}|\d{10})$').hasMatch(publicId)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Enter a valid 6 or 10 digit Public ID.'),
-        ),
-      );
+      setState(() {
+        friendStatus = null;
+        errorMessage = 'Enter a valid 6 or 10 digit Public ID.';
+      });
+      return;
+    }
+
+    setState(() {
+      isChecking = true;
+      friendStatus = null;
+      errorMessage = null;
+      searchedPublicId = null;
+    });
+
+    try {
+      final result =
+          await FriendApi.getFriendStatus(publicId);
+
+      if (!mounted) return;
+
+      setState(() {
+        friendStatus = result['status']?.toString();
+        searchedPublicId = publicId;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        errorMessage =
+            'Could not check Public ID: $error';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => isChecking = false);
+      }
+    }
+  }
+
+  Future<void> _sendFriendRequest() async {
+    final publicId = searchedPublicId;
+
+    if (publicId == null || friendStatus != 'not_added') {
       return;
     }
 
     setState(() {
       isSendingRequest = true;
+      errorMessage = null;
     });
 
     try {
@@ -3461,7 +3506,9 @@ class _RoomPageState extends State<RoomPage> {
 
       if (!mounted) return;
 
-      publicIdController.clear();
+      setState(() {
+        friendStatus = 'request_sent';
+      });
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -3474,17 +3521,128 @@ class _RoomPageState extends State<RoomPage> {
     } catch (error) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not send request: $error'),
-        ),
-      );
-    } finally {
-      if (mounted) {
+      // Check latest status if request was already sent.
+      try {
+        final result =
+            await FriendApi.getFriendStatus(publicId);
+
+        if (!mounted) return;
+
         setState(() {
-          isSendingRequest = false;
+          friendStatus = result['status']?.toString();
+        });
+      } catch (_) {
+        if (!mounted) return;
+
+        setState(() {
+          errorMessage = 'Could not send request: $error';
         });
       }
+    } finally {
+      if (mounted) {
+        setState(() => isSendingRequest = false);
+      }
+    }
+  }
+
+  Widget _buildFriendStatus() {
+    switch (friendStatus) {
+      case 'friend':
+        return const Row(
+          children: [
+            Icon(Icons.check_circle, color: Colors.green),
+            SizedBox(width: 10),
+            Text(
+              'Already Added',
+              style: TextStyle(
+                color: Colors.green,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        );
+
+      case 'request_sent':
+        return const Row(
+          children: [
+            Icon(Icons.check_circle, color: Colors.green),
+            SizedBox(width: 10),
+            Text(
+              'Request Sent',
+              style: TextStyle(
+                color: Colors.green,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        );
+
+      case 'request_received':
+        return const Row(
+          children: [
+            Icon(Icons.mail, color: Colors.orange),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'This user sent you a request. Check Friend Requests.',
+                style: TextStyle(color: Colors.orange),
+              ),
+            ),
+          ],
+        );
+
+      case 'self':
+        return const Row(
+          children: [
+            Icon(Icons.person, color: Colors.orange),
+            SizedBox(width: 10),
+            Text(
+              'This is your own Public ID',
+              style: TextStyle(color: Colors.orange),
+            ),
+          ],
+        );
+
+      case 'not_added':
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Not Added Yet',
+              style: TextStyle(
+                color: Colors.grey,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: isSendingRequest
+                    ? null
+                    : _sendFriendRequest,
+                icon: isSendingRequest
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.person_add),
+                label: Text(
+                  isSendingRequest
+                      ? 'Sending...'
+                      : 'Send Friend Request',
+                ),
+              ),
+            ),
+          ],
+        );
+
+      default:
+        return const SizedBox.shrink();
     }
   }
 
@@ -3516,6 +3674,10 @@ class _RoomPageState extends State<RoomPage> {
                     onPressed: () {
                       setState(() {
                         showSearch = !showSearch;
+                        friendStatus = null;
+                        errorMessage = null;
+                        searchedPublicId = null;
+                        publicIdController.clear();
                       });
                     },
                     icon: const Icon(
@@ -3540,6 +3702,13 @@ class _RoomPageState extends State<RoomPage> {
                       style: const TextStyle(
                         color: Colors.white,
                       ),
+                      onChanged: (_) {
+                        setState(() {
+                          friendStatus = null;
+                          errorMessage = null;
+                          searchedPublicId = null;
+                        });
+                      },
                       decoration: InputDecoration(
                         counterText: '',
                         hintText: 'Enter Friend Public ID',
@@ -3557,30 +3726,54 @@ class _RoomPageState extends State<RoomPage> {
                         ),
                       ),
                     ),
+
                     const SizedBox(height: 12),
+
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
-                        onPressed: isSendingRequest
-                            ? null
-                            : _sendFriendRequest,
-                        icon: isSendingRequest
+                        onPressed:
+                            isChecking ? null : _checkFriendStatus,
+                        icon: isChecking
                             ? const SizedBox(
-                                width: 18,
                                 height: 18,
+                                width: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                   color: Colors.white,
                                 ),
                               )
-                            : const Icon(Icons.person_add),
+                            : const Icon(Icons.search),
                         label: Text(
-                          isSendingRequest
-                              ? 'Sending...'
-                              : 'Send Friend Request',
+                          isChecking
+                              ? 'Checking...'
+                              : 'Search Public ID',
                         ),
                       ),
                     ),
+
+                    if (errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        errorMessage!,
+                        style: const TextStyle(
+                          color: Colors.redAccent,
+                        ),
+                      ),
+                    ],
+
+                    if (friendStatus != null) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: _buildFriendStatus(),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -3602,3 +3795,7 @@ class _RoomPageState extends State<RoomPage> {
     );
   }
 }
+
+
+
+                      
