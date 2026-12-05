@@ -27,6 +27,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
   void initState() {
     super.initState();
     _load();
+
     timer = Timer.periodic(
       const Duration(seconds: 8),
       (_) => _load(),
@@ -41,6 +42,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
 
   Future<void> _load() async {
     if (refreshing) return;
+
     refreshing = true;
 
     try {
@@ -65,7 +67,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
         ),
       );
     } catch (_) {
-      // Keep existing conversations visible.
+      // Existing conversations remain visible.
     } finally {
       refreshing = false;
     }
@@ -213,6 +215,14 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
+  Future<void> _markReadInBackground() async {
+    try {
+      await FriendApi.markChatRead(publicId);
+    } catch (_) {
+      // Ignore background read-status errors.
+    }
+  }
+
   Future<void> _refresh() async {
     if (publicId.isEmpty || refreshing) return;
 
@@ -227,7 +237,6 @@ class _ChatPageState extends State<ChatPage> {
 
       if (!mounted) return;
 
-      // Keep messages that are still being sent.
       final pendingMessages = messages
           .where((m) => m['_pending'] == true)
           .toList();
@@ -254,10 +263,10 @@ class _ChatPageState extends State<ChatPage> {
 
       _scrollToBottom();
 
-      // Mark as read in background; don't delay message display.
-      FriendApi.markChatRead(publicId).catchError((_) {});
+      // Read status does not delay displaying messages.
+      unawaited(_markReadInBackground());
     } catch (_) {
-      // Keep existing messages visible if network fails.
+      // Keep existing messages visible.
     } finally {
       refreshing = false;
     }
@@ -286,8 +295,7 @@ class _ChatPageState extends State<ChatPage> {
 
     _scrollToBottom();
 
-    // Server request runs separately.
-    _sendInBackground(value, localId);
+    unawaited(_sendInBackground(value, localId));
   }
 
   Future<void> _sendInBackground(
@@ -301,6 +309,13 @@ class _ChatPageState extends State<ChatPage> {
       );
 
       if (!mounted) return;
+
+      // Remove local pending copy after successful server response.
+      setState(() {
+        messages.removeWhere(
+          (m) => m['_local_id'] == localId,
+        );
+      });
 
       await _refresh();
     } catch (error) {
