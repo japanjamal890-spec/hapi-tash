@@ -1,17 +1,19 @@
-
 import 'dart:async';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'friend_api.dart';
 
 const _chatBlue = Color(0xFF064A96);
 const _chatAqua = Color(0xFF35C9E8);
+const _chatText = Color(0xFF173653);
+const _chatBackground = Color(0xFFF4F8FC);
 
 String _photoUrl(Map<String, dynamic> data) {
-  return '${data['photo_url'] ?? data['photoUrl'] ?? ''}'.trim();
+  return (data['photo_url'] ?? data['photoUrl'] ?? '').toString().trim();
 }
 
-String _messageText(Map<String, dynamic> message) {
-  return '${message['body'] ?? message['message'] ?? message['text'] ?? ''}';
+String _displayName(Map<String, dynamic> data, {String fallback = 'Friend'}) {
+  final value = (data['name'] ?? '').toString().trim();
+  return value.isEmpty ? fallback : value;
 }
 
 bool _isMine(Map<String, dynamic> message) {
@@ -19,50 +21,44 @@ bool _isMine(Map<String, dynamic> message) {
   return value == true || value == 1 || value == '1';
 }
 
-String _formatMessageTime(dynamic value) {
-  if (value == null) return '';
+String _messageText(Map<String, dynamic> message) {
+  return (message['message'] ?? message['body'] ?? message['text'] ?? '').toString();
+}
+
+String _formatMessageTime(Map<String, dynamic> message) {
+  final raw = message['created_at'] ?? message['timestamp'];
+  if (raw == null) return '';
 
   DateTime? date;
-
-  if (value is int || value is double) {
-    final number = (value as num).toInt();
+  if (raw is int) {
     date = DateTime.fromMillisecondsSinceEpoch(
-      number < 100000000000 ? number * 1000 : number,
+      raw > 9999999999 ? raw : raw * 1000,
+    ).toLocal();
+  } else if (raw is num) {
+    final value = raw.toInt();
+    date = DateTime.fromMillisecondsSinceEpoch(
+      value > 9999999999 ? value : value * 1000,
     ).toLocal();
   } else {
-    date = DateTime.tryParse(value.toString())?.toLocal();
+    date = DateTime.tryParse(raw.toString())?.toLocal();
   }
 
-  if (date == null) return '';
-
+  if (date == null) return raw.toString();
   final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
   final minute = date.minute.toString().padLeft(2, '0');
   final period = date.hour >= 12 ? 'PM' : 'AM';
-
   return '$hour:$minute $period';
 }
 
-Widget _friendAvatar(String photo, {double radius = 27}) {
+Widget _chatAvatar(String photo, {double radius = 20}) {
+  final url = photo.trim();
   return CircleAvatar(
     radius: radius,
     backgroundColor: const Color(0xFFE8F3FF),
-    child: ClipOval(
-      child: SizedBox(
-        width: radius * 2,
-        height: radius * 2,
-        child: photo.isEmpty
-            ? Icon(Icons.person, color: _chatBlue, size: radius)
-            : Image.network(
-                photo,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Icon(
-                  Icons.person,
-                  color: _chatBlue,
-                  size: radius,
-                ),
-              ),
-      ),
-    ),
+    backgroundImage: url.isNotEmpty ? NetworkImage(url) : null,
+    child: url.isEmpty
+        ? Icon(Icons.person_rounded, color: _chatBlue, size: radius * 1.15)
+        : null,
   );
 }
 
@@ -76,20 +72,16 @@ class MessageInboxPage extends StatefulWidget {
 }
 
 class _MessageInboxPageState extends State<MessageInboxPage> {
-  bool loading = true;
-  bool refreshing = false;
-  String? errorMessage;
-
   List<Map<String, dynamic>> conversations = [];
   Timer? timer;
+  bool refreshing = false;
 
   @override
   void initState() {
     super.initState();
     _load();
-
     timer = Timer.periodic(
-      const Duration(seconds: 20),
+      const Duration(seconds: 12),
       (_) => _load(silent: true),
     );
   }
@@ -103,172 +95,105 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
   Future<void> _load({bool silent = false}) async {
     if (refreshing) return;
     refreshing = true;
-
     try {
-      final result = await FriendApi.getConversations();
-
-      final list = (result['conversations'] as List? ?? [])
-          .map((item) => Map<String, dynamic>.from(item))
+      final response = await FriendApi.getConversations();
+      final list = (response['conversations'] as List? ?? [])
+          .map((item) => Map<String, dynamic>.from(item as Map))
           .toList();
-
       if (!mounted) return;
-
+      setState(() => conversations = list);
       final unread = list.fold<int>(
         0,
         (total, item) =>
-            total +
-            (int.tryParse('${item['unread_count'] ?? 0}') ?? 0),
+            total + (int.tryParse('${item['unread_count'] ?? 0}') ?? 0),
       );
-
-      setState(() {
-        conversations = list;
-        loading = false;
-        errorMessage = null;
-      });
-
       widget.onUnreadChanged?.call(unread);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          loading = false;
-          if (!silent) errorMessage = 'Unable to load messages.';
-        });
-      }
+    } catch (_) {
+      // Keep the current inbox visible if a background refresh fails.
     } finally {
       refreshing = false;
     }
   }
 
+  Future<void> _openChat(Map<String, dynamic> conversation) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ChatPage(friend: conversation)),
+    );
+    if (mounted) await _load(silent: true);
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (loading) {
-      return const Center(
-        child: CircularProgressIndicator(color: _chatBlue),
-      );
-    }
-
-    if (errorMessage != null && conversations.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.cloud_off, size: 42, color: Colors.grey),
-            const SizedBox(height: 10),
-            Text(errorMessage!),
-            const SizedBox(height: 10),
-            TextButton(
-              onPressed: () => _load(),
-              child: const Text('Try again'),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (conversations.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: const [
-            SizedBox(height: 150),
-            Center(
-              child: Text('Your conversations will appear here.'),
-            ),
-          ],
-        ),
-      );
-    }
-
     return RefreshIndicator(
-      onRefresh: _load,
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: conversations.length,
-        itemBuilder: (context, index) {
-          final conversation = conversations[index];
-
-          final unread = int.tryParse(
-                '${conversation['unread_count'] ?? 0}',
-              ) ??
-              0;
-
-          final photo = _photoUrl(conversation);
-          final name = '${conversation['name'] ?? 'Friend'}';
-          final lastMessage =
-              '${conversation['last_message'] ?? 'Start a conversation'}';
-
-          final time = _formatMessageTime(
-            conversation['last_message_at'] ??
-                conversation['created_at'],
-          );
-
-          return ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 7,
-            ),
-            leading: _friendAvatar(photo),
-            title: Text(
-              name,
-              style: const TextStyle(
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF173653),
-                fontSize: 16,
-              ),
-            ),
-            subtitle: Text(
-              lastMessage,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (time.isNotEmpty)
-                  Text(
-                    time,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Colors.grey,
-                    ),
+      onRefresh: () => _load(),
+      child: conversations.isEmpty
+          ? ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: const [
+                SizedBox(height: 180),
+                Center(
+                  child: Text(
+                    'Your conversations will appear here.',
+                    style: TextStyle(color: _chatText, fontSize: 14),
                   ),
-                if (unread > 0) ...[
-                  const SizedBox(height: 5),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: const BoxDecoration(
-                      color: Colors.red,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Text(
-                      '$unread',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            onTap: () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ChatPage(friend: conversation),
                 ),
-              );
-
-              if (mounted) await _load();
-            },
-          );
-        },
-      ),
+              ],
+            )
+          : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: conversations.length,
+              separatorBuilder: (_, __) => const Divider(
+                height: 1,
+                indent: 78,
+                color: Color(0xFFE8EEF5),
+              ),
+              itemBuilder: (context, index) {
+                final conversation = conversations[index];
+                final unread =
+                    int.tryParse('${conversation['unread_count'] ?? 0}') ?? 0;
+                final photo = _photoUrl(conversation);
+                return ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 7,
+                  ),
+                  leading: _chatAvatar(photo, radius: 27),
+                  title: Text(
+                    _displayName(conversation),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: _chatText,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${conversation['last_message'] ?? 'Start a conversation'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: unread > 0
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 5,
+                          ),
+                          decoration: const BoxDecoration(
+                            color: Colors.red,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            '$unread',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        )
+                      : null,
+                  onTap: () => _openChat(conversation),
+                );
+              },
+            ),
     );
   }
 }
@@ -283,19 +208,12 @@ class ChatPage extends StatefulWidget {
 }
 
 class _ChatPageState extends State<ChatPage> {
-  final controller = TextEditingController();
-  final scroll = ScrollController();
-
+  final TextEditingController controller = TextEditingController();
+  final ScrollController scroll = ScrollController();
   List<Map<String, dynamic>> messages = [];
-
-  bool loading = true;
-  bool sending = false;
-  bool refreshing = false;
-
-  String? errorMessage;
-  String? lastMarkedIncomingId;
-
   Timer? timer;
+  bool refreshing = false;
+  bool sending = false;
 
   String get publicId =>
       '${widget.friend['public_id'] ?? widget.friend['publicId'] ?? ''}';
@@ -303,11 +221,9 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void initState() {
     super.initState();
-
     _refresh();
-
     timer = Timer.periodic(
-      const Duration(seconds: 12),
+      const Duration(seconds: 5),
       (_) => _refresh(silent: true),
     );
   }
@@ -320,75 +236,24 @@ class _ChatPageState extends State<ChatPage> {
     super.dispose();
   }
 
-  String? _latestIncomingId(
-    List<Map<String, dynamic>> list,
-  ) {
-    for (final message in list.reversed) {
-      if (!_isMine(message)) {
-        final id = message['id'] ?? message['created_at'];
-        if (id != null) return id.toString();
-      }
-    }
-    return null;
-  }
-
   Future<void> _refresh({bool silent = false}) async {
     if (publicId.isEmpty || refreshing) return;
-
     refreshing = true;
-
     try {
-      final result = await FriendApi.getChat(publicId);
-
-      final list = (result['messages'] as List? ?? [])
-          .map((item) => Map<String, dynamic>.from(item))
+      final response = await FriendApi.getChat(publicId);
+      final list = (response['messages'] as List? ?? [])
+          .map((item) => Map<String, dynamic>.from(item as Map))
           .toList();
-
       if (!mounted) return;
-
-      final incomingId = _latestIncomingId(list);
-
-      if (incomingId != null &&
-          incomingId != lastMarkedIncomingId) {
-        await FriendApi.markChatRead(publicId);
-        lastMarkedIncomingId = incomingId;
-      }
-
-      if (!mounted) return;
-
-      final oldLatest = messages.isEmpty
-          ? null
-          : messages.last['id']?.toString();
-
-      final newLatest = list.isEmpty
-          ? null
-          : list.last['id']?.toString();
-
-      final changed = messages.length != list.length ||
-          oldLatest != newLatest;
-
-      setState(() {
-        messages = list;
-        loading = false;
-        errorMessage = null;
+      setState(() => messages = list);
+      await FriendApi.markChatRead(publicId);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (scroll.hasClients) {
+          scroll.jumpTo(scroll.position.maxScrollExtent);
+        }
       });
-
-      if (changed) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && scroll.hasClients) {
-            scroll.jumpTo(scroll.position.maxScrollExtent);
-          }
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          loading = false;
-          if (!silent) {
-            errorMessage = 'Unable to load this conversation.';
-          }
-        });
-      }
+    } catch (_) {
+      // Keep already loaded messages visible during network interruptions.
     } finally {
       refreshing = false;
     }
@@ -396,100 +261,117 @@ class _ChatPageState extends State<ChatPage> {
 
   Future<void> _send() async {
     final value = controller.text.trim();
-
     if (value.isEmpty || sending || publicId.isEmpty) return;
 
-    setState(() {
-      sending = true;
-    });
-
+    setState(() => sending = true);
     try {
       await FriendApi.sendMessage(
         receiverPublicId: publicId,
         message: value,
       );
-
       controller.clear();
-
       await _refresh();
-
-      if (mounted && scroll.hasClients) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && scroll.hasClients) {
-            scroll.jumpTo(scroll.position.maxScrollExtent);
-          }
-        });
-      }
-    } catch (e) {
+    } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Message not sent: $e')),
+          SnackBar(content: Text('Message not sent: $error')),
         );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          sending = false;
-        });
-      }
+      if (mounted) setState(() => sending = false);
     }
   }
 
-  Widget _messageBubble(Map<String, dynamic> message) {
+  Widget _buildMessage(Map<String, dynamic> message) {
     final mine = _isMine(message);
-    final text = _messageText(message);
-
-    final time = _formatMessageTime(
-      message['created_at'] ??
-          message['timestamp'] ??
-          message['sent_at'],
+    final senderName = _displayName(
+      message,
+      fallback: mine ? 'You' : _displayName(widget.friend),
     );
+    final senderPhoto = _photoUrl(message).isNotEmpty
+        ? _photoUrl(message)
+        : (mine ? '' : _photoUrl(widget.friend));
+    final time = _formatMessageTime(message);
 
-    return Align(
-      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 5),
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 7),
-        constraints: const BoxConstraints(maxWidth: 300),
-        decoration: BoxDecoration(
-          color: mine ? _chatBlue : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                text,
-                style: TextStyle(
-                  color: mine ? Colors.white : const Color(0xFF173653),
-                  fontSize: 15,
-                  height: 1.35,
-                ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Align(
+        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 310),
+          child: Column(
+            crossAxisAlignment:
+                mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!mine) ...[
+                    _chatAvatar(senderPhoto, radius: 13),
+                    const SizedBox(width: 7),
+                  ],
+                  Flexible(
+                    child: Text(
+                      senderName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _chatText,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  if (mine) ...[
+                    const SizedBox(width: 7),
+                    _chatAvatar(senderPhoto, radius: 13),
+                  ],
+                ],
               ),
-            ),
-            if (time.isNotEmpty) ...[
               const SizedBox(height: 5),
-              Text(
-                time,
-                style: TextStyle(
-                  color: mine
-                      ? Colors.white.withValues(alpha: 0.75)
-                      : Colors.grey.shade600,
-                  fontSize: 10,
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: mine ? _chatBlue : Colors.white,
+                  borderRadius: BorderRadius.only(
+                    topLeft: const Radius.circular(16),
+                    topRight: const Radius.circular(16),
+                    bottomLeft: Radius.circular(mine ? 16 : 4),
+                    bottomRight: Radius.circular(mine ? 4 : 16),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.04),
+                      blurRadius: 7,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Text(
+                  _messageText(message),
+                  style: TextStyle(
+                    color: mine ? Colors.white : _chatText,
+                    fontSize: 15,
+                    height: 1.35,
+                  ),
                 ),
               ),
+              if (time.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3, left: 4, right: 4),
+                  child: Text(
+                    time,
+                    style: TextStyle(
+                      color: _chatText.withValues(alpha: 0.60),
+                      fontSize: 10,
+                    ),
+                  ),
+                ),
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -497,28 +379,23 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   Widget build(BuildContext context) {
-    final name = '${widget.friend['name'] ?? 'Friend'}';
-    final photo = _photoUrl(widget.friend);
+    final friendName = _displayName(widget.friend);
+    final friendPhoto = _photoUrl(widget.friend);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F8FC),
+      backgroundColor: _chatBackground,
       appBar: AppBar(
         backgroundColor: _chatBlue,
         foregroundColor: Colors.white,
         titleSpacing: 0,
         title: Row(
           children: [
-            _friendAvatar(photo, radius: 21),
-            const SizedBox(width: 11),
+            _chatAvatar(friendPhoto, radius: 18),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 17,
-                ),
+                friendName,
+                style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),
           ],
@@ -527,51 +404,28 @@ class _ChatPageState extends State<ChatPage> {
       body: Column(
         children: [
           Expanded(
-            child: loading
-                ? const Center(
-                    child: CircularProgressIndicator(
-                      color: _chatBlue,
-                    ),
-                  )
-                : errorMessage != null && messages.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.cloud_off,
-                              size: 42,
-                              color: Colors.grey,
-                            ),
-                            const SizedBox(height: 10),
-                            Text(errorMessage!),
-                            TextButton(
-                              onPressed: () => _refresh(),
-                              child: const Text('Try again'),
-                            ),
-                          ],
+            child: messages.isEmpty
+                ? ListView(
+                    controller: scroll,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(20),
+                    children: const [
+                      SizedBox(height: 130),
+                      Center(
+                        child: Text(
+                          'No messages yet. Say hello!',
+                          style: TextStyle(color: _chatText),
                         ),
-                      )
-                    : messages.isEmpty
-                        ? ListView(
-                            controller: scroll,
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: const EdgeInsets.all(20),
-                            children: const [
-                              SizedBox(height: 120),
-                              Center(
-                                child: Text('Say hello to start chatting!'),
-                              ),
-                            ],
-                          )
-                        : ListView.builder(
-                            controller: scroll,
-                            padding: const EdgeInsets.all(14),
-                            itemCount: messages.length,
-                            itemBuilder: (context, index) {
-                              return _messageBubble(messages[index]);
-                            },
-                          ),
+                      ),
+                    ],
+                  )
+                : ListView.builder(
+                    controller: scroll,
+                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
+                    itemCount: messages.length,
+                    itemBuilder: (context, index) =>
+                        _buildMessage(messages[index]),
+                  ),
           ),
           SafeArea(
             top: false,
@@ -599,6 +453,7 @@ class _ChatPageState extends State<ChatPage> {
                           vertical: 11,
                         ),
                       ),
+                      onSubmitted: (_) => _send(),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -606,19 +461,10 @@ class _ChatPageState extends State<ChatPage> {
                     backgroundColor: _chatAqua,
                     child: IconButton(
                       onPressed: sending ? null : _send,
-                      icon: sending
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: _chatBlue,
-                              ),
-                            )
-                          : const Icon(
-                              Icons.send_rounded,
-                              color: _chatBlue,
-                            ),
+                      icon: const Icon(
+                        Icons.send_rounded,
+                        color: _chatBlue,
+                      ),
                     ),
                   ),
                 ],
