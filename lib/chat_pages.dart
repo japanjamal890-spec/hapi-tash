@@ -8,11 +8,11 @@ const _chatText = Color(0xFF173653);
 const _chatBackground = Color(0xFFF4F8FC);
 
 String _photoUrl(Map<String, dynamic> data) {
-  return (data['photo_url'] ?? data['photoUrl'] ?? '').toString().trim();
+  return (data['sender_photo_url'] ?? data['photo_url'] ?? data['photoUrl'] ?? '').toString().trim();
 }
 
 String _displayName(Map<String, dynamic> data, {String fallback = 'Friend'}) {
-  final value = (data['name'] ?? '').toString().trim();
+  final value = (data['sender_name'] ?? data['name'] ?? '').toString().trim();
   return value.isEmpty ? fallback : value;
 }
 
