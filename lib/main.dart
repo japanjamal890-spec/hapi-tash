@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'friend_api.dart';
+import 'chat_pages.dart';
 
 import 'package:flutter/rendering.dart';
 
@@ -1135,13 +1136,13 @@ void dispose() {
 Future<void> _loadFriendRequestCount() async {
   try {
     final result = await FriendApi.getFriendRequestCount();
+    final messages = await FriendApi.getMessageCount();
 
     if (!mounted) return;
 
     setState(() {
-      friendRequestCount = int.tryParse(
-        '${result['count'] ?? 0}',
-      ) ?? 0;
+      friendRequestCount = (int.tryParse('${result['count'] ?? 0}') ?? 0) +
+          (int.tryParse('${messages['count'] ?? 0}') ?? 0);
     });
   } catch (_) {}
 }
@@ -2999,6 +3000,7 @@ List<Map<String, dynamic>> friendRequests = [];
   int selectedTab = 0;
   bool showSearch = false;
   int friendRequestCount = 0;
+  int unreadMessageCount = 0;
 
   final List<String> tabs = [
     'Friend',
@@ -3064,8 +3066,11 @@ Future<void> _loadFriends() async {
       final result = await FriendApi.getFriendRequestCount();
       if (!mounted) return;
       final count = int.tryParse('${result['count'] ?? 0}') ?? 0;
-      setState(() => friendRequestCount = count);
-      widget.onUnreadCountChanged?.call(count);
+      final messageResult = await FriendApi.getMessageCount();
+      final messageCount = int.tryParse('${messageResult['count'] ?? 0}') ?? 0;
+      if (!mounted) return;
+      setState(() { friendRequestCount = count; unreadMessageCount = messageCount; });
+      widget.onUnreadCountChanged?.call(count + messageCount);
     } catch (_) {
       // Keep the last known count if the network is temporarily unavailable.
     }
@@ -3104,6 +3109,42 @@ Future<void> _loadFriends() async {
   }
 
   
+
+Future<void> _showFriendActions(Map<String, dynamic> friend) async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text((friend['name'] ?? 'Friend').toString(), style: const TextStyle(color: blueDark, fontWeight: FontWeight.w900)),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          _friendActionTile(dialogContext, Icons.person_outline, 'Profile', 'profile'),
+          _friendActionTile(dialogContext, Icons.message_outlined, 'Message', 'message'),
+          _friendActionTile(dialogContext, Icons.delete_outline, 'Delete', 'delete'),
+          _friendActionTile(dialogContext, Icons.close, 'Cancel', 'cancel'),
+        ]),
+      ),
+    );
+    if (!mounted || choice == null || choice == 'cancel') return;
+    if (choice == 'message') {
+      final result = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => ChatPage(friend: friend)));
+      await _refreshUnreadCount();
+    } else if (choice == 'profile') {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile screen connection will be added next.')));
+    } else if (choice == 'delete') {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Friend deletion is not connected yet.')));
+    }
+  }
+
+  Widget _friendActionTile(BuildContext dialogContext, IconData icon, String title, String value) {
+    return ListTile(
+      dense: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      leading: Icon(icon, color: blueDark),
+      title: Text(title, style: const TextStyle(color: Color(0xFF173653), fontWeight: FontWeight.w700)),
+      onTap: () => Navigator.pop(dialogContext, value),
+    );
+  }
 
 Future<void> _respondToRequest(
   int requestId,
@@ -3219,6 +3260,7 @@ Future<void> _respondToRequest(
                         } else {
                           setState(() => selectedTab = index);
                           if (index == 0) _loadFriends();
+                          if (index == 1) _refreshUnreadCount();
                         }
                       },
                       child: Column(
@@ -3232,7 +3274,7 @@ Future<void> _respondToRequest(
       size: 21,
       color: selected ? blueDark : Colors.grey,
     ),
-    if (index == 3 && friendRequestCount > 0)
+    if ((index == 3 && friendRequestCount > 0) || (index == 1 && unreadMessageCount > 0))
       Positioned(
         right: -12,
         top: -9,
@@ -3240,7 +3282,7 @@ Future<void> _respondToRequest(
           constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
           decoration: BoxDecoration(color: const Color(0xFFE53935), borderRadius: BorderRadius.circular(20)),
-          child: Text(friendRequestCount > 99 ? '99+' : '$friendRequestCount', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, height: 1.1)),
+          child: Text((index == 3 ? friendRequestCount : unreadMessageCount) > 99 ? '99+' : '${index == 3 ? friendRequestCount : unreadMessageCount}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, height: 1.1)),
         ),
       ),
   ],
@@ -3297,20 +3339,26 @@ Future<void> _respondToRequest(
                         border: Border.all(color: const Color(0xFFDCE8F4)),
                         boxShadow: [BoxShadow(color: blueDark.withValues(alpha: .07), blurRadius: 10, offset: const Offset(0, 3))],
                       ),
-                      child: Row(children: [
-                        CircleAvatar(
-                          radius: 27,
-                          backgroundColor: const Color(0xFFE8F3FF),
-                          backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
-                          child: photoUrl.isEmpty ? const Icon(Icons.person_rounded, color: blueMid, size: 30) : null,
-                        ),
-                        const SizedBox(width: 13),
-                        Expanded(child: Text((friend['name'] ?? 'Friend').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF173653), fontSize: 16, fontWeight: FontWeight.w800))),
-                        const Icon(Icons.verified_rounded, color: Color(0xFF20A66B), size: 21),
-                      ]),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => _showFriendActions(friend),
+                        child: Row(children: [
+                          CircleAvatar(
+                            radius: 27,
+                            backgroundColor: const Color(0xFFE8F3FF),
+                            backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+                            child: photoUrl.isEmpty ? const Icon(Icons.person_rounded, color: blueMid, size: 30) : null,
+                          ),
+                          const SizedBox(width: 13),
+                          Expanded(child: Text((friend['name'] ?? 'Friend').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF173653), fontSize: 16, fontWeight: FontWeight.w800))),
+                          const Icon(Icons.more_horiz_rounded, color: blueDark, size: 24),
+                        ]),
+                      ),
                     );
                   },
                 )
+          : selectedTab == 1
+              ? MessageInboxPage(onUnreadChanged: (_) => _refreshUnreadCount())
           : selectedTab == 3
               ? friendRequests.isEmpty
                   ? const Center(
