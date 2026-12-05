@@ -3122,6 +3122,7 @@ class _FriendPageState extends State<FriendPage> {
   Future<void> _showFriendActions(
     Map<String, dynamic> friend,
   ) async {
+    final displayName = (friend['nickname'] ?? friend['name'] ?? 'Friend').toString();
     final choice = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -3130,7 +3131,7 @@ class _FriendPageState extends State<FriendPage> {
           borderRadius: BorderRadius.circular(20),
         ),
         title: Text(
-          (friend['name'] ?? 'Friend').toString(),
+          displayName,
           style: const TextStyle(
             color: blueDark,
             fontWeight: FontWeight.w900,
@@ -3139,65 +3140,114 @@ class _FriendPageState extends State<FriendPage> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _friendActionTile(
-              dialogContext,
-              Icons.person_outline,
-              'Profile',
-              'profile',
-            ),
-            _friendActionTile(
-              dialogContext,
-              Icons.message_outlined,
-              'Message',
-              'message',
-            ),
-            _friendActionTile(
-              dialogContext,
-              Icons.delete_outline,
-              'Delete',
-              'delete',
-            ),
-            _friendActionTile(
-              dialogContext,
-              Icons.close,
-              'Cancel',
-              'cancel',
-            ),
+            _friendActionTile(dialogContext, Icons.person_outline, 'Profile', 'profile'),
+            _friendActionTile(dialogContext, Icons.message_outlined, 'Message', 'message'),
+            _friendActionTile(dialogContext, Icons.delete_outline, 'Delete', 'delete'),
+            _friendActionTile(dialogContext, Icons.close, 'Cancel', 'cancel'),
           ],
         ),
       ),
     );
 
-    if (!mounted || choice == null || choice == 'cancel') {
-      return;
-    }
+    if (!mounted || choice == null || choice == 'cancel') return;
 
     if (choice == 'message') {
       await Navigator.push<int>(
         context,
-        MaterialPageRoute(
-          builder: (_) => ChatPage(friend: friend),
-        ),
+        MaterialPageRoute(builder: (_) => ChatPage(friend: friend)),
       );
-
-      if (mounted) {
-        await _refreshUnreadCount();
-      }
+      if (mounted) await _refreshUnreadCount();
     } else if (choice == 'profile') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Profile screen connection will be added next.',
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => FriendProfilePage(
+            friend: friend,
+            onNicknameChanged: (nickname) {
+              if (!mounted) return;
+              setState(() {
+                final index = friends.indexWhere(
+                  (item) => '${item['public_id']}' == '${friend['public_id']}',
+                );
+                if (index != -1) friends[index]['nickname'] = nickname;
+              });
+            },
           ),
         ),
       );
+      if (mounted) await _loadFriends();
     } else if (choice == 'delete') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Friend deletion is not connected yet.',
-          ),
+      await _confirmDeleteFriend(friend);
+    }
+  }
+
+  Future<void> _confirmDeleteFriend(Map<String, dynamic> friend) async {
+    final publicId = (friend['public_id'] ?? '').toString();
+    if (publicId.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: const Text(
+          'Remove Friend?',
+          style: TextStyle(color: blueDark, fontWeight: FontWeight.w900),
         ),
+        content: Text(
+          'Are you sure you want to remove ${(friend['nickname'] ?? friend['name'] ?? 'this friend')} from your Friend list? Your chat history and both accounts will remain safe.',
+          style: const TextStyle(color: Color(0xFF40566B), height: 1.45),
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+        actions: [
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: blueDark,
+                    side: const BorderSide(color: Color(0xFFD5E2EF)),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFD9434D),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Delete', style: TextStyle(fontWeight: FontWeight.w900)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await FriendApi.deleteFriend(publicId);
+      if (!mounted) return;
+      setState(() {
+        friends.removeWhere((item) => '${item['public_id']}' == publicId);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Friend removed. Chat history is preserved.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not remove friend: $error')),
       );
     }
   }
@@ -3495,7 +3545,7 @@ class _FriendPageState extends State<FriendPage> {
                                     const SizedBox(width: 13),
                                     Expanded(
                                       child: Text(
-                                        (friend['name'] ?? 'Friend')
+                                        (friend['nickname'] ?? friend['name'] ?? 'Friend')
                                             .toString(),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
@@ -3710,6 +3760,290 @@ class _FriendPageState extends State<FriendPage> {
 }
 
 
+
+
+// -------------------------------------
+// FRIEND PROFILE
+// -------------------------------------
+
+String _countryFlag(String country) {
+  final value = country.trim();
+  if (value.length == 2 && RegExp(r'^[A-Za-z]{2}$').hasMatch(value)) {
+    final code = value.toUpperCase().codeUnits;
+    return String.fromCharCodes(code.map((c) => 0x1F1E6 + c - 65));
+  }
+  const flags = <String, String>{
+    'united arab emirates': '🇦🇪',
+    'uae': '🇦🇪',
+    'pakistan': '🇵🇰',
+    'india': '🇮🇳',
+    'saudi arabia': '🇸🇦',
+    'united kingdom': '🇬🇧',
+    'uk': '🇬🇧',
+    'united states': '🇺🇸',
+    'usa': '🇺🇸',
+    'canada': '🇨🇦',
+    'australia': '🇦🇺',
+    'bangladesh': '🇧🇩',
+    'nepal': '🇳🇵',
+    'sri lanka': '🇱🇰',
+    'kuwait': '🇰🇼',
+    'qatar': '🇶🇦',
+    'oman': '🇴🇲',
+  };
+  return flags[value.toLowerCase()] ?? '🌍';
+}
+
+class FriendProfilePage extends StatefulWidget {
+  const FriendProfilePage({
+    super.key,
+    required this.friend,
+    this.onNicknameChanged,
+  });
+
+  final Map<String, dynamic> friend;
+  final ValueChanged<String?>? onNicknameChanged;
+
+  @override
+  State<FriendProfilePage> createState() => _FriendProfilePageState();
+}
+
+class _FriendProfilePageState extends State<FriendProfilePage> {
+  late Map<String, dynamic> profile;
+  bool isLoading = true;
+  bool isSavingNickname = false;
+
+  @override
+  void initState() {
+    super.initState();
+    profile = Map<String, dynamic>.from(widget.friend);
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    final publicId = (widget.friend['public_id'] ?? '').toString();
+    if (publicId.isEmpty) {
+      if (mounted) setState(() => isLoading = false);
+      return;
+    }
+    try {
+      final result = await FriendApi.getUserProfile(publicId);
+      final data = result['profile'];
+      if (!mounted) return;
+      if (data is Map) {
+        setState(() {
+          profile = Map<String, dynamic>.from(data);
+          // Keep this user's private nickname separate from the real profile name.
+          profile['nickname'] = widget.friend['nickname'];
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not refresh profile: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
+  Future<void> _showProfileMenu() async {
+    final action = await showMenu<String>(
+      context: context,
+      position: const RelativeRect.fromLTRB(12, 260, 220, 0),
+      items: const [
+        PopupMenuItem(value: 'block', child: ListTile(dense: true, leading: Icon(Icons.block), title: Text('Block'))),
+        PopupMenuItem(value: 'report', child: ListTile(dense: true, leading: Icon(Icons.flag_outlined), title: Text('Report'))),
+        PopupMenuItem(value: 'rename', child: ListTile(dense: true, leading: Icon(Icons.edit_outlined), title: Text('Rename'))),
+      ],
+    );
+    if (!mounted || action == null) return;
+    if (action == 'rename') {
+      await _renameFriend();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$action feature is coming soon.')),
+      );
+    }
+  }
+
+  Future<void> _renameFriend() async {
+    final controller = TextEditingController(
+      text: (profile['nickname'] ?? '').toString(),
+    );
+    final publicId = (profile['public_id'] ?? widget.friend['public_id'] ?? '').toString();
+    final nickname = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Private Nickname', style: TextStyle(color: blueDark, fontWeight: FontWeight.w900)),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 40,
+          decoration: const InputDecoration(
+            labelText: 'Nickname',
+            hintText: 'Enter a name only you can see',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            style: FilledButton.styleFrom(backgroundColor: blueDark),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (nickname == null || !mounted || publicId.isEmpty) return;
+
+    setState(() => isSavingNickname = true);
+    try {
+      await FriendApi.saveFriendNickname(
+        publicId: publicId,
+        nickname: nickname,
+      );
+      if (!mounted) return;
+      final savedNickname = nickname.isEmpty ? null : nickname;
+      setState(() => profile['nickname'] = savedNickname);
+      widget.onNicknameChanged?.call(savedNickname);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(savedNickname == null ? 'Private nickname removed.' : 'Private nickname saved.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save nickname: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => isSavingNickname = false);
+    }
+  }
+
+  Widget _statCard(String label, dynamic rawCount, IconData icon) {
+    final count = int.tryParse('${rawCount ?? 0}') ?? 0;
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 6),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: const Color(0xFFDCE8F4)),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: blueMid, size: 22),
+            const SizedBox(height: 7),
+            Text('$count', style: const TextStyle(color: blueDark, fontSize: 19, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 3),
+            Text(label, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF536B80), fontSize: 11, fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = (profile['name'] ?? 'Friend').toString();
+    final photoUrl = (profile['photo_url'] ?? '').toString();
+    final publicId = (profile['public_id'] ?? widget.friend['public_id'] ?? '').toString();
+    final bio = (profile['bio'] ?? '').toString();
+    final country = (profile['country'] ?? '').toString();
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4F8FC),
+      appBar: AppBar(
+        title: const Text('Friend Profile'),
+        backgroundColor: blueDark,
+      ),
+      body: isLoading
+          ? const Center(child: CircularProgressIndicator(color: blueMid))
+          : SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: const Color(0xFFDCE8F4)),
+                      boxShadow: [BoxShadow(color: blueDark.withValues(alpha: .06), blurRadius: 14, offset: const Offset(0, 5))],
+                    ),
+                    child: Column(
+                      children: [
+                        CircleAvatar(
+                          radius: 54,
+                          backgroundColor: const Color(0xFFE8F3FF),
+                          backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+                          child: photoUrl.isEmpty ? const Icon(Icons.person_rounded, size: 58, color: blueMid) : null,
+                        ),
+                        const SizedBox(height: 14),
+                        Text(name, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF173653), fontSize: 23, fontWeight: FontWeight.w900)),
+                        const SizedBox(height: 5),
+                        Text('Public ID: $publicId', style: const TextStyle(color: Color(0xFF647B90), fontSize: 13, fontWeight: FontWeight.w700)),
+                        if (country.isNotEmpty) ...[
+                          const SizedBox(height: 9),
+                          Text('${_countryFlag(country)}  $country', style: const TextStyle(color: Color(0xFF40566B), fontWeight: FontWeight.w700)),
+                        ],
+                        if (bio.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          Text(bio, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF40566B), fontSize: 14, height: 1.45)),
+                        ],
+                        if ((profile['nickname'] ?? '').toString().isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Text('Your private nickname: ${profile['nickname']}', style: const TextStyle(color: blueMid, fontSize: 12, fontWeight: FontWeight.w700)),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  // Menu deliberately stays on the left below the bio/profile card.
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: PopupMenuButton<String>(
+                      tooltip: 'More options',
+                      icon: const Icon(Icons.more_horiz_rounded, color: blueDark, size: 30),
+                      onSelected: (value) async {
+                        if (value == 'rename') {
+                          await _renameFriend();
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$value feature is coming soon.')));
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'block', child: Text('Block')),
+                        PopupMenuItem(value: 'report', child: Text('Report')),
+                        PopupMenuItem(value: 'rename', child: Text('Rename')),
+                      ],
+                    ),
+                  ),
+                  if (isSavingNickname) const LinearProgressIndicator(minHeight: 2, color: aqua),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _statCard('Follow', profile['followers_count'], Icons.person_add_alt_1),
+                      const SizedBox(width: 9),
+                      _statCard('Following', profile['following_count'], Icons.people_alt_outlined),
+                      const SizedBox(width: 9),
+                      _statCard('Visitors', profile['visitors_count'], Icons.visibility_outlined),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
 
 // EMPTY WHITE PAGES
 class EmptyWhitePage extends StatelessWidget {
