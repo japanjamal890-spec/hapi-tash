@@ -67,7 +67,7 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
         ),
       );
     } catch (_) {
-      // Existing conversations remain visible.
+      // Keep existing conversations visible.
     } finally {
       refreshing = false;
     }
@@ -215,6 +215,38 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
+  String _formatMessageTime(Map<String, dynamic> message) {
+    final rawTime = message['created_at'] ??
+        message['timestamp'] ??
+        message['sent_at'];
+
+    if (rawTime == null) return '';
+
+    try {
+      DateTime time;
+
+      if (rawTime is int || rawTime is double) {
+        final value = rawTime is int
+            ? rawTime
+            : (rawTime as double).toInt();
+
+        time = DateTime.fromMillisecondsSinceEpoch(
+          value < 1000000000000 ? value * 1000 : value,
+        ).toLocal();
+      } else {
+        time = DateTime.parse('$rawTime').toLocal();
+      }
+
+      final hour = time.hour % 12 == 0 ? 12 : time.hour % 12;
+      final minute = time.minute.toString().padLeft(2, '0');
+      final period = time.hour >= 12 ? 'PM' : 'AM';
+
+      return '$hour:$minute $period';
+    } catch (_) {
+      return '';
+    }
+  }
+
   Future<void> _markReadInBackground() async {
     try {
       await FriendApi.markChatRead(publicId);
@@ -263,7 +295,6 @@ class _ChatPageState extends State<ChatPage> {
 
       _scrollToBottom();
 
-      // Read status does not delay displaying messages.
       unawaited(_markReadInBackground());
     } catch (_) {
       // Keep existing messages visible.
@@ -282,6 +313,7 @@ class _ChatPageState extends State<ChatPage> {
 
     final optimisticMessage = <String, dynamic>{
       'is_mine': 1,
+      'sender_name': 'You',
       'message': value,
       'created_at': DateTime.now().toIso8601String(),
       '_local_id': localId,
@@ -310,7 +342,6 @@ class _ChatPageState extends State<ChatPage> {
 
       if (!mounted) return;
 
-      // Remove local pending copy after successful server response.
       setState(() {
         messages.removeWhere(
           (m) => m['_local_id'] == localId,
@@ -342,14 +373,21 @@ class _ChatPageState extends State<ChatPage> {
 
     final pending = message['_pending'] == true;
 
+    final senderName = mine
+        ? 'You'
+        : '${message['sender_name'] ?? widget.friend['name'] ?? 'Friend'}';
+
+    final time = _formatMessageTime(message);
+
     return Align(
-      alignment:
-          mine ? Alignment.centerRight : Alignment.centerLeft,
+      alignment: mine
+          ? Alignment.centerRight
+          : Alignment.centerLeft,
       child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
+        margin: const EdgeInsets.symmetric(vertical: 5),
         padding: const EdgeInsets.symmetric(
           horizontal: 14,
-          vertical: 10,
+          vertical: 9,
         ),
         constraints: const BoxConstraints(maxWidth: 290),
         decoration: BoxDecoration(
@@ -357,8 +395,17 @@ class _ChatPageState extends State<ChatPage> {
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(
+              senderName,
+              style: TextStyle(
+                color: mine ? _chatAqua : _chatBlue,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 4),
             Text(
               '${message['message'] ?? ''}',
               style: TextStyle(
@@ -368,17 +415,21 @@ class _ChatPageState extends State<ChatPage> {
                 fontSize: 15,
               ),
             ),
-            if (pending)
-              const Padding(
-                padding: EdgeInsets.only(top: 4),
-                child: Text(
-                  'Sending...',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 10,
-                  ),
+            const SizedBox(height: 5),
+            Align(
+              alignment: Alignment.bottomRight,
+              child: Text(
+                pending
+                    ? 'Sending...'
+                    : time,
+                style: TextStyle(
+                  color: mine
+                      ? Colors.white70
+                      : Colors.black45,
+                  fontSize: 10,
                 ),
               ),
+            ),
           ],
         ),
       ),
