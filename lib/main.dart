@@ -3110,31 +3110,82 @@ Future<void> _loadFriends() async {
 
   
 
+
 Future<void> _showFriendActions(Map<String, dynamic> friend) async {
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text((friend['name'] ?? 'Friend').toString(), style: const TextStyle(color: blueDark, fontWeight: FontWeight.w900)),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          _friendActionTile(dialogContext, Icons.person_outline, 'Profile', 'profile'),
-          _friendActionTile(dialogContext, Icons.message_outlined, 'Message', 'message'),
-          _friendActionTile(dialogContext, Icons.delete_outline, 'Delete', 'delete'),
-          _friendActionTile(dialogContext, Icons.close, 'Cancel', 'cancel'),
-        ]),
+  final choice = await showDialog<String>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
+      title: Text(
+        (friend['name'] ?? 'Friend').toString(),
+        style: const TextStyle(
+          color: blueDark,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _friendActionTile(
+            dialogContext,
+            Icons.person_outline,
+            'Profile',
+            'profile',
+          ),
+          _friendActionTile(
+            dialogContext,
+            Icons.message_outlined,
+            'Message',
+            'message',
+          ),
+          _friendActionTile(
+            dialogContext,
+            Icons.delete_outline,
+            'Delete',
+            'delete',
+          ),
+          _friendActionTile(
+            dialogContext,
+            Icons.close,
+            'Cancel',
+            'cancel',
+          ),
+        ],
+      ),
+    ),
+  );
+
+  if (!mounted || choice == null || choice == 'cancel') return;
+
+  if (choice == 'message') {
+    await Navigator.push<int>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatPage(friend: friend),
       ),
     );
-    if (!mounted || choice == null || choice == 'cancel') return;
-    if (choice == 'message') {
-      final result = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => ChatPage(friend: friend)));
+
+    if (mounted) {
       await _refreshUnreadCount();
-    } else if (choice == 'profile') {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile screen connection will be added next.')));
-    } else if (choice == 'delete') {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Friend deletion is not connected yet.')));
     }
+  } else if (choice == 'profile') {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Profile screen connection will be added next.'),
+      ),
+    );
+  } else if (choice == 'delete') {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Friend deletion is not connected yet.'),
+      ),
+    );
   }
+}
+
 
   Widget _friendActionTile(BuildContext dialogContext, IconData icon, String title, String value) {
     return ListTile(
