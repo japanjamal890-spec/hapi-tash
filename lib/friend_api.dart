@@ -142,6 +142,31 @@ class FriendApi {
     );
   }
 
+  // Save a nickname visible only to the signed-in user.
+  // Pass an empty nickname to remove the private nickname.
+  static Future<Map<String, dynamic>> saveFriendNickname({
+    required String publicId,
+    required String nickname,
+  }) {
+    return _request(
+      'POST',
+      '/friends/nickname',
+      body: {
+        'publicId': publicId,
+        'nickname': nickname,
+      },
+    );
+  }
+
+  // Remove the friendship only. The Worker preserves chat history/accounts.
+  static Future<Map<String, dynamic>> deleteFriend(String publicId) {
+    return _request(
+      'POST',
+      '/friends/delete',
+      body: {'publicId': publicId},
+    );
+  }
+
   // =========================
   // PRIVATE MESSAGING SYSTEM
   // =========================
