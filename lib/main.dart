@@ -2981,6 +2981,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
 }
 
 
+
 class FriendPage extends StatefulWidget {
   const FriendPage({
     super.key,
@@ -2994,9 +2995,9 @@ class FriendPage extends StatefulWidget {
 }
 
 class _FriendPageState extends State<FriendPage> {
- bool isLoading = false;
-List<Map<String, dynamic>> friends = [];
-List<Map<String, dynamic>> friendRequests = [];
+  List<Map<String, dynamic>> friends = [];
+  List<Map<String, dynamic>> friendRequests = [];
+
   int selectedTab = 0;
   bool showSearch = false;
   int friendRequestCount = 0;
@@ -3026,60 +3027,61 @@ List<Map<String, dynamic>> friendRequests = [];
     'Your recently played friends will appear here.',
   ];
 
-
   @override
-void initState() {
-  super.initState();
-  _loadFriends();
-  _refreshUnreadCount();
-}
-  
-
-Future<void> _loadFriends() async {
-  setState(() => isLoading = true);
-
-  try {
-    final result = await FriendApi.getFriends();
-
-    if (!mounted) return;
-
-    setState(() {
-      friends = (result['friends'] as List? ?? [])
-          .map((item) => Map<String, dynamic>.from(item))
-          .toList();
-      isLoading = false;
-    });
-  } catch (error) {
-    if (!mounted) return;
-    setState(() => isLoading = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Could not load friends: $error')),
-    );
+  void initState() {
+    super.initState();
+    _loadFriends();
+    _refreshUnreadCount();
   }
-}
 
+  // Friends background mein load honge, spinner nahi dikhega.
+  Future<void> _loadFriends() async {
+    try {
+      final result = await FriendApi.getFriends();
 
+      if (!mounted) return;
 
+      setState(() {
+        friends = (result['friends'] as List? ?? [])
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
+      });
+    } catch (_) {
+      // Network issue par current list ko disturb nahi karna.
+    }
+  }
 
   Future<void> _refreshUnreadCount() async {
     try {
       final result = await FriendApi.getFriendRequestCount();
+
       if (!mounted) return;
+
       final count = int.tryParse('${result['count'] ?? 0}') ?? 0;
+
       final messageResult = await FriendApi.getMessageCount();
-      final messageCount = int.tryParse('${messageResult['count'] ?? 0}') ?? 0;
+      final messageCount =
+          int.tryParse('${messageResult['count'] ?? 0}') ?? 0;
+
       if (!mounted) return;
-      setState(() { friendRequestCount = count; unreadMessageCount = messageCount; });
+
+      setState(() {
+        friendRequestCount = count;
+        unreadMessageCount = messageCount;
+      });
+
       widget.onUnreadCountChanged?.call(count + messageCount);
     } catch (_) {
-      // Keep the last known count if the network is temporarily unavailable.
+      // Keep last known count.
     }
   }
 
   Future<void> _loadFriendRequests() async {
     try {
       final result = await FriendApi.getFriendRequests();
+
       if (!mounted) return;
+
       setState(() {
         friendRequests = (result['requests'] as List? ?? [])
             .map((item) => Map<String, dynamic>.from(item))
@@ -3087,153 +3089,177 @@ Future<void> _loadFriends() async {
       });
     } catch (error) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not load requests: $error')),
+        SnackBar(
+          content: Text('Could not load requests: $error'),
+        ),
       );
     }
   }
 
   Future<void> _openFriendRequests() async {
     setState(() => selectedTab = 3);
+
     try {
-      // The server marks only requests already pending at this moment as read.
       await FriendApi.markFriendRequestsRead();
       await _refreshUnreadCount();
     } catch (error) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not update request notifications: $error')),
+        SnackBar(
+          content: Text(
+            'Could not update request notifications: $error',
+          ),
+        ),
       );
     }
+
     await _loadFriendRequests();
   }
 
-  
-
-
-Future<void> _showFriendActions(Map<String, dynamic> friend) async {
-  final choice = await showDialog<String>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-      ),
-      title: Text(
-        (friend['name'] ?? 'Friend').toString(),
-        style: const TextStyle(
-          color: blueDark,
-          fontWeight: FontWeight.w900,
+  Future<void> _showFriendActions(
+    Map<String, dynamic> friend,
+  ) async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(
+          (friend['name'] ?? 'Friend').toString(),
+          style: const TextStyle(
+            color: blueDark,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _friendActionTile(
+              dialogContext,
+              Icons.person_outline,
+              'Profile',
+              'profile',
+            ),
+            _friendActionTile(
+              dialogContext,
+              Icons.message_outlined,
+              'Message',
+              'message',
+            ),
+            _friendActionTile(
+              dialogContext,
+              Icons.delete_outline,
+              'Delete',
+              'delete',
+            ),
+            _friendActionTile(
+              dialogContext,
+              Icons.close,
+              'Cancel',
+              'cancel',
+            ),
+          ],
         ),
       ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _friendActionTile(
-            dialogContext,
-            Icons.person_outline,
-            'Profile',
-            'profile',
-          ),
-          _friendActionTile(
-            dialogContext,
-            Icons.message_outlined,
-            'Message',
-            'message',
-          ),
-          _friendActionTile(
-            dialogContext,
-            Icons.delete_outline,
-            'Delete',
-            'delete',
-          ),
-          _friendActionTile(
-            dialogContext,
-            Icons.close,
-            'Cancel',
-            'cancel',
-          ),
-        ],
-      ),
-    ),
-  );
-
-  if (!mounted || choice == null || choice == 'cancel') return;
-
-  if (choice == 'message') {
-    await Navigator.push<int>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ChatPage(friend: friend),
-      ),
     );
 
-    if (mounted) {
-      await _refreshUnreadCount();
+    if (!mounted || choice == null || choice == 'cancel') {
+      return;
     }
-  } else if (choice == 'profile') {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Profile screen connection will be added next.'),
-      ),
-    );
-  } else if (choice == 'delete') {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Friend deletion is not connected yet.'),
-      ),
-    );
+
+    if (choice == 'message') {
+      await Navigator.push<int>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ChatPage(friend: friend),
+        ),
+      );
+
+      if (mounted) {
+        await _refreshUnreadCount();
+      }
+    } else if (choice == 'profile') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Profile screen connection will be added next.',
+          ),
+        ),
+      );
+    } else if (choice == 'delete') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Friend deletion is not connected yet.',
+          ),
+        ),
+      );
+    }
   }
-}
 
-
-  Widget _friendActionTile(BuildContext dialogContext, IconData icon, String title, String value) {
+  Widget _friendActionTile(
+    BuildContext dialogContext,
+    IconData icon,
+    String title,
+    String value,
+  ) {
     return ListTile(
       dense: true,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
       leading: Icon(icon, color: blueDark),
-      title: Text(title, style: const TextStyle(color: Color(0xFF173653), fontWeight: FontWeight.w700)),
+      title: Text(
+        title,
+        style: const TextStyle(
+          color: Color(0xFF173653),
+          fontWeight: FontWeight.w700,
+        ),
+      ),
       onTap: () => Navigator.pop(dialogContext, value),
     );
   }
 
-Future<void> _respondToRequest(
-  int requestId,
-  String action,
-) async {
-  try {
-    await FriendApi.respondToFriendRequest(
-      requestId: requestId,
-      action: action,
-    );
+  Future<void> _respondToRequest(
+    int requestId,
+    String action,
+  ) async {
+    try {
+      await FriendApi.respondToFriendRequest(
+        requestId: requestId,
+        action: action,
+      );
 
-    await _loadFriendRequests();
-    await _loadFriends();
-    await _refreshUnreadCount();
+      await _loadFriendRequests();
+      await _loadFriends();
+      await _refreshUnreadCount();
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          action == 'accept'
-              ? 'Friend request accepted!'
-              : 'Friend request rejected.',
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            action == 'accept'
+                ? 'Friend request accepted!'
+                : 'Friend request rejected.',
+          ),
         ),
-      ),
-    );
-  } catch (error) {
-    if (!mounted) return;
+      );
+    } catch (error) {
+      if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Action failed: $error')),
-    );
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Action failed: $error'),
+        ),
+      );
+    }
   }
-}
-
-
-
-  
 
   @override
   Widget build(BuildContext context) {
@@ -3310,34 +3336,69 @@ Future<void> _respondToRequest(
                           _openFriendRequests();
                         } else {
                           setState(() => selectedTab = index);
-                          if (index == 0) _loadFriends();
-                          if (index == 1) _refreshUnreadCount();
+
+                          if (index == 0) {
+                            _loadFriends();
+                          }
+
+                          if (index == 1) {
+                            _refreshUnreadCount();
+                          }
                         }
                       },
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                     Stack(
-  clipBehavior: Clip.none,
-  children: [
-    Icon(
-      tabIcons[index],
-      size: 21,
-      color: selected ? blueDark : Colors.grey,
-    ),
-    if ((index == 3 && friendRequestCount > 0) || (index == 1 && unreadMessageCount > 0))
-      Positioned(
-        right: -12,
-        top: -9,
-        child: Container(
-          constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-          decoration: BoxDecoration(color: const Color(0xFFE53935), borderRadius: BorderRadius.circular(20)),
-          child: Text((index == 3 ? friendRequestCount : unreadMessageCount) > 99 ? '99+' : '${index == 3 ? friendRequestCount : unreadMessageCount}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, height: 1.1)),
-        ),
-      ),
-  ],
-),
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Icon(
+                                tabIcons[index],
+                                size: 21,
+                                color: selected
+                                    ? blueDark
+                                    : Colors.grey,
+                              ),
+                              if ((index == 3 &&
+                                      friendRequestCount > 0) ||
+                                  (index == 1 &&
+                                      unreadMessageCount > 0))
+                                Positioned(
+                                  right: -12,
+                                  top: -9,
+                                  child: Container(
+                                    constraints: const BoxConstraints(
+                                      minWidth: 18,
+                                      minHeight: 18,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFE53935),
+                                      borderRadius:
+                                          BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      (index == 3
+                                                  ? friendRequestCount
+                                                  : unreadMessageCount) >
+                                              99
+                                          ? '99+'
+                                          : '${index == 3 ? friendRequestCount : unreadMessageCount}',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w900,
+                                        height: 1.1,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                           const SizedBox(height: 5),
                           Text(
                             tabs[index],
@@ -3348,7 +3409,9 @@ Future<void> _respondToRequest(
                               fontWeight: selected
                                   ? FontWeight.w800
                                   : FontWeight.w500,
-                              color: selected ? blueDark : Colors.grey,
+                              color: selected
+                                  ? blueDark
+                                  : Colors.grey,
                             ),
                           ),
                           const SizedBox(height: 7),
@@ -3371,109 +3434,281 @@ Future<void> _respondToRequest(
             const Divider(height: 1),
 
             Expanded(
-  child: isLoading && selectedTab == 0
-      ? const Center(child: CircularProgressIndicator())
-      : selectedTab == 0
-          ? friends.isEmpty
-              ? const Center(child: Text('Your friends will appear here.'))
-              : ListView.builder(
-                  itemCount: friends.length,
-                  itemBuilder: (context, index) {
-                    final friend = friends[index];
-                    final photoUrl = (friend['photo_url'] ?? '').toString();
-                    return Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFDCE8F4)),
-                        boxShadow: [BoxShadow(color: blueDark.withValues(alpha: .07), blurRadius: 10, offset: const Offset(0, 3))],
-                      ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () => _showFriendActions(friend),
-                        child: Row(children: [
-                          CircleAvatar(
-                            radius: 27,
-                            backgroundColor: const Color(0xFFE8F3FF),
-                            backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
-                            child: photoUrl.isEmpty ? const Icon(Icons.person_rounded, color: blueMid, size: 30) : null,
+              child: selectedTab == 0
+                  ? friends.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'Your friends will appear here.',
                           ),
-                          const SizedBox(width: 13),
-                          Expanded(child: Text((friend['name'] ?? 'Friend').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF173653), fontSize: 16, fontWeight: FontWeight.w800))),
-                          const Icon(Icons.more_horiz_rounded, color: blueDark, size: 24),
-                        ]),
-                      ),
-                    );
-                  },
-                )
-          : selectedTab == 1
-              ? MessageInboxPage(onUnreadChanged: (_) => _refreshUnreadCount())
-          : selectedTab == 3
-              ? friendRequests.isEmpty
-                  ? const Center(
-                      child: Text('Your friend requests will appear here.'),
-                    )
-                  : ListView.builder(
-                      itemCount: friendRequests.length,
-                      itemBuilder: (context, index) {
-                        final request = friendRequests[index];
-                        final requestId = int.tryParse(
-                          '${request['id'] ?? request['request_id'] ?? request['requestId']}',
-                        );
+                        )
+                      : ListView.builder(
+                          itemCount: friends.length,
+                          itemBuilder: (context, index) {
+                            final friend = friends[index];
+                            final photoUrl =
+                                (friend['photo_url'] ?? '').toString();
 
-                        final photoUrl = (request['photo_url'] ?? '').toString();
-                        return Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                          padding: const EdgeInsets.all(13),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(17),
-                            border: Border.all(color: const Color(0xFFDCE8F4)),
-                            boxShadow: [BoxShadow(color: blueDark.withValues(alpha: .08), blurRadius: 12, offset: const Offset(0, 4))],
-                          ),
-                          child: Column(children: [
-                            Row(children: [
-                              CircleAvatar(
-                                radius: 28,
-                                backgroundColor: const Color(0xFFE8F3FF),
-                                backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
-                                child: photoUrl.isEmpty ? const Icon(Icons.person_rounded, color: blueMid, size: 31) : null,
+                            return Container(
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 6,
                               ),
-                              const SizedBox(width: 13),
-                              Expanded(child: Text((request['name'] ?? 'New Friend').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF173653), fontSize: 16, fontWeight: FontWeight.w900))),
-                            ]),
-                            const SizedBox(height: 13),
-                            Row(children: [
-                              Expanded(child: OutlinedButton.icon(
-                                onPressed: requestId == null ? null : () => _respondToRequest(requestId, 'reject'),
-                                icon: const Icon(Icons.close_rounded, size: 18),
-                                label: const Text('Reject'),
-                                style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFD43B45), side: const BorderSide(color: Color(0xFFE7A6AA)), padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                              )),
-                              const SizedBox(width: 10),
-                              Expanded(child: FilledButton.icon(
-                                onPressed: requestId == null ? null : () => _respondToRequest(requestId, 'accept'),
-                                icon: const Icon(Icons.check_rounded, size: 18),
-                                label: const Text('Accept'),
-                                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF159B68), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                              )),
-                            ]),
-                          ]),
-                        );
-                      },
-                    )
-              : Center(
-                  child: Text(descriptions[selectedTab]),
-                ),
-),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: const Color(0xFFDCE8F4),
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: blueDark.withValues(alpha: .07),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () =>
+                                    _showFriendActions(friend),
+                                child: Row(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 27,
+                                      backgroundColor:
+                                          const Color(0xFFE8F3FF),
+                                      backgroundImage: photoUrl.isNotEmpty
+                                          ? NetworkImage(photoUrl)
+                                          : null,
+                                      child: photoUrl.isEmpty
+                                          ? const Icon(
+                                              Icons.person_rounded,
+                                              color: blueMid,
+                                              size: 30,
+                                            )
+                                          : null,
+                                    ),
+                                    const SizedBox(width: 13),
+                                    Expanded(
+                                      child: Text(
+                                        (friend['name'] ?? 'Friend')
+                                            .toString(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Color(0xFF173653),
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                    const Icon(
+                                      Icons.more_horiz_rounded,
+                                      color: blueDark,
+                                      size: 24,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        )
+                  : selectedTab == 1
+                      ? MessageInboxPage(
+                          onUnreadChanged: (_) =>
+                              _refreshUnreadCount(),
+                        )
+                      : selectedTab == 3
+                          ? friendRequests.isEmpty
+                              ? const Center(
+                                  child: Text(
+                                    'Your friend requests will appear here.',
+                                  ),
+                                )
+                              : ListView.builder(
+                                  itemCount: friendRequests.length,
+                                  itemBuilder: (context, index) {
+                                    final request =
+                                        friendRequests[index];
+
+                                    final requestId = int.tryParse(
+                                      '${request['id'] ?? request['request_id'] ?? request['requestId']}',
+                                    );
+
+                                    final photoUrl =
+                                        (request['photo_url'] ?? '')
+                                            .toString();
+
+                                    return Container(
+                                      margin: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 7,
+                                      ),
+                                      padding: const EdgeInsets.all(13),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius:
+                                            BorderRadius.circular(17),
+                                        border: Border.all(
+                                          color: const Color(0xFFDCE8F4),
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: blueDark.withValues(
+                                              alpha: .08,
+                                            ),
+                                            blurRadius: 12,
+                                            offset: const Offset(0, 4),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Row(
+                                            children: [
+                                              CircleAvatar(
+                                                radius: 28,
+                                                backgroundColor:
+                                                    const Color(0xFFE8F3FF),
+                                                backgroundImage:
+                                                    photoUrl.isNotEmpty
+                                                        ? NetworkImage(
+                                                            photoUrl,
+                                                          )
+                                                        : null,
+                                                child: photoUrl.isEmpty
+                                                    ? const Icon(
+                                                        Icons.person_rounded,
+                                                        color: blueMid,
+                                                        size: 31,
+                                                      )
+                                                    : null,
+                                              ),
+                                              const SizedBox(width: 13),
+                                              Expanded(
+                                                child: Text(
+                                                  (request['name'] ??
+                                                          'New Friend')
+                                                      .toString(),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    color:
+                                                        Color(0xFF173653),
+                                                    fontSize: 16,
+                                                    fontWeight:
+                                                        FontWeight.w900,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 13),
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: OutlinedButton.icon(
+                                                  onPressed: requestId ==
+                                                          null
+                                                      ? null
+                                                      : () =>
+                                                          _respondToRequest(
+                                                            requestId,
+                                                            'reject',
+                                                          ),
+                                                  icon: const Icon(
+                                                    Icons.close_rounded,
+                                                    size: 18,
+                                                  ),
+                                                  label:
+                                                      const Text('Reject'),
+                                                  style: OutlinedButton
+                                                      .styleFrom(
+                                                    foregroundColor:
+                                                        const Color(
+                                                      0xFFD43B45,
+                                                    ),
+                                                    side: const BorderSide(
+                                                      color: Color(
+                                                        0xFFE7A6AA,
+                                                      ),
+                                                    ),
+                                                    padding:
+                                                        const EdgeInsets
+                                                            .symmetric(
+                                                      vertical: 12,
+                                                    ),
+                                                    shape:
+                                                        RoundedRectangleBorder(
+                                                      borderRadius:
+                                                          BorderRadius
+                                                              .circular(12),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: FilledButton.icon(
+                                                  onPressed: requestId ==
+                                                          null
+                                                      ? null
+                                                      : () =>
+                                                          _respondToRequest(
+                                                            requestId,
+                                                            'accept',
+                                                          ),
+                                                  icon: const Icon(
+                                                    Icons.check_rounded,
+                                                    size: 18,
+                                                  ),
+                                                  label:
+                                                      const Text('Accept'),
+                                                  style: FilledButton
+                                                      .styleFrom(
+                                                    backgroundColor:
+                                                        const Color(
+                                                      0xFF159B68,
+                                                    ),
+                                                    foregroundColor:
+                                                        Colors.white,
+                                                    padding:
+                                                        const EdgeInsets
+                                                            .symmetric(
+                                                      vertical: 12,
+                                                    ),
+                                                    shape:
+                                                        RoundedRectangleBorder(
+                                                      borderRadius:
+                                                          BorderRadius
+                                                              .circular(12),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                )
+                          : Center(
+                              child: Text(descriptions[selectedTab]),
+                            ),
+            ),
           ],
         ),
       ),
     );
   }
 }
+
 
 
 // EMPTY WHITE PAGES
