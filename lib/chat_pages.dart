@@ -88,7 +88,6 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
     super.initState();
     _load();
 
-    // Background refresh without showing the full-screen loader.
     timer = Timer.periodic(
       const Duration(seconds: 20),
       (_) => _load(silent: true),
@@ -307,7 +306,6 @@ class _ChatPageState extends State<ChatPage> {
 
     _refresh();
 
-    // Refresh quietly; do not repeatedly show a loading spinner.
     timer = Timer.periodic(
       const Duration(seconds: 12),
       (_) => _refresh(silent: true),
@@ -348,8 +346,6 @@ class _ChatPageState extends State<ChatPage> {
 
       if (!mounted) return;
 
-      // Mark the conversation read only when a new incoming
-      // message appears, instead of calling this on every poll.
       final incomingId = _latestIncomingId(list);
 
       if (incomingId != null &&
@@ -388,7 +384,9 @@ class _ChatPageState extends State<ChatPage> {
       if (mounted) {
         setState(() {
           loading = false;
-          if (!silent) errorMessage = 'Unable to load this conversation.';
+          if (!silent) {
+            errorMessage = 'Unable to load this conversation.';
+          }
         });
       }
     } finally {
@@ -458,7 +456,7 @@ class _ChatPageState extends State<ChatPage> {
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.04),
+              color: Colors.black.withValues(alpha: 0.04),
               blurRadius: 4,
               offset: const Offset(0, 2),
             ),
@@ -485,7 +483,7 @@ class _ChatPageState extends State<ChatPage> {
                 time,
                 style: TextStyle(
                   color: mine
-                      ? Colors.white.withOpacity(0.75)
+                      ? Colors.white.withValues(alpha: 0.75)
                       : Colors.grey.shade600,
                   fontSize: 10,
                 ),
