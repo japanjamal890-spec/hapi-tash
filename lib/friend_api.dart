@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -37,6 +38,7 @@ class FriendApi {
       case 'GET':
         response = await http.get(uri, headers: headers);
         break;
+
       case 'POST':
         response = await http.post(
           uri,
@@ -44,6 +46,7 @@ class FriendApi {
           body: jsonEncode(body ?? {}),
         );
         break;
+
       default:
         throw Exception('Unsupported request method.');
     }
@@ -67,6 +70,10 @@ class FriendApi {
     return data;
   }
 
+  // =========================
+  // FRIEND REQUEST SYSTEM
+  // =========================
+
   static Future<Map<String, dynamic>> sendFriendRequest(
     String publicId,
   ) {
@@ -85,10 +92,14 @@ class FriendApi {
     return _request('GET', '/friends/requests/count');
   }
 
-  // Marks only the pending requests that exist when the requests screen opens.
-  // New requests arriving afterwards remain unread.
+  // Marks only the pending requests that exist when
+  // the requests screen opens. New requests remain unread.
   static Future<Map<String, dynamic>> markFriendRequestsRead() {
-    return _request('POST', '/friends/requests/read', body: {});
+    return _request(
+      'POST',
+      '/friends/requests/read',
+      body: {},
+    );
   }
 
   static Future<Map<String, dynamic>> respondToFriendRequest({
@@ -120,13 +131,83 @@ class FriendApi {
     );
   }
 
-  // Fetches the searched player's public profile (name and profile photo).
-  static Future<Map<String, dynamic>> getUserProfile(String publicId) {
+  // Fetches the searched player's public profile.
+  static Future<Map<String, dynamic>> getUserProfile(
+    String publicId,
+  ) {
     final encodedId = Uri.encodeQueryComponent(publicId);
 
     return _request(
       'GET',
       '/profile?publicId=$encodedId',
+    );
+  }
+
+  // =========================
+  // PRIVATE MESSAGING SYSTEM
+  // =========================
+
+  // Send a text message to an accepted friend.
+  static Future<Map<String, dynamic>> sendMessage({
+    required String receiverPublicId,
+    required String message,
+  }) {
+    return _request(
+      'POST',
+      '/messages/send',
+      body: {
+        'receiverPublicId': receiverPublicId,
+        'message': message,
+      },
+    );
+  }
+
+  // Get all conversations and each friend's unread count.
+  static Future<Map<String, dynamic>> getConversations() {
+    return _request(
+      'GET',
+      '/messages/conversations',
+    );
+  }
+
+  // Load chat history with one friend.
+  static Future<Map<String, dynamic>> getChat(
+    String otherPublicId,
+  ) {
+    final encodedId = Uri.encodeQueryComponent(otherPublicId);
+
+    return _request(
+      'GET',
+      '/messages/chat?publicId=$encodedId',
+    );
+  }
+
+  // Mark only this friend's incoming messages as read.
+  static Future<Map<String, dynamic>> markChatRead(
+    String otherPublicId,
+  ) {
+    return _request(
+      'POST',
+      '/messages/read',
+      body: {
+        'publicId': otherPublicId,
+      },
+    );
+  }
+
+  // Get total unread messages for the bottom Friend badge.
+  static Future<Map<String, dynamic>> getMessageCount() {
+    return _request(
+      'GET',
+      '/messages/count',
+    );
+  }
+
+  // Get unread message counts separately for each friend.
+  static Future<Map<String, dynamic>> getMessageUnread() {
+    return _request(
+      'GET',
+      '/messages/unread',
     );
   }
 }
