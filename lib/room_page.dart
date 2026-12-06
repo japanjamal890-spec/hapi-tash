@@ -386,8 +386,11 @@ class _CreateRoomPageState extends State<CreateRoomPage> {
       final result = await FriendApi.createRoom(roomName: name, description: description);
       final room = result['room'];
       if (!mounted) return;
-      if (room is Map) Navigator.pop(context, Map<String, dynamic>.from(room));
-      else Navigator.pop(context);
+      if (room is Map) {
+        Navigator.pop(context, Map<String, dynamic>.from(room));
+      } else {
+        Navigator.pop(context);
+      }
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     } finally { if (mounted) setState(() => _saving = false); }
