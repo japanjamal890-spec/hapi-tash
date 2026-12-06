@@ -158,7 +158,7 @@ class FriendApi {
     );
   }
 
-  // Remove the friendship only. The Worker preserves chat history/accounts.
+  // Remove this friendship and only this pair's chat history. Both accounts remain safe.
   static Future<Map<String, dynamic>> deleteFriend(String publicId) {
     return _request(
       'POST',
@@ -175,6 +175,7 @@ class FriendApi {
   static Future<Map<String, dynamic>> sendMessage({
     required String receiverPublicId,
     required String message,
+    String? clientMessageId,
   }) {
     return _request(
       'POST',
@@ -182,6 +183,7 @@ class FriendApi {
       body: {
         'receiverPublicId': receiverPublicId,
         'message': message,
+        if (clientMessageId != null) 'clientMessageId': clientMessageId,
       },
     );
   }
