@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -40,14 +41,6 @@ class FriendApi {
 
       case 'POST':
         response = await http.post(
-          uri,
-          headers: headers,
-          body: jsonEncode(body ?? {}),
-        );
-        break;
-
-      case 'PATCH':
-        response = await http.patch(
           uri,
           headers: headers,
           body: jsonEncode(body ?? {}),
@@ -99,8 +92,7 @@ class FriendApi {
     return _request('GET', '/friends/requests/count');
   }
 
-  // Marks only the pending requests that exist when
-  // the requests screen opens. New requests remain unread.
+  // Marks pending requests as read.
   static Future<Map<String, dynamic>> markFriendRequestsRead() {
     return _request(
       'POST',
@@ -138,7 +130,7 @@ class FriendApi {
     );
   }
 
-  // Fetches the searched player's public profile.
+  // Fetch searched player's public profile.
   static Future<Map<String, dynamic>> getUserProfile(
     String publicId,
   ) {
@@ -150,8 +142,7 @@ class FriendApi {
     );
   }
 
-  // Save a nickname visible only to the signed-in user.
-  // Pass an empty nickname to remove the private nickname.
+  // Save a private nickname for a friend.
   static Future<Map<String, dynamic>> saveFriendNickname({
     required String publicId,
     required String nickname,
@@ -166,8 +157,10 @@ class FriendApi {
     );
   }
 
-  // Remove the friendship only. The Worker preserves chat history/accounts.
-  static Future<Map<String, dynamic>> deleteFriend(String publicId) {
+  // Delete friendship and pair's chat history.
+  static Future<Map<String, dynamic>> deleteFriend(
+    String publicId,
+  ) {
     return _request(
       'POST',
       '/friends/delete',
@@ -175,70 +168,15 @@ class FriendApi {
     );
   }
 
-
-  // =========================
-  // ROOM SYSTEM
-  // =========================
-
-  static Future<Map<String, dynamic>> getRooms({
-    String tab = 'all',
-    String search = '',
-  }) {
-    final query = <String, String>{'tab': tab};
-    if (search.trim().isNotEmpty) query['search'] = search.trim();
-    return _request('GET', '/rooms?${Uri(queryParameters: query).query}');
-  }
-
-  static Future<Map<String, dynamic>> createRoom({
-    required String roomName,
-    required String description,
-  }) {
-    return _request(
-      'POST',
-      '/rooms/create',
-      body: {'roomName': roomName, 'description': description},
-    );
-  }
-
-  static Future<Map<String, dynamic>> getRoomDetails(String roomId) {
-    final encodedId = Uri.encodeQueryComponent(roomId);
-    return _request('GET', '/rooms/detail?roomId=$encodedId');
-  }
-
-  static Future<Map<String, dynamic>> followRoom({
-    required String roomId,
-    bool follow = true,
-  }) {
-    return _request(
-      'POST',
-      '/rooms/follow',
-      body: {'roomId': roomId, 'action': follow ? 'follow' : 'unfollow'},
-    );
-  }
-
-  static Future<Map<String, dynamic>> joinRoom(String roomId) {
-    return _request('POST', '/rooms/join', body: {'roomId': roomId});
-  }
-
-  static Future<Map<String, dynamic>> updateRoomDescription({
-    required String roomId,
-    required String description,
-  }) {
-    return _request(
-      'PATCH',
-      '/rooms/description',
-      body: {'roomId': roomId, 'description': description},
-    );
-  }
-
   // =========================
   // PRIVATE MESSAGING SYSTEM
   // =========================
 
-  // Send a text message to an accepted friend.
+  // Send a text message with optional idempotency ID.
   static Future<Map<String, dynamic>> sendMessage({
     required String receiverPublicId,
     required String message,
+    String? clientMessageId,
   }) {
     return _request(
       'POST',
@@ -246,11 +184,13 @@ class FriendApi {
       body: {
         'receiverPublicId': receiverPublicId,
         'message': message,
+        if (clientMessageId != null)
+          'clientMessageId': clientMessageId,
       },
     );
   }
 
-  // Get all conversations and each friend's unread count.
+  // Get all conversations and unread counts.
   static Future<Map<String, dynamic>> getConversations() {
     return _request(
       'GET',
@@ -270,7 +210,7 @@ class FriendApi {
     );
   }
 
-  // Mark only this friend's incoming messages as read.
+  // Mark this friend's incoming messages as read.
   static Future<Map<String, dynamic>> markChatRead(
     String otherPublicId,
   ) {
@@ -283,7 +223,7 @@ class FriendApi {
     );
   }
 
-  // Get total unread messages for the bottom Friend badge.
+  // Total unread messages for bottom Friend badge.
   static Future<Map<String, dynamic>> getMessageCount() {
     return _request(
       'GET',
@@ -291,7 +231,7 @@ class FriendApi {
     );
   }
 
-  // Get unread message counts separately for each friend.
+  // Unread messages separately for each friend.
   static Future<Map<String, dynamic>> getMessageUnread() {
     return _request(
       'GET',
