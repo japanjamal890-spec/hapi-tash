@@ -1,5 +1,5 @@
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'friend_api.dart';
 
 const Color _roomNavy = Color(0xFF064A96);
