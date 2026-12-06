@@ -457,9 +457,11 @@ class RoomInsidePage extends StatefulWidget {
 
 class _RoomInsidePageState extends State<RoomInsidePage> {
   Map<String, dynamic>? _room;
+  Map<String, dynamic>? _myProfile;
   bool _loading = true;
   bool _editingDescription = false;
   bool _savingDescription = false;
+  bool _joining = false;
   final _descriptionController = TextEditingController();
 
   @override
@@ -471,6 +473,12 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
     setState(() => _loading = true);
     try {
       final result = await FriendApi.getRoomDetails(widget.roomId);
+      try {
+        final profileResult = await FriendApi.getMyProfile();
+        if (profileResult['profile'] is Map) {
+          _myProfile = Map<String, dynamic>.from(profileResult['profile'] as Map);
+        }
+      } catch (_) {}
       final data = result['room'];
       if (!mounted) return;
       if (data is Map) {
@@ -480,6 +488,17 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     } finally { if (mounted) setState(() => _loading = false); }
+  }
+
+  Future<void> _joinRoom() async {
+    if (_joining) return;
+    setState(() => _joining = true);
+    try {
+      await FriendApi.joinRoom(widget.roomId);
+      await _load();
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    } finally { if (mounted) setState(() => _joining = false); }
   }
 
   Future<void> _saveDescription() async {
@@ -493,82 +512,134 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
     } finally { if (mounted) setState(() => _savingDescription = false); }
   }
 
+  List<Map<String, dynamic>> get _members => (_room?['members'] as List? ?? [])
+      .whereType<Map>().map((e) => Map<String, dynamic>.from(e))
+      .where((e) => e['empty'] != true).toList();
+
   void _showMembers() {
-    final members = (_room?['members'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-    Navigator.push(context, MaterialPageRoute(builder: (_) => _RoomMembersPage(members: members)));
+    Navigator.push(context, MaterialPageRoute(builder: (_) => _RoomMembersPage(members: _members)));
   }
 
   void _showSettings() {
-    showModalBottomSheet<void>(context: context, backgroundColor: Colors.transparent, builder: (context) => Container(padding: const EdgeInsets.all(20), decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(24))), child: const Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Room Settings', style: TextStyle(color: _roomInk, fontSize: 20, fontWeight: FontWeight.w900)), SizedBox(height: 8), Text('Microphone aur mazeed room controls yahan future updates mein add honge.', style: TextStyle(color: Colors.blueGrey)), SizedBox(height: 20)])));
+    showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF10134D), builder: (context) => SafeArea(child: Padding(padding: const EdgeInsets.all(22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: const [
+      Text('Room Settings', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+      SizedBox(height: 10),
+      Text('Mic controls aur mazeed room settings yahan future updates mein add hongi.', style: TextStyle(color: Colors.white70, height: 1.5)),
+      SizedBox(height: 18),
+    ]))));
+  }
+
+  void _placeholder(String label) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$label feature baad mein connect hoga.')));
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Scaffold(backgroundColor: _roomBlue, body: Center(child: CircularProgressIndicator(color: Colors.white)));
-    if (_room == null) return Scaffold(appBar: AppBar(backgroundColor: _roomBlue, foregroundColor: Colors.white), body: const Center(child: Text('Room nahi mila.')));
-    final members = (_room!['members'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-    final count = _room!['player_count'] ?? 0;
-    final ownerId = (_room!['owner_public_id'] ?? '').toString();
+    if (_loading) return const Scaffold(backgroundColor: Color(0xFF050A45), body: Center(child: CircularProgressIndicator(color: Color(0xFF20DFFF))));
+    if (_room == null) return Scaffold(backgroundColor: const Color(0xFF050A45), appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white), body: const Center(child: Text('Room nahi mila.', style: TextStyle(color: Colors.white))));
+
+    final members = _members;
+    final count = int.tryParse('${_room!['player_count'] ?? members.length}') ?? members.length;
+    Map<String, dynamic>? me;
+    for (final member in members) {
+      if (member['is_me'] == true || member['is_me'] == 1) { me = member; break; }
+    }
+    final myName = (_myProfile?['name'] ?? me?['name'] ?? _room!['owner_name'] ?? 'Player').toString();
+    final myPhoto = (_myProfile?['photo_url'] ?? me?['photo_url'] ?? _room!['owner_photo_url'] ?? '').toString();
+    final myId = (_myProfile?['public_id'] ?? me?['public_id'] ?? _room!['owner_public_id'] ?? '').toString();
+    final isMember = _room!['is_member'] == true || _room!['is_member'] == 1 || me != null;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF075B9F),
-      appBar: AppBar(backgroundColor: _roomBlue, foregroundColor: Colors.white, elevation: 0, title: const Text('Room', style: TextStyle(fontWeight: FontWeight.w900)), actions: [IconButton(onPressed: _showSettings, icon: const Icon(Icons.settings_rounded), tooltip: 'Settings'), IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Room sharing link feature baad mein connect hoga.'))), icon: const Icon(Icons.share_rounded), tooltip: 'Share'), IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.power_settings_new_rounded), tooltip: 'Exit room')]),
-      body: SafeArea(child: Column(children: [
-        Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(14, 12, 14, 10), children: [
-          Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)), child: Row(children: [
-            Container(width: 66, height: 66, decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(colors: [Color(0xFF168BCB), _roomNavy]), border: Border.all(color: const Color(0xFFFFD166), width: 2)), child: const Icon(Icons.meeting_room_rounded, color: Colors.white, size: 34)),
-            const SizedBox(width: 12),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text((_room!['room_name'] ?? 'Room').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _roomInk, fontSize: 18, fontWeight: FontWeight.w900)), const SizedBox(height: 4), Text('Room ID: ${widget.roomId}', style: const TextStyle(color: Colors.blueGrey, fontSize: 11)), Text('Owner ID: $ownerId', style: const TextStyle(color: Colors.blueGrey, fontSize: 11))])),
+      backgroundColor: const Color(0xFF050A45),
+      body: Stack(children: [
+        const Positioned.fill(child: CustomPaint(painter: _RoomStarPainter())),
+        SafeArea(child: Column(children: [
+          Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(0, 8, 0, 12), children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Expanded(child: Container(
+                margin: const EdgeInsets.only(left: 0, right: 12), padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+                decoration: BoxDecoration(color: const Color(0xB5090D3D), border: Border.all(color: const Color(0xFF12BFFF), width: 1.7), borderRadius: const BorderRadius.horizontal(right: Radius.circular(48)), boxShadow: const [BoxShadow(color: Color(0x8820BFFF), blurRadius: 13)]),
+                child: Row(children: [
+                  CircleAvatar(radius: 28, backgroundColor: const Color(0xFF283C91), backgroundImage: myPhoto.isNotEmpty ? NetworkImage(myPhoto) : null, child: myPhoto.isEmpty ? const Icon(Icons.person, color: Colors.white, size: 30) : null),
+                  const SizedBox(width: 10),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(myName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 4),
+                    Text('ID: $myId', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                  ])),
+                  const SizedBox(width: 8),
+                  InkWell(onTap: isMember ? null : _joinRoom, borderRadius: BorderRadius.circular(28), child: Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF21D9FF), Color(0xFF0878F9)]), borderRadius: BorderRadius.circular(28), border: Border.all(color: Colors.white70)), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(isMember ? Icons.check_circle : Icons.person_add_alt_1, color: Colors.white, size: 18), const SizedBox(width: 5), Text(_joining ? '...' : (isMember ? 'Joined' : 'Join'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12))]))),
+                ]),
+              )),
+              _HeaderAction(icon: Icons.share_rounded, onTap: () => _placeholder('Share')),
+              _HeaderAction(icon: Icons.settings, onTap: _showSettings),
+              _HeaderAction(icon: Icons.power_settings_new_rounded, onTap: () => Navigator.pop(context)),
+            ]),
+            const SizedBox(height: 18),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: Row(children: [
+              Expanded(child: SizedBox(height: 44, child: ListView(scrollDirection: Axis.horizontal, children: members.take(5).map((m) => Padding(padding: const EdgeInsets.only(right: 7), child: _MemberAvatar(member: m, radius: 21))).toList()))),
+              InkWell(onTap: _showMembers, borderRadius: BorderRadius.circular(30), child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7), decoration: BoxDecoration(color: const Color(0xCC10134F), border: Border.all(color: const Color(0xFF647BFF)), borderRadius: BorderRadius.circular(28)), child: Row(children: [const Icon(Icons.people_alt_rounded, color: Colors.white, size: 22), const SizedBox(width: 6), Text('$count', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900))]))),
+            ])),
+            const SizedBox(height: 20),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: GridView.builder(
+              shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: 15,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 5, crossAxisSpacing: 7, mainAxisSpacing: 12, childAspectRatio: .82),
+              itemBuilder: (context, index) {
+                final seatNo = index + 1;
+
+                return Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(width: 58, height: 58, decoration: BoxDecoration(shape: BoxShape.circle, gradient: const RadialGradient(colors: [Color(0xFF8B8BFF), Color(0xFF252A9A), Color(0xFF10164E)]), border: Border.all(color: const Color(0xFF9AAEFF), width: 1.4), boxShadow: const [BoxShadow(color: Color(0x883A6CFF), blurRadius: 12)]), child: const Icon(Icons.mic_rounded, color: Colors.white, size: 29)),
+                  const SizedBox(height: 4),
+                  Text('$seatNo', maxLines: 1, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900)),
+                ]);
+              },
+            )),
+            const SizedBox(height: 20),
+            Container(margin: const EdgeInsets.symmetric(horizontal: 14), padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13), decoration: BoxDecoration(color: const Color(0xB5080D3D), border: Border.all(color: const Color(0xFF283CFF), width: 1.2), borderRadius: BorderRadius.circular(24), boxShadow: const [BoxShadow(color: Color(0x553A3CFF), blurRadius: 12)]), child: Row(children: [const Icon(Icons.campaign_rounded, color: Color(0xFFFFD34F), size: 27), const SizedBox(width: 10), const Expanded(child: Text('App Room Notice', style: TextStyle(color: Color(0xFF20E6F2), fontWeight: FontWeight.w900, fontSize: 17))), const SizedBox(width: 8), const Text('|', style: TextStyle(color: Colors.white, fontSize: 20))])),
+            const SizedBox(height: 18),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Row(children: [const Icon(Icons.description_rounded, color: Colors.white, size: 23), const SizedBox(width: 8), const Text('Description', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900)), const Spacer(), if (isMember) IconButton(onPressed: () => setState(() => _editingDescription = !_editingDescription), icon: const Icon(Icons.edit_rounded, color: Colors.white, size: 20))])),
+            Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: _editingDescription ? Column(children: [TextField(controller: _descriptionController, maxLength: 300, maxLines: 4, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'Write room description', hintStyle: TextStyle(color: Colors.white54), enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white54)), focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFF20DFFF)))),), Align(alignment: Alignment.centerRight, child: TextButton(onPressed: _savingDescription ? null : _saveDescription, child: Text(_savingDescription ? 'Saving...' : 'Save', style: const TextStyle(color: Color(0xFF20DFFF), fontWeight: FontWeight.w900))))]) : Text((_room!['description'] ?? '').toString(), style: const TextStyle(color: Colors.white70, height: 1.5, fontSize: 13))),
           ])),
-          const SizedBox(height: 12),
-          InkWell(onTap: _showMembers, borderRadius: BorderRadius.circular(18), child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)), child: Row(children: [
-            ...members.take(5).map((member) => Padding(padding: const EdgeInsets.only(right: 5), child: _MemberAvatar(member: member, radius: 19))),
-            const SizedBox(width: 5),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Room Members', style: TextStyle(color: _roomInk, fontWeight: FontWeight.w900)), Text('$count / 5 members  •  Tap to view all', style: const TextStyle(color: Colors.blueGrey, fontSize: 11))])),
-            Container(width: 38, height: 38, decoration: const BoxDecoration(color: Color(0xFFEAF6FF), shape: BoxShape.circle), child: Center(child: Text('$count', style: const TextStyle(color: _roomNavy, fontWeight: FontWeight.w900, fontSize: 17)))),
-          ]))),
-          const SizedBox(height: 14),
-          const SizedBox(height: 12),
-          Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: Colors.white.withValues(alpha: .10), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white24)), child: Column(children: [
-            const Text('VOICE SEATS', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1)),
-            const SizedBox(height: 12),
-            GridView.builder(shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: 5, gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 5, crossAxisSpacing: 6, childAspectRatio: .68), itemBuilder: (context, index) {
-              final member = members.firstWhere((m) => m['seat_no'] == index + 1, orElse: () => {'seat_no': index + 1, 'empty': true});
-              return Column(children: [
-                Container(width: 54, height: 54, decoration: BoxDecoration(color: Colors.white.withValues(alpha: .14), shape: BoxShape.circle, border: Border.all(color: Colors.white70)), child: member['empty'] == true ? const Icon(Icons.person_add_alt_1, color: Colors.white70) : _MemberAvatar(member: member, radius: 26)),
-                const SizedBox(height: 5),
-                Text(member['empty'] == true ? 'Seat ${index + 1}' : (member['name'] ?? 'Player').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 3),
-                Icon(member['empty'] == true ? Icons.mic_off_rounded : Icons.mic_none_rounded, color: Colors.white, size: 20),
-              ]);
-            }),
-          ])),
-          Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)), child: Column(children: [
-            const Text('WELCOME TO HAPI TASH', textAlign: TextAlign.center, style: TextStyle(color: _roomNavy, fontWeight: FontWeight.w900, fontSize: 18, letterSpacing: .7)),
-            const SizedBox(height: 7),
-            const Text('A place where good company, friendly voices and memorable moments come together. Take your seat, meet the members and enjoy the spirit of the game.', textAlign: TextAlign.center, style: TextStyle(color: Colors.blueGrey, fontSize: 12, height: 1.5)),
-          ])),
-          const SizedBox(height: 12),
-          Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [const Expanded(child: Text('Room Description', style: TextStyle(color: _roomInk, fontWeight: FontWeight.w900, fontSize: 16))), IconButton(onPressed: () => setState(() => _editingDescription = !_editingDescription), icon: const Icon(Icons.edit_rounded, color: _roomNavy), tooltip: 'Edit description')]),
-            if (_editingDescription) ...[
-              TextField(controller: _descriptionController, maxLength: 300, maxLines: 4, decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'Write room description')),
-              Align(alignment: Alignment.centerRight, child: FilledButton(onPressed: _savingDescription ? null : _saveDescription, child: Text(_savingDescription ? 'Saving...' : 'Save'))),
-            ] else Text((_room!['description'] ?? '').toString().isEmpty ? 'No description added yet.' : (_room!['description'] ?? '').toString(), style: const TextStyle(color: _roomInk, height: 1.45)),
-          ])),
+          _RoomComposer(onAction: _placeholder),
         ])),
-        _RoomComposer(onAction: (label) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$label feature next step mein connect hoga.')))),
-      ])),
+      ]),
     );
   }
+}
+
+class _HeaderAction extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+  const _HeaderAction({required this.icon, required this.onTap});
+  @override
+  Widget build(BuildContext context) => IconButton(onPressed: onTap, padding: const EdgeInsets.symmetric(horizontal: 3), constraints: const BoxConstraints(minWidth: 38, minHeight: 44), icon: Icon(icon, color: Colors.white, size: 25));
+}
+
+class _RoomStarPainter extends CustomPainter {
+  const _RoomStarPainter();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bg = Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF03072D), Color(0xFF10106A), Color(0xFF241A83)]).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, bg);
+    final star = Paint()..color = const Color(0xFFB8D7FF);
+    for (int i = 0; i < 180; i++) {
+      final x = ((i * 73) % 997) / 997 * size.width;
+      final y = ((i * 137) % 991) / 991 * size.height;
+      final radius = i % 13 == 0 ? 1.5 : (i % 4 == 0 ? 1.0 : .55);
+      canvas.drawCircle(Offset(x, y), radius, star..color = Color.lerp(const Color(0xFF527DFF), Colors.white, (i % 9) / 9)!);
+    }
+  }
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _RoomMembersPage extends StatelessWidget {
   final List<Map<String, dynamic>> members;
   const _RoomMembersPage({required this.members});
   @override
-  Widget build(BuildContext context) => Scaffold(backgroundColor: const Color(0xFFF3F8FD), appBar: AppBar(backgroundColor: _roomBlue, foregroundColor: Colors.white, title: const Text('Room Members')), body: ListView.builder(itemCount: 5, padding: const EdgeInsets.all(12), itemBuilder: (context, index) {
-    final member = members.firstWhere((m) => m['seat_no'] == index + 1, orElse: () => {'seat_no': index + 1, 'empty': true});
-    return Card(color: Colors.white, margin: const EdgeInsets.only(bottom: 9), child: ListTile(leading: CircleAvatar(backgroundColor: const Color(0xFFEAF6FF), child: member['empty'] == true ? const Icon(Icons.person_outline, color: _roomNavy) : _MemberAvatar(member: member, radius: 21)), title: Text(member['empty'] == true ? 'Empty Seat' : (member['name'] ?? 'Player').toString(), style: const TextStyle(color: _roomInk, fontWeight: FontWeight.w800)), subtitle: Text(member['empty'] == true ? 'Seat ${index + 1} is available' : 'Seat ${index + 1}  •  ID ${member['public_id'] ?? ''}')));
+  Widget build(BuildContext context) => Scaffold(backgroundColor: const Color(0xFF080D48), appBar: AppBar(backgroundColor: const Color(0xFF080D48), foregroundColor: Colors.white, title: const Text('Room Members')), body: ListView.builder(itemCount: members.length, padding: const EdgeInsets.all(12), itemBuilder: (context, index) {
+    final member = members[index];
+    return Container(margin: const EdgeInsets.only(bottom: 9), decoration: BoxDecoration(color: const Color(0xCC111653), border: Border.all(color: const Color(0xFF384DCC)), borderRadius: BorderRadius.circular(15)), child: ListTile(leading: CircleAvatar(backgroundColor: const Color(0xFF293A92), child: Text('${index + 1}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900))), title: Text((member['name'] ?? 'Player').toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)), subtitle: Text('ID ${member['public_id'] ?? ''}', style: const TextStyle(color: Colors.white70)), trailing: _MemberAvatar(member: member, radius: 21)));
   }));
 }
 
@@ -579,7 +650,7 @@ class _MemberAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final photo = (member['photo_url'] ?? '').toString();
-    return CircleAvatar(radius: radius, backgroundColor: const Color(0xFFEAF6FF), backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null, child: photo.isEmpty ? const Icon(Icons.person, color: _roomNavy, size: 20) : null);
+    return CircleAvatar(radius: radius, backgroundColor: const Color(0xFF293A92), backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null, child: photo.isEmpty ? const Icon(Icons.person, color: Colors.white, size: 20) : null);
   }
 }
 
@@ -587,13 +658,17 @@ class _RoomComposer extends StatelessWidget {
   final ValueChanged<String> onAction;
   const _RoomComposer({required this.onAction});
   @override
-  Widget build(BuildContext context) => Container(padding: const EdgeInsets.fromLTRB(10, 9, 10, 10), decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFDCEAF5)))), child: Row(children: [
-    Expanded(child: Container(height: 44, padding: const EdgeInsets.symmetric(horizontal: 13), decoration: BoxDecoration(color: const Color(0xFFF0F6FB), borderRadius: BorderRadius.circular(14)), alignment: Alignment.centerLeft, child: const Text('Message...', style: TextStyle(color: Colors.blueGrey, fontSize: 13)))),
-    _ComposerIcon(icon: Icons.emoji_emotions_rounded, color: const Color(0xFFFFB547), label: 'Emoji', onTap: onAction),
-    _ComposerIcon(icon: Icons.card_giftcard_rounded, color: const Color(0xFFE65B86), label: 'Gift', onTap: onAction),
-    _ComposerIcon(icon: Icons.music_note_rounded, color: const Color(0xFF7B68C8), label: 'Music', onTap: onAction),
-    _ComposerIcon(icon: Icons.more_horiz_rounded, color: _roomNavy, label: 'More', onTap: onAction),
-  ]));
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+    decoration: const BoxDecoration(color: Color(0xFF080B3E), border: Border(top: BorderSide(color: Color(0xFF2639B8)))),
+    child: SafeArea(top: false, child: Row(children: [
+      Expanded(child: Container(height: 48, padding: const EdgeInsets.symmetric(horizontal: 15), decoration: BoxDecoration(color: const Color(0xCC10165C), border: Border.all(color: const Color(0xFF168BFF), width: 1.2), borderRadius: BorderRadius.circular(28)), alignment: Alignment.centerLeft, child: const Text('Message...', style: TextStyle(color: Colors.white70, fontSize: 14)))),
+      _ComposerIcon(icon: Icons.emoji_emotions_rounded, color: Colors.white, label: 'Emoji', onTap: onAction),
+      _ComposerIcon(icon: Icons.card_giftcard_rounded, color: Colors.white, label: 'Gift', onTap: onAction),
+      _ComposerIcon(icon: Icons.music_note_rounded, color: Colors.white, label: 'Music', onTap: onAction),
+      _ComposerIcon(icon: Icons.more_horiz_rounded, color: Colors.white, label: 'More', onTap: onAction),
+    ])),
+  );
 }
 
 class _ComposerIcon extends StatelessWidget {
