@@ -3848,26 +3848,6 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
     }
   }
 
-  Future<void> _showProfileMenu() async {
-    final action = await showMenu<String>(
-      context: context,
-      position: const RelativeRect.fromLTRB(12, 260, 220, 0),
-      items: const [
-        PopupMenuItem(value: 'block', child: ListTile(dense: true, leading: Icon(Icons.block), title: Text('Block'))),
-        PopupMenuItem(value: 'report', child: ListTile(dense: true, leading: Icon(Icons.flag_outlined), title: Text('Report'))),
-        PopupMenuItem(value: 'rename', child: ListTile(dense: true, leading: Icon(Icons.edit_outlined), title: Text('Rename'))),
-      ],
-    );
-    if (!mounted || action == null) return;
-    if (action == 'rename') {
-      await _renameFriend();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$action feature is coming soon.')),
-      );
-    }
-  }
-
   Future<void> _renameFriend() async {
     final controller = TextEditingController(
       text: (profile['nickname'] ?? '').toString(),
