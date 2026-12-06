@@ -15,23 +15,31 @@ class RoomPage extends StatefulWidget {
 class _RoomPageState extends State<RoomPage> {
   final TextEditingController _roomSearchController = TextEditingController();
   final TextEditingController _publicIdController = TextEditingController();
+
   int _selectedTab = 0;
   bool _showSearch = false;
   int _searchMode = 0;
   bool _isChecking = false;
   bool _isSendingRequest = false;
+
   String? _friendStatus;
   String? _errorMessage;
   String? _searchedPublicId;
   Map<String, dynamic>? _searchedProfile;
 
   final List<_RoomDemo> _rooms = const [
-    _RoomDemo('Meena 🌹', '🇵🇰', 6, 'VIP', [Color(0xFF164F91), Color(0xFF26A8D8)], Icons.diamond_rounded),
-    _RoomDemo('Waziristan Club', '🇵🇰', 12, 'HOT', [Color(0xFF6B3C8F), Color(0xFFDA83A9)], Icons.local_fire_department_rounded),
-    _RoomDemo('Dost Yaar', '🇵🇰', 25, 'POPULAR', [Color(0xFF9B4B36), Color(0xFFE0A15C)], Icons.workspace_premium_rounded),
-    _RoomDemo('Broken Heart♡', '🇵🇰', 11, 'VIP', [Color(0xFF263D75), Color(0xFF6B91D4)], Icons.favorite_rounded),
-    _RoomDemo('CUPUL GAM', '🇦🇪', 2, 'NEW', [Color(0xFF166A64), Color(0xFF63BFA2)], Icons.bolt_rounded),
-    _RoomDemo('Sukoon Adda', '🇸🇦', 10, 'NEW', [Color(0xFF805B32), Color(0xFFD5AD72)], Icons.star_rounded),
+    _RoomDemo('Meena 🌹', '🇵🇰', 6, 'VIP',
+        [Color(0xFF164F91), Color(0xFF26A8D8)], Icons.diamond_rounded),
+    _RoomDemo('Waziristan Club', '🇵🇰', 12, 'HOT',
+        [Color(0xFF6B3C8F), Color(0xFFDA83A9)], Icons.local_fire_department_rounded),
+    _RoomDemo('Dost Yaar', '🇵🇰', 25, 'POPULAR',
+        [Color(0xFF9B4B36), Color(0xFFE0A15C)], Icons.workspace_premium_rounded),
+    _RoomDemo('Broken Heart♡', '🇵🇰', 11, 'VIP',
+        [Color(0xFF263D75), Color(0xFF6B91D4)], Icons.favorite_rounded),
+    _RoomDemo('CUPUL GAM', '🇦🇪', 2, 'NEW',
+        [Color(0xFF166A64), Color(0xFF63BFA2)], Icons.bolt_rounded),
+    _RoomDemo('Sukoon Adda', '🇸🇦', 10, 'NEW',
+        [Color(0xFF805B32), Color(0xFFD5AD72)], Icons.star_rounded),
   ];
 
   @override
@@ -50,12 +58,12 @@ class _RoomPageState extends State<RoomPage> {
       items = items.where((room) => room.players >= 10).toList();
     } else if (_selectedTab == 2) {
       items = items.where((room) => room.badge == 'NEW').toList();
-    } else if (_selectedTab == 3) {
-      items = items.take(1).toList();
     }
 
     if (query.isNotEmpty) {
-      items = items.where((room) => room.name.toLowerCase().contains(query)).toList();
+      items = items.where(
+        (room) => room.name.toLowerCase().contains(query),
+      ).toList();
     }
 
     return items;
@@ -220,6 +228,95 @@ class _RoomPageState extends State<RoomPage> {
     );
   }
 
+  Widget _buildCreateRoomBox() {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 18,
+        vertical: 25,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: const Color(0xFFD8EAF8),
+          width: 1.2,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Colors.black12,
+            blurRadius: 12,
+            offset: Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: _openCreateRoomPreview,
+            customBorder: const CircleBorder(),
+            child: Container(
+              width: 116,
+              height: 116,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF087ACB),
+                    Color(0xFF064A96),
+                  ],
+                ),
+                border: Border.all(
+                  color: const Color(0xFFB8E8FF),
+                  width: 4,
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x33064A96),
+                    blurRadius: 16,
+                    offset: Offset(0, 7),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.add_rounded,
+                color: Colors.white,
+                size: 65,
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          const Text(
+            'Create Room',
+            style: TextStyle(
+              color: _roomNavy,
+              fontSize: 19,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+
+          const SizedBox(height: 6),
+
+          const Text(
+            'Tap the circle to create your own room',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.blueGrey,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tabs = ['All Room', 'Popular Room', 'New Room', 'My Room'];
@@ -282,15 +379,15 @@ class _RoomPageState extends State<RoomPage> {
                     selected: selected,
                     onSelected: (_) => setState(() => _selectedTab = index),
                     showCheckmark: false,
-                    backgroundColor: Colors.white.withValues(alpha: .13),
-                    selectedColor: Colors.white,
+                    backgroundColor: Colors.white,
+                    selectedColor: _roomNavy,
                     labelStyle: TextStyle(
-                      color: selected ? _roomNavy : Colors.white,
-                      fontWeight: FontWeight.w800,
+                      color: selected ? Colors.white : _roomNavy,
+                      fontWeight: FontWeight.w900,
                       fontSize: 12,
                     ),
                     side: BorderSide(
-                      color: selected ? Colors.white : Colors.white38,
+                      color: selected ? Colors.white : const Color(0xFFD8EAF8),
                     ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(13),
@@ -302,53 +399,34 @@ class _RoomPageState extends State<RoomPage> {
 
             const SizedBox(height: 10),
 
-            if (_selectedTab == 3)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _openCreateRoomPreview,
-                    icon: const Icon(Icons.add_circle_outline_rounded),
-                    label: const Text('Create Room'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFFFD166),
-                      foregroundColor: _roomInk,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      textStyle: const TextStyle(
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
             Expanded(
-              child: _visibleRooms.isEmpty
-                  ? Center(
-                      child: Text(
-                        _selectedTab == 3
-                            ? 'Your created rooms will appear here'
-                            : 'No rooms found',
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+              child: _selectedTab == 3
+                  ? SingleChildScrollView(
+                      child: _buildCreateRoomBox(),
                     )
-                  : GridView.builder(
-                      padding: const EdgeInsets.fromLTRB(12, 2, 12, 18),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 11,
-                        mainAxisSpacing: 12,
-                        childAspectRatio: .82,
-                      ),
-                      itemCount: _visibleRooms.length,
-                      itemBuilder: (context, index) =>
-                          _RoomCard(room: _visibleRooms[index]),
-                    ),
+                  : _visibleRooms.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'No rooms found',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        )
+                      : GridView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 2, 12, 18),
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 11,
+                            mainAxisSpacing: 12,
+                            childAspectRatio: .82,
+                          ),
+                          itemCount: _visibleRooms.length,
+                          itemBuilder: (context, index) =>
+                              _RoomCard(room: _visibleRooms[index]),
+                        ),
             ),
           ],
         ),
