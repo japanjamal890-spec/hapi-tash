@@ -1,9 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'friend_api.dart';
 
 const Color _roomNavy = Color(0xFF064A96);
-const Color _roomBlue = Color(0xFF087ACB);
-const Color _roomAqua = Color(0xFF35C9E8);
 const Color _roomInk = Color(0xFF173653);
 
 class RoomPage extends StatefulWidget {
