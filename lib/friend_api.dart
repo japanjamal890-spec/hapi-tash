@@ -46,6 +46,14 @@ class FriendApi {
         );
         break;
 
+      case 'PATCH':
+        response = await http.patch(
+          uri,
+          headers: headers,
+          body: jsonEncode(body ?? {}),
+        );
+        break;
+
       default:
         throw Exception('Unsupported request method.');
     }
@@ -158,12 +166,68 @@ class FriendApi {
     );
   }
 
-  // Remove this friendship and only this pair's chat history. Both accounts remain safe.
+  // Remove the friendship only. The Worker preserves chat history/accounts.
   static Future<Map<String, dynamic>> deleteFriend(String publicId) {
     return _request(
       'POST',
       '/friends/delete',
       body: {'publicId': publicId},
+    );
+  }
+
+
+  // =========================
+  // ROOM SYSTEM
+  // =========================
+
+  static Future<Map<String, dynamic>> getRooms({
+    String tab = 'all',
+    String search = '',
+  }) {
+    final query = <String, String>{'tab': tab};
+    if (search.trim().isNotEmpty) query['search'] = search.trim();
+    return _request('GET', '/rooms?${Uri(queryParameters: query).query}');
+  }
+
+  static Future<Map<String, dynamic>> createRoom({
+    required String roomName,
+    required String description,
+  }) {
+    return _request(
+      'POST',
+      '/rooms/create',
+      body: {'roomName': roomName, 'description': description},
+    );
+  }
+
+  static Future<Map<String, dynamic>> getRoomDetails(String roomId) {
+    final encodedId = Uri.encodeQueryComponent(roomId);
+    return _request('GET', '/rooms/detail?roomId=$encodedId');
+  }
+
+  static Future<Map<String, dynamic>> followRoom({
+    required String roomId,
+    bool follow = true,
+  }) {
+    return _request(
+      'POST',
+      '/rooms/follow',
+      body: {'roomId': roomId, 'action': follow ? 'follow' : 'unfollow'},
+    );
+  }
+
+  static Future<Map<String, dynamic>> joinRoom(String roomId) {
+    return _request('POST', '/rooms/join', body: {'roomId': roomId});
+  }
+
+  static Future<Map<String, dynamic>> updateRoomDescription({
+    required String roomId,
+    required String description,
+  }) {
+    return _request(
+      'PATCH',
+      '/rooms/description',
+      body: {'roomId': roomId, 'description': description},
     );
   }
 
@@ -175,7 +239,6 @@ class FriendApi {
   static Future<Map<String, dynamic>> sendMessage({
     required String receiverPublicId,
     required String message,
-    String? clientMessageId,
   }) {
     return _request(
       'POST',
@@ -183,7 +246,6 @@ class FriendApi {
       body: {
         'receiverPublicId': receiverPublicId,
         'message': message,
-        if (clientMessageId != null) 'clientMessageId': clientMessageId,
       },
     );
   }
