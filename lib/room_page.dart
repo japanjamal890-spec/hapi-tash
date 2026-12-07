@@ -17,6 +17,7 @@ class _RoomPageState extends State<RoomPage> {
   final _roomSearchController = TextEditingController();
   final _publicIdController = TextEditingController();
   int _selectedTab = 0;
+  int _myRoomSubTab = 0;
   bool _showSearch = false;
   int _searchMode = 0;
   bool _isLoading = false;
@@ -27,11 +28,15 @@ class _RoomPageState extends State<RoomPage> {
   String? _searchedPublicId;
   Map<String, dynamic>? _searchedProfile;
   List<Map<String, dynamic>> _rooms = [];
+  Map<String, dynamic>? _myCreatedRoom;
+  Map<String, dynamic>? _myProfile;
+  bool _isLoadingMyRoom = false;
 
   @override
   void initState() {
     super.initState();
     _loadRooms();
+    _loadMyRoomCard();
   }
 
   @override
@@ -41,7 +46,10 @@ class _RoomPageState extends State<RoomPage> {
     super.dispose();
   }
 
-  String get _tabName => const ['all', 'popular', 'new', 'my'][_selectedTab];
+  String get _tabName {
+    if (_selectedTab != 3) return const ['all', 'popular', 'new'][_selectedTab];
+    return const ['recently_joined', 'join', 'follow', 'friend'][_myRoomSubTab];
+  }
 
   Future<void> _loadRooms() async {
     setState(() => _isLoading = true);
@@ -62,6 +70,35 @@ class _RoomPageState extends State<RoomPage> {
       setState(() => _errorMessage = 'Rooms load nahi ho sake: $error');
     } finally {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _loadMyRoomCard() async {
+    if (mounted) setState(() => _isLoadingMyRoom = true);
+    try {
+      final results = await Future.wait([
+        FriendApi.getRooms(tab: 'my'),
+        FriendApi.getMyProfile(),
+      ]);
+      final roomsData = results[0];
+      final profileData = results[1];
+      final rawRooms = roomsData['rooms'];
+      final ownRooms = rawRooms is List
+          ? rawRooms.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+          : <Map<String, dynamic>>[];
+      final profile = profileData['profile'] is Map
+          ? Map<String, dynamic>.from(profileData['profile'] as Map)
+          : Map<String, dynamic>.from(profileData);
+      if (!mounted) return;
+      setState(() {
+        _myCreatedRoom = ownRooms.isEmpty ? null : ownRooms.first;
+        _myProfile = profile;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _errorMessage = 'My Room load nahi ho saka: $error');
+    } finally {
+      if (mounted) setState(() => _isLoadingMyRoom = false);
     }
   }
 
@@ -156,14 +193,20 @@ class _RoomPageState extends State<RoomPage> {
   }
 
   Future<void> _openCreateRoom() async {
+    if (_myCreatedRoom != null) {
+      final existingId = _myCreatedRoom!['room_id']?.toString();
+      if (existingId != null && existingId.isNotEmpty) _openRoom(existingId);
+      return;
+    }
     final createdRoom = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(builder: (_) => const CreateRoomPage()),
     );
     if (!mounted || createdRoom == null) return;
+    await _loadMyRoomCard();
     await _loadRooms();
-    final roomId = createdRoom['room_id']?.toString();
-    if (roomId != null && mounted) _openRoom(roomId);
+    final roomId = createdRoom['room_id']?.toString() ?? createdRoom['id']?.toString();
+    if (roomId != null && roomId.isNotEmpty && mounted) _openRoom(roomId);
   }
 
   Future<void> _openRoom(String roomId) async {
@@ -171,7 +214,10 @@ class _RoomPageState extends State<RoomPage> {
       context,
       MaterialPageRoute(builder: (_) => RoomInsidePage(roomId: roomId)),
     );
-    if (mounted) _loadRooms();
+    if (mounted) {
+      _loadRooms();
+      _loadMyRoomCard();
+    }
   }
 
   Future<void> _followRoom(Map<String, dynamic> room) async {
@@ -238,7 +284,11 @@ class _RoomPageState extends State<RoomPage> {
                   return ChoiceChip(
                     label: Text(tabs[index]),
                     selected: selected,
-                    onSelected: (_) { setState(() => _selectedTab = index); _loadRooms(); },
+                    onSelected: (_) {
+                      setState(() => _selectedTab = index);
+                      _loadRooms();
+                      if (index == 3) _loadMyRoomCard();
+                    },
                     showCheckmark: false,
                     backgroundColor: Colors.white,
                     selectedColor: _roomNavy,
@@ -262,25 +312,127 @@ class _RoomPageState extends State<RoomPage> {
   }
 
   Widget _buildMyRooms() {
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: InkWell(
-            onTap: _openCreateRoom,
-            borderRadius: BorderRadius.circular(12),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-              child: Text('Create Room', style: TextStyle(
-                color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900,
-              )),
-            ),
+    const subTabs = ['Recently Joined', 'Join', 'Follow', 'Friend'];
+    return Column(
+      children: [
+        _buildMyRoomOwnerBox(),
+        SizedBox(
+          height: 42,
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            scrollDirection: Axis.horizontal,
+            itemCount: subTabs.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 7),
+            itemBuilder: (context, index) {
+              final selected = _myRoomSubTab == index;
+              return ChoiceChip(
+                label: Text(subTabs[index]),
+                selected: selected,
+                onSelected: (_) {
+                  setState(() => _myRoomSubTab = index);
+                  _loadRooms();
+                },
+                showCheckmark: false,
+                backgroundColor: Colors.white,
+                selectedColor: _roomNavy,
+                labelStyle: TextStyle(
+                  color: selected ? Colors.white : _roomNavy,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 11,
+                ),
+                side: BorderSide(color: selected ? Colors.white : const Color(0xFFD8EAF8)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              );
+            },
           ),
         ),
+        const SizedBox(height: 7),
+        Expanded(child: _buildRoomResults()),
+      ],
+    );
+  }
+
+  Widget _buildMyRoomOwnerBox() {
+    final room = _myCreatedRoom;
+    final photoUrl = (room?['owner_photo_url'] ?? _myProfile?['photo_url'] ?? '').toString();
+    final roomName = (room?['room_name'] ?? '').toString();
+    final publicId = (room?['owner_public_id'] ?? _myProfile?['public_id'] ?? '').toString();
+    final hasRoom = room != null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 31, 16, 12),
+      child: SizedBox(
+        height: 154,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.topCenter,
+          children: [
+            Positioned.fill(
+              child: Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: _isLoadingMyRoom ? null : _openCreateRoom,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(14, 49, 14, 12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0xFF35C9E8), width: 2),
+                      boxShadow: const [BoxShadow(color: Color(0x22001845), blurRadius: 12, offset: Offset(0, 5))],
+                    ),
+                    child: _isLoadingMyRoom
+                        ? const Center(child: CircularProgressIndicator(color: _roomNavy))
+                        : Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                hasRoom ? roomName : 'Create Room',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: _roomNavy, fontSize: 20, fontWeight: FontWeight.w900),
+                              ),
+                              if (hasRoom) ...[
+                                const SizedBox(height: 5),
+                                Text(
+                                  publicId.isEmpty ? 'Public ID unavailable' : publicId,
+                                  style: const TextStyle(color: _roomBlue, fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 1.2),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text('My Created Room', style: TextStyle(color: _roomInk, fontSize: 11, fontWeight: FontWeight.w700)),
+                              ] else ...[
+                                const SizedBox(height: 5),
+                                const Text('Tap to create your room', style: TextStyle(color: _roomInk, fontSize: 12, fontWeight: FontWeight.w600)),
+                              ],
+                            ],
+                          ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: -31,
+              child: Container(
+                width: 76,
+                height: 76,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFFFFD166), width: 2.5),
+                  boxShadow: const [BoxShadow(color: Color(0x44001845), blurRadius: 9, offset: Offset(0, 3))],
+                ),
+                child: CircleAvatar(
+                  backgroundColor: const Color(0xFFEAF4FF),
+                  backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+                  child: photoUrl.isEmpty ? const Icon(Icons.person_rounded, color: _roomNavy, size: 39) : null,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
-      Expanded(child: _buildRoomResults()),
-    ]);
+    );
   }
 
   Widget _buildRoomResults() {
@@ -290,7 +442,9 @@ class _RoomPageState extends State<RoomPage> {
     }
     if (_rooms.isEmpty) {
       return Center(
-        child: Text(_selectedTab == 3 ? 'Aapke banaye hue rooms yahan nazar aayenge' : 'Abhi koi room available nahi hai',
+        child: Text(_selectedTab == 3
+            ? const ['Abhi recently joined rooms nahi hain', 'Abhi join karne ke liye rooms nahi hain', 'Abhi followed rooms nahi hain', 'Aapke friends ke rooms yahan nazar aayenge'][_myRoomSubTab]
+            : 'Abhi koi room available nahi hai',
           style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700, fontSize: 14)),
       );
     }
@@ -429,20 +583,15 @@ class _RoomCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = (room['room_name'] ?? 'Room').toString();
-    final ownerPhoto = (room['owner_photo_url'] ?? '').toString();
     final count = room['player_count'] ?? 0;
     final country = (room['country'] ?? '').toString();
     final following = room['is_following'] == true || room['is_following'] == 1;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
-      child: Stack(
-        clipBehavior: Clip.none,
+      child: Column(
         children: [
-          Column(
-            children: [
-              const SizedBox(height: 31),
-              Expanded(
+          Expanded(
                 child: Container(
               width: double.infinity,
               decoration: BoxDecoration(
@@ -493,34 +642,10 @@ class _RoomCard extends StatelessWidget {
                 ),
               ]),
             ),
-              ),
-              const SizedBox(height: 5),
-              Text(country.isEmpty ? ' ' : country, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
-            ],
           ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: const Color(0xFF101A58),
-                  border: Border.all(color: const Color(0xFF27D8FF), width: 2),
-                  boxShadow: const [BoxShadow(color: Color(0x7720BFFF), blurRadius: 10)],
-                ),
-                child: CircleAvatar(
-                  radius: 27,
-                  backgroundColor: const Color(0xFF293A92),
-                  backgroundImage: ownerPhoto.isNotEmpty ? NetworkImage(ownerPhoto) : null,
-                  child: ownerPhoto.isEmpty ? const Icon(Icons.person, color: Colors.white, size: 27) : null,
-                ),
-              ),
-            ),
-          ),
+          const SizedBox(height: 5),
+          Text(country.isEmpty ? ' ' : country, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
         ],
       ),
     );
