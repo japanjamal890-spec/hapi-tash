@@ -20,7 +20,6 @@ class _RoomPageState extends State<RoomPage> {
   int _myRoomSubTab = 0;
   bool _showSearch = false;
   int _searchMode = 0;
-  bool _isLoading = false;
   bool _isChecking = false;
   bool _isSendingRequest = false;
   String? _friendStatus;
@@ -30,7 +29,6 @@ class _RoomPageState extends State<RoomPage> {
   List<Map<String, dynamic>> _rooms = [];
   Map<String, dynamic>? _myCreatedRoom;
   Map<String, dynamic>? _myProfile;
-  bool _isLoadingMyRoom = false;
 
   @override
   void initState() {
@@ -52,7 +50,6 @@ class _RoomPageState extends State<RoomPage> {
   }
 
   Future<void> _loadRooms() async {
-    setState(() => _isLoading = true);
     try {
       final result = await FriendApi.getRooms(
         tab: _tabName,
@@ -61,6 +58,7 @@ class _RoomPageState extends State<RoomPage> {
       final raw = result['rooms'];
       if (!mounted) return;
       setState(() {
+        _errorMessage = null;
         _rooms = raw is List
             ? raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
             : <Map<String, dynamic>>[];
@@ -68,13 +66,10 @@ class _RoomPageState extends State<RoomPage> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _errorMessage = 'Rooms load nahi ho sake: $error');
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   Future<void> _loadMyRoomCard() async {
-    if (mounted) setState(() => _isLoadingMyRoom = true);
     try {
       final results = await Future.wait([
         FriendApi.getRooms(tab: 'my'),
@@ -97,8 +92,6 @@ class _RoomPageState extends State<RoomPage> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _errorMessage = 'My Room load nahi ho saka: $error');
-    } finally {
-      if (mounted) setState(() => _isLoadingMyRoom = false);
     }
   }
 
@@ -195,7 +188,7 @@ class _RoomPageState extends State<RoomPage> {
   Future<void> _openCreateRoom() async {
     if (_myCreatedRoom != null) {
       final existingId = _myCreatedRoom!['room_id']?.toString();
-      if (existingId != null && existingId.isNotEmpty) _openRoom(existingId);
+      if (existingId != null && existingId.isNotEmpty) _openRoom(existingId, initialRoom: _myCreatedRoom);
       return;
     }
     final createdRoom = await Navigator.push<Map<String, dynamic>>(
@@ -203,16 +196,18 @@ class _RoomPageState extends State<RoomPage> {
       MaterialPageRoute(builder: (_) => const CreateRoomPage()),
     );
     if (!mounted || createdRoom == null) return;
-    await _loadMyRoomCard();
-    await _loadRooms();
     final roomId = createdRoom['room_id']?.toString() ?? createdRoom['id']?.toString();
-    if (roomId != null && roomId.isNotEmpty && mounted) _openRoom(roomId);
+    if (roomId != null && roomId.isNotEmpty && mounted) {
+      _openRoom(roomId, initialRoom: createdRoom);
+    }
+    _loadMyRoomCard();
+    _loadRooms();
   }
 
-  Future<void> _openRoom(String roomId) async {
+  Future<void> _openRoom(String roomId, {Map<String, dynamic>? initialRoom}) async {
     await Navigator.push<void>(
       context,
-      MaterialPageRoute(builder: (_) => RoomInsidePage(roomId: roomId)),
+      MaterialPageRoute(builder: (_) => RoomInsidePage(roomId: roomId, initialRoom: initialRoom)),
     );
     if (mounted) {
       _loadRooms();
@@ -238,7 +233,7 @@ class _RoomPageState extends State<RoomPage> {
     if (roomId.isEmpty) return;
     try {
       await FriendApi.joinRoom(roomId);
-      if (mounted) _openRoom(roomId);
+      if (mounted) _openRoom(roomId, initialRoom: room);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
@@ -372,7 +367,7 @@ class _RoomPageState extends State<RoomPage> {
                 borderRadius: BorderRadius.circular(20),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(20),
-                  onTap: _isLoadingMyRoom ? null : _openCreateRoom,
+                  onTap: _openCreateRoom,
                   child: Container(
                     padding: const EdgeInsets.fromLTRB(14, 49, 14, 12),
                     decoration: BoxDecoration(
@@ -380,9 +375,7 @@ class _RoomPageState extends State<RoomPage> {
                       border: Border.all(color: const Color(0xFF35C9E8), width: 2),
                       boxShadow: const [BoxShadow(color: Color(0x22001845), blurRadius: 12, offset: Offset(0, 5))],
                     ),
-                    child: _isLoadingMyRoom
-                        ? const Center(child: CircularProgressIndicator(color: _roomNavy))
-                        : Column(
+                    child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Text(
@@ -436,29 +429,37 @@ class _RoomPageState extends State<RoomPage> {
   }
 
   Widget _buildRoomResults() {
-    if (_isLoading) return const Center(child: CircularProgressIndicator(color: Colors.white));
     if (_errorMessage != null && _rooms.isEmpty) {
-      return Center(child: Padding(padding: const EdgeInsets.all(20), child: Text(_errorMessage!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white))));
+      return RefreshIndicator(
+        onRefresh: _loadRooms,
+        child: ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+          SizedBox(height: 180, child: Center(child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Text(_errorMessage!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
+          ))),
+        ]),
+      );
     }
     if (_rooms.isEmpty) {
-      return Center(
-        child: Text(_selectedTab == 3
+      return RefreshIndicator(
+        onRefresh: _loadRooms,
+        child: ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+          SizedBox(height: 180, child: Center(child: Text(_selectedTab == 3
             ? const ['Abhi recently joined rooms nahi hain', 'Abhi join karne ke liye rooms nahi hain', 'Abhi followed rooms nahi hain', 'Aapke friends ke rooms yahan nazar aayenge'][_myRoomSubTab]
             : 'Abhi koi room available nahi hai',
-          style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700, fontSize: 14)),
+          style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700, fontSize: 14)))),
+        ]),
       );
     }
     return RefreshIndicator(
       onRefresh: _loadRooms,
       child: GridView.builder(
         padding: const EdgeInsets.fromLTRB(12, 2, 12, 18),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 11, mainAxisSpacing: 12, childAspectRatio: .68),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 11, mainAxisSpacing: 12, childAspectRatio: .82),
         itemCount: _rooms.length,
         itemBuilder: (context, index) => _RoomCard(
           room: _rooms[index],
-          onTap: () => _openRoom(_rooms[index]['room_id'].toString()),
-          onFollow: () => _followRoom(_rooms[index]),
-          onJoin: () => _joinRoom(_rooms[index]),
+          onTap: () => _openRoom(_rooms[index]['room_id'].toString(), initialRoom: _rooms[index]),
         ),
       ),
     );
@@ -576,77 +577,80 @@ class _CreateRoomPageState extends State<CreateRoomPage> {
 class _RoomCard extends StatelessWidget {
   final Map<String, dynamic> room;
   final VoidCallback onTap;
-  final VoidCallback onFollow;
-  final VoidCallback onJoin;
-  const _RoomCard({required this.room, required this.onTap, required this.onFollow, required this.onJoin});
+  const _RoomCard({required this.room, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final name = (room['room_name'] ?? 'Room').toString();
+    final description = (room['description'] ?? '').toString().trim();
     final count = room['player_count'] ?? 0;
-    final country = (room['country'] ?? '').toString();
-    final following = room['is_following'] == true || room['is_following'] == 1;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Column(
-        children: [
-          Expanded(
-                child: Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: const Color(0xFF101A58),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFF25BFFF), width: 1.3),
-                boxShadow: const [BoxShadow(color: Color(0x4420BFFF), blurRadius: 12)],
-              ),
-              child: Stack(clipBehavior: Clip.none, children: [
-                Positioned.fill(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(19),
-                    child: DecoratedBox(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft, end: Alignment.bottomRight,
-                          colors: [Color(0xFF101A58), Color(0xFF2635A1), Color(0xFF087DBB)],
+    final imageUrl = (room['room_photo_url'] ?? room['room_dp_url'] ?? room['cover_url'] ?? '').toString();
+    return Material(
+      color: const Color(0xFFEAF6FF),
+      borderRadius: BorderRadius.circular(19),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(19),
+            border: Border.all(color: const Color(0xFFD5EEFF), width: 1.5),
+            boxShadow: const [BoxShadow(color: Color(0x33001845), blurRadius: 9, offset: Offset(0, 3))],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (imageUrl.isNotEmpty)
+                      Image.network(imageUrl, fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const DecoratedBox(
+                          decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF075B9F), Color(0xFF20B9D2)])),
+                          child: Center(child: Icon(Icons.meeting_room_rounded, color: Colors.white70, size: 42)),
                         ),
+                      )
+                    else
+                      const DecoratedBox(
+                        decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF075B9F), Color(0xFF087DBB), Color(0xFF20B9D2)])),
+                        child: Center(child: Icon(Icons.meeting_room_rounded, color: Colors.white70, size: 42)),
+                      ),
+                    Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                        decoration: BoxDecoration(color: const Color(0xAA173653), borderRadius: BorderRadius.circular(18)),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(Icons.person_rounded, color: Color(0xFF68F2C0), size: 16),
+                          const SizedBox(width: 3),
+                          Text('$count', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900)),
+                        ]),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-                Positioned(
-                  top: 8, right: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                    decoration: BoxDecoration(color: const Color(0xAA050A35), borderRadius: BorderRadius.circular(18)),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.people_alt_rounded, color: Color(0xFF68F2C0), size: 15),
-                      const SizedBox(width: 3),
-                      Text('$count/15', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 11)),
-                    ]),
-                  ),
-                ),
-                Positioned(left: 9, bottom: 9, child: const Icon(Icons.workspace_premium_rounded, color: Color(0xFFFFD166), size: 23)),
-                Positioned(
-                  left: 8, right: 8, bottom: 9,
-                  child: Row(children: [
-                    Expanded(child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900))),
-                    _RoundRoomAction(icon: following ? Icons.favorite : Icons.favorite_border,
-                      color: const Color(0xFFFF526D), onTap: onFollow, tooltip: following ? 'Unfollow' : 'Follow'),
-                    if (following) ...[
-                      const SizedBox(width: 5),
-                      _RoundRoomAction(icon: Icons.login_rounded, color: _roomAqua, onTap: onJoin, tooltip: 'Join'),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 7, 10, 9),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: _roomInk, fontSize: 14, fontWeight: FontWeight.w900)),
+                    if (description.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(description, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xFF547087), fontSize: 11, height: 1.2, fontWeight: FontWeight.w500)),
                     ],
-                  ]),
+                  ],
                 ),
-              ]),
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 5),
-          Text(country.isEmpty ? ' ' : country, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w700)),
-        ],
+        ),
       ),
     );
   }
@@ -654,7 +658,8 @@ class _RoomCard extends StatelessWidget {
 
 class RoomInsidePage extends StatefulWidget {
   final String roomId;
-  const RoomInsidePage({super.key, required this.roomId});
+  final Map<String, dynamic>? initialRoom;
+  const RoomInsidePage({super.key, required this.roomId, this.initialRoom});
   @override
   State<RoomInsidePage> createState() => _RoomInsidePageState();
 }
@@ -662,17 +667,23 @@ class RoomInsidePage extends StatefulWidget {
 class _RoomInsidePageState extends State<RoomInsidePage> {
   Map<String, dynamic>? _room;
   Map<String, dynamic>? _myProfile;
-  bool _loading = true;
   bool _joining = false;
   final _descriptionController = TextEditingController();
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    if (widget.initialRoom != null) {
+      _room = Map<String, dynamic>.from(widget.initialRoom!);
+      _room!['members'] ??= <Map<String, dynamic>>[];
+      _descriptionController.text = (_room?['description'] ?? '').toString();
+    }
+    _load();
+  }
   @override
   void dispose() { _descriptionController.dispose(); super.dispose(); }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
     try {
       final result = await FriendApi.getRoomDetails(widget.roomId);
       try {
@@ -684,12 +695,14 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
       final data = result['room'];
       if (!mounted) return;
       if (data is Map) {
-        _room = Map<String, dynamic>.from(data);
-        _descriptionController.text = (_room?['description'] ?? '').toString();
+        setState(() {
+          _room = Map<String, dynamic>.from(data);
+          _descriptionController.text = (_room?['description'] ?? '').toString();
+        });
       }
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
-    } finally { if (mounted) setState(() => _loading = false); }
+    }
   }
 
   Future<void> _joinRoom() async {
@@ -774,8 +787,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Scaffold(backgroundColor: Color(0xFF050A45), body: Center(child: CircularProgressIndicator(color: Color(0xFF20DFFF))));
-    if (_room == null) return Scaffold(backgroundColor: const Color(0xFF050A45), appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white), body: const Center(child: Text('Room nahi mila.', style: TextStyle(color: Colors.white))));
+    if (_room == null) return Scaffold(backgroundColor: const Color(0xFF050A45), appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded))]), body: const Center(child: Text('Room load nahi ho saka. Network check karke refresh karein.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white))));
 
     final members = _members;
     final count = int.tryParse('${_room!['player_count'] ?? members.length}') ?? members.length;
