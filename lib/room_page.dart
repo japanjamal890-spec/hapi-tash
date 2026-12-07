@@ -65,7 +65,7 @@ class _RoomPageState extends State<RoomPage> {
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() => _errorMessage = 'Unable to load rooms: $error');
+      setState(() => _errorMessage = 'Rooms load nahi ho sake: $error');
     }
   }
 
@@ -91,7 +91,7 @@ class _RoomPageState extends State<RoomPage> {
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() => _errorMessage = 'Unable to load My Room: $error');
+      setState(() => _errorMessage = 'My Room load nahi ho saka: $error');
     }
   }
 
@@ -100,7 +100,7 @@ class _RoomPageState extends State<RoomPage> {
     if (!RegExp(r'^(\d{6}|\d{10})$').hasMatch(publicId)) {
       setState(() {
         _friendStatus = null;
-        _errorMessage = 'Enter a 6- or 10-digit Public ID.';
+        _errorMessage = '6 ya 10 digit Public ID enter karein.';
       });
       return;
     }
@@ -131,7 +131,7 @@ class _RoomPageState extends State<RoomPage> {
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() => _errorMessage = 'Unable to verify Public ID: $error');
+      setState(() => _errorMessage = 'Public ID check nahi hui: $error');
     } finally {
       if (mounted) setState(() => _isChecking = false);
     }
@@ -153,7 +153,7 @@ class _RoomPageState extends State<RoomPage> {
       );
     } catch (error) {
       if (!mounted) return;
-      setState(() => _errorMessage = 'Unable to send friend request: $error');
+      setState(() => _errorMessage = 'Request send nahi hui: $error');
     } finally {
       if (mounted) setState(() => _isSendingRequest = false);
     }
@@ -166,9 +166,9 @@ class _RoomPageState extends State<RoomPage> {
       case 'request_sent':
         return const _StatusLine(icon: Icons.check_circle, color: Colors.green, text: 'Request Sent');
       case 'request_received':
-        return const _StatusLine(icon: Icons.mail, color: Colors.orange, text: 'This player has sent you a friend request.');
+        return const _StatusLine(icon: Icons.mail, color: Colors.orange, text: 'Is user ne aapko request bheji hai.');
       case 'self':
-        return const _StatusLine(icon: Icons.person, color: Colors.orange, text: 'This is your own Public ID.');
+        return const _StatusLine(icon: Icons.person, color: Colors.orange, text: 'Ye aapki apni Public ID hai.');
       case 'not_added':
         return SizedBox(
           width: double.infinity,
@@ -420,17 +420,19 @@ class _RoomPageState extends State<RoomPage> {
     if (_rooms.isEmpty) {
       return RefreshIndicator(
         onRefresh: _loadRooms,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: const [SizedBox(height: 320)],
-        ),
+        child: ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+          SizedBox(height: 180, child: Center(child: Text(_selectedTab == 3
+            ? const ['Abhi recently joined rooms nahi hain', 'Abhi join karne ke liye rooms nahi hain', 'Abhi followed rooms nahi hain', 'Aapke friends ke rooms yahan nazar aayenge'][_myRoomSubTab]
+            : 'Abhi koi room available nahi hai',
+          style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w700, fontSize: 14)))),
+        ]),
       );
     }
     return RefreshIndicator(
       onRefresh: _loadRooms,
       child: GridView.builder(
         padding: const EdgeInsets.fromLTRB(12, 2, 12, 18),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 11, mainAxisSpacing: 12, childAspectRatio: .68),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 11, mainAxisSpacing: 12, childAspectRatio: .82),
         itemCount: _rooms.length,
         itemBuilder: (context, index) => _RoomCard(
           room: _rooms[index],
@@ -508,8 +510,8 @@ class _CreateRoomPageState extends State<CreateRoomPage> {
   Future<void> _create() async {
     final name = _nameController.text.trim();
     final description = _descriptionController.text.trim();
-    if (name.isEmpty) { setState(() => _error = 'Please enter a room name.'); return; }
-    if (name.length > 60 || description.length > 300) { setState(() => _error = 'Room name must be 60 characters or fewer, and description must be 300 characters or fewer.'); return; }
+    if (name.isEmpty) { setState(() => _error = 'Room name enter karein.'); return; }
+    if (name.length > 60 || description.length > 300) { setState(() => _error = 'Room name 60 aur description 300 characters tak ho sakta hai.'); return; }
     setState(() { _saving = true; _error = null; });
     try {
       final result = await FriendApi.createRoom(roomName: name, country: _countryController.text.trim(), description: description);
@@ -559,7 +561,19 @@ class _RoomCard extends StatelessWidget {
     final name = (room['room_name'] ?? 'Room').toString();
     final description = (room['description'] ?? '').toString().trim();
     final count = room['player_count'] ?? 0;
-    final imageUrl = (room['room_photo_url'] ?? room['room_dp_url'] ?? room['cover_url'] ?? '').toString();
+    final owner = room['owner'] is Map
+        ? Map<String, dynamic>.from(room['owner'] as Map)
+        : <String, dynamic>{};
+    final imageUrl = (room['owner_photo_url'] ??
+            room['owner_dp_url'] ??
+            room['owner_profile_photo_url'] ??
+            room['profile_photo_url'] ??
+            room['photo_url'] ??
+            owner['photo_url'] ??
+            owner['profile_photo_url'] ??
+            '')
+        .toString()
+        .trim();
     return Material(
       color: const Color(0xFFEAF6FF),
       borderRadius: BorderRadius.circular(19),
@@ -617,7 +631,7 @@ class _RoomCard extends StatelessWidget {
                       style: const TextStyle(color: _roomInk, fontSize: 14, fontWeight: FontWeight.w900)),
                     if (description.isNotEmpty) ...[
                       const SizedBox(height: 3),
-                      Text(description, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      Text(description, maxLines: 2, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Color(0xFF547087), fontSize: 11, height: 1.2, fontWeight: FontWeight.w500)),
                     ],
                   ],
@@ -751,18 +765,18 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
     showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF10134D), builder: (context) => SafeArea(child: Padding(padding: const EdgeInsets.all(22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: const [
       Text('Room Settings', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
       SizedBox(height: 10),
-      Text('Microphone controls and additional room settings will be available in a future update.', style: TextStyle(color: Colors.white70, height: 1.5)),
+      Text('Mic controls aur mazeed room settings yahan future updates mein add hongi.', style: TextStyle(color: Colors.white70, height: 1.5)),
       SizedBox(height: 18),
     ]))));
   }
 
   void _placeholder(String label) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$label will be available in a future update.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$label feature baad mein connect hoga.')));
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_room == null) return Scaffold(backgroundColor: const Color(0xFF050A45), appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded))]), body: const Center(child: Text('Unable to load this room. Check your network connection and tap refresh.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white))));
+    if (_room == null) return Scaffold(backgroundColor: const Color(0xFF050A45), appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded))]), body: const Center(child: Text('Room load nahi ho saka. Network check karke refresh karein.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white))));
 
     final members = _members;
     final count = int.tryParse('${_room!['player_count'] ?? members.length}') ?? members.length;
