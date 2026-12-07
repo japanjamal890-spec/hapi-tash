@@ -538,7 +538,6 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
   Map<String, dynamic>? _room;
   Map<String, dynamic>? _myProfile;
   bool _loading = true;
-  bool _savingDescription = false;
   bool _joining = false;
   final _descriptionController = TextEditingController();
 
@@ -618,14 +617,13 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
   }
 
   Future<void> _saveDescription() async {
-    setState(() => _savingDescription = true);
     try {
       await FriendApi.updateRoomDescription(roomId: widget.roomId, description: _descriptionController.text.trim());
       if (!mounted) return;
       setState(() { if (_room != null) _room!['description'] = _descriptionController.text.trim(); });
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
-    } finally { if (mounted) setState(() => _savingDescription = false); }
+    }
   }
 
   List<Map<String, dynamic>> get _members => (_room?['members'] as List? ?? [])
