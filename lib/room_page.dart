@@ -215,30 +215,7 @@ class _RoomPageState extends State<RoomPage> {
     }
   }
 
-  Future<void> _followRoom(Map<String, dynamic> room) async {
-    final roomId = room['room_id']?.toString() ?? '';
-    if (roomId.isEmpty) return;
-    final following = room['is_following'] == true || room['is_following'] == 1;
-    try {
-      await FriendApi.followRoom(roomId: roomId, follow: !following);
-      await _loadRooms();
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
-    }
-  }
 
-  Future<void> _joinRoom(Map<String, dynamic> room) async {
-    final roomId = room['room_id']?.toString() ?? '';
-    if (roomId.isEmpty) return;
-    try {
-      await FriendApi.joinRoom(roomId);
-      if (mounted) _openRoom(roomId, initialRoom: room);
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -989,15 +966,6 @@ class _ComposerIcon extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(tooltip: label, onPressed: () => onTap(label), icon: Icon(icon, color: color, size: 27));
 }
 
-class _RoundRoomAction extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-  final String tooltip;
-  const _RoundRoomAction({required this.icon, required this.color, required this.onTap, required this.tooltip});
-  @override
-  Widget build(BuildContext context) => Tooltip(message: tooltip, child: InkWell(onTap: onTap, customBorder: const CircleBorder(), child: Container(width: 31, height: 31, decoration: BoxDecoration(shape: BoxShape.circle, color: color.withValues(alpha: .10), border: Border.all(color: color.withValues(alpha: .45))), child: Icon(icon, size: 18, color: color))));
-}
 
 class _SearchModeButton extends StatelessWidget {
   final String label;
