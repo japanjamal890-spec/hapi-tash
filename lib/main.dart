@@ -10,14 +10,14 @@ import 'package:flutter/rendering.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'profile_api.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1593,7 +1593,6 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
 void initState() {
   super.initState();
   _loadCachedThenCloudProfile();
-  _loadSavedLocalDp();
 }
 
   String _stringValue(Map<String, dynamic> profile, List<String> keys, String fallback) {
@@ -1679,20 +1678,6 @@ void initState() {
   }
 }
 
-  Future<void> _loadSavedLocalDp() async {
-    try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) return;
-      final prefs = await SharedPreferences.getInstance();
-      final savedPath = prefs.getString('hapi_tash_local_dp_path_${user.uid}');
-      if (savedPath == null || savedPath.isEmpty) return;
-      final savedFile = File(savedPath);
-      if (await savedFile.exists() && mounted) {
-        setState(() => localDpFile = savedFile);
-      }
-    } catch (_) {}
-  }
-
   Future<File?> _pickAndCropPhoto() async {
     try {
       final XFile? selected = await _imagePicker.pickImage(
@@ -1709,30 +1694,50 @@ void initState() {
       if (cropped == null || !mounted) return null;
 
       final user = FirebaseAuth.instance.currentUser;
-      if (user == null) return null;
-      final appDirectory = await getApplicationDocumentsDirectory();
-      // A unique filename prevents Flutter's image cache from showing an old DP.
-      final permanentLocalCopy = File(
-        '${appDirectory.path}/hapi_profile_dp_${user.uid}_${DateTime.now().microsecondsSinceEpoch}.png',
+      if (user == null) throw Exception('Please sign in again.');
+
+      // Upload the cropped image directly to Cloudinary using the unsigned preset.
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('https://api.cloudinary.com/v1_1/il3mz1rq/image/upload'),
+      )..fields['upload_preset'] = 'hapi_tash_dp';
+      request.files.add(await http.MultipartFile.fromPath('file', cropped.path));
+
+      final streamed = await request.send();
+      final response = await http.Response.fromStream(streamed);
+      final Map<String, dynamic> uploadData =
+          jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final message = uploadData['error'] is Map
+            ? uploadData['error']['message']?.toString()
+            : null;
+        throw Exception(message ?? 'Cloudinary upload failed. Please try again.');
+      }
+
+      final uploadedUrl = uploadData['secure_url']?.toString();
+      if (uploadedUrl == null || !uploadedUrl.startsWith('https://')) {
+        throw Exception('Cloudinary did not return a secure image URL.');
+      }
+
+      // Save the permanent URL against this authenticated account in Cloudflare D1.
+      final savedProfile = await ProfileApi.updateMyProfile(
+        fields: {'photoUrl': uploadedUrl},
       );
-      await cropped.copy(permanentLocalCopy.path);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        'hapi_tash_local_dp_path_${user.uid}',
-        permanentLocalCopy.path,
-      );
+      final savedUrl = (savedProfile['photo_url'] ?? savedProfile['photoUrl'] ?? uploadedUrl).toString();
       if (!mounted) return null;
-      setState(() => localDpFile = permanentLocalCopy);
+      setState(() {
+        photoUrl = savedUrl;
+        localDpFile = null;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('DP set on this device. Online sync will be available after R2 setup.'),
-        ),
+        const SnackBar(content: Text('Profile photo saved successfully.')),
       );
-      return permanentLocalCopy;
-    } catch (_) {
+      // Temporary cropped file is only used as the edit-screen preview.
+      return cropped;
+    } catch (error) {
       if (!mounted) return null;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open the gallery. Please try again.')),
+        SnackBar(content: Text('Could not update profile photo: $error')),
       );
       return null;
     }
@@ -1747,7 +1752,7 @@ void initState() {
           gender: gender,
           country: country,
           birthDate: birthDate,
-          initialPhotoFile: localDpFile,
+          initialPhotoFile: null,
           initialPhotoUrl: photoUrl,
           onChangePhoto: _pickAndCropPhoto,
         ),
@@ -1822,11 +1827,9 @@ void initState() {
                                 boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .2), blurRadius: 12)],
                               ),
                               child: ClipOval(
-                                child: localDpFile != null
-                                    ? Image.file(localDpFile!, fit: BoxFit.contain, width: 86, height: 86)
-                                    : photoUrl != null
-                                        ? Image.network(photoUrl!, fit: BoxFit.contain, width: 86, height: 86)
-                                        : const Icon(Icons.person, color: blueDark, size: 48),
+                                child: photoUrl != null && photoUrl!.isNotEmpty
+                                    ? Image.network(photoUrl!, fit: BoxFit.contain, width: 86, height: 86, errorBuilder: (_, __, ___) => const Icon(Icons.person, color: blueDark, size: 48))
+                                    : const Icon(Icons.person, color: blueDark, size: 48),
                               ),
                             ),
                             const SizedBox(width: 16),
