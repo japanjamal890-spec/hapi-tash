@@ -325,85 +325,147 @@ class _RoomPageState extends State<RoomPage> {
   }
 
   Widget _buildMyRoomOwnerBox() {
-    final room = _myCreatedRoom;
-    final hasRoom = room != null;
-    final photoUrl = hasRoom ? (room?['room_photo_url'] ?? '').toString() : '';
-    final roomName = (room?['room_name'] ?? '').toString();
-    final publicId = (room?['owner_public_id'] ?? _myProfile?['public_id'] ?? '').toString();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 31, 16, 12),
-      child: SizedBox(
-        height: 154,
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.topCenter,
-          children: [
-            Positioned.fill(
-              child: Material(
-                color: Colors.white,
+  final room = _myCreatedRoom;
+  final hasRoom = room != null;
+
+  final photoUrl = hasRoom
+      ? (room['room_photo_url'] ?? '').toString()
+      : '';
+
+  final roomName = (room?['room_name'] ?? '').toString();
+
+  final publicId = (room?['owner_public_id'] ??
+          _myProfile?['public_id'] ??
+          '')
+      .toString();
+
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(16, 31, 16, 12),
+    child: SizedBox(
+      height: 154,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.topCenter,
+        children: [
+          Positioned.fill(
+            child: Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              child: InkWell(
                 borderRadius: BorderRadius.circular(20),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: _openCreateRoom,
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(14, 49, 14, 12),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFF35C9E8), width: 2),
-                      boxShadow: const [BoxShadow(color: Color(0x22001845), blurRadius: 12, offset: Offset(0, 5))],
+                onTap: _openCreateRoom,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(14, 49, 14, 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: const Color(0xFF35C9E8),
+                      width: 2,
                     ),
-                    child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                hasRoom ? roomName : 'Create Room',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(color: _roomNavy, fontSize: 20, fontWeight: FontWeight.w900),
-                              ),
-                              if (hasRoom) ...[
-                                const SizedBox(height: 5),
-                                Text(
-                                  publicId.isEmpty ? 'Public ID unavailable' : publicId,
-                                  style: const TextStyle(color: _roomBlue, fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 1.2),
-                                ),
-                                const SizedBox(height: 4),
-                                const Text('My Created Room', style: TextStyle(color: _roomInk, fontSize: 11, fontWeight: FontWeight.w700)),
-                              ] else ...[
-                                const SizedBox(height: 5),
-                                const Text('Tap to create your room', style: TextStyle(color: _roomInk, fontSize: 12, fontWeight: FontWeight.w600)),
-                              ],
-                            ],
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x22001845),
+                        blurRadius: 12,
+                        offset: Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        hasRoom ? roomName : 'Create Room',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: _roomNavy,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      if (hasRoom) ...[
+                        const SizedBox(height: 5),
+                        Text(
+                          publicId.isEmpty
+                              ? 'Public ID unavailable'
+                              : publicId,
+                          style: const TextStyle(
+                            color: _roomBlue,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2,
                           ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'My Created Room',
+                          style: TextStyle(
+                            color: _roomInk,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ] else ...[
+                        const SizedBox(height: 5),
+                        const Text(
+                          'Tap to create your room',
+                          style: TextStyle(
+                            color: _roomInk,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
             ),
-            Positioned(
-              top: -31,
-              child: Container(
-                width: 76,
-                height: 76,
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFFFD166), width: 2.5),
-                  boxShadow: const [BoxShadow(color: Color(0x44001845), blurRadius: 9, offset: Offset(0, 3))],
+          ),
+          Positioned(
+            top: -31,
+            child: Container(
+              width: 76,
+              height: 76,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: const Color(0xFFFFD166),
+                  width: 2.5,
                 ),
-                child: CircleAvatar(
-                  backgroundColor: const Color(0xFFEAF4FF),
-                  backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
-                  child: photoUrl.isNotEmpty ? null : Icon(hasRoom ? Icons.meeting_room_rounded : Icons.add_rounded, color: _roomNavy, size: hasRoom ? 34 : 42),
-                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x44001845),
+                    blurRadius: 9,
+                    offset: Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: CircleAvatar(
+                backgroundColor: const Color(0xFFEAF4FF),
+                backgroundImage:
+                    photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+                child: photoUrl.isNotEmpty
+                    ? null
+                    : Icon(
+                        hasRoom
+                            ? Icons.meeting_room_rounded
+                            : Icons.add_rounded,
+                        color: _roomNavy,
+                        size: hasRoom ? 34 : 42,
+                      ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
+}
+
 
   Widget _buildRoomResults() {
     if (_errorMessage != null && _rooms.isEmpty) {
