@@ -326,10 +326,10 @@ class _RoomPageState extends State<RoomPage> {
 
   Widget _buildMyRoomOwnerBox() {
     final room = _myCreatedRoom;
-    final photoUrl = (room?['owner_photo_url'] ?? _myProfile?['photo_url'] ?? '').toString();
+    final hasRoom = room != null;
+    final photoUrl = hasRoom ? (room?['room_photo_url'] ?? '').toString() : '';
     final roomName = (room?['room_name'] ?? '').toString();
     final publicId = (room?['owner_public_id'] ?? _myProfile?['public_id'] ?? '').toString();
-    final hasRoom = room != null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 31, 16, 12),
       child: SizedBox(
@@ -395,7 +395,7 @@ class _RoomPageState extends State<RoomPage> {
                 child: CircleAvatar(
                   backgroundColor: const Color(0xFFEAF4FF),
                   backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
-                  child: photoUrl.isEmpty ? const Icon(Icons.person_rounded, color: _roomNavy, size: 39) : null,
+                  child: photoUrl.isNotEmpty ? null : Icon(hasRoom ? Icons.meeting_room_rounded : Icons.add_rounded, color: _roomNavy, size: hasRoom ? 34 : 42),
                 ),
               ),
             ),
@@ -561,19 +561,7 @@ class _RoomCard extends StatelessWidget {
     final name = (room['room_name'] ?? 'Room').toString();
     final description = (room['description'] ?? '').toString().trim();
     final count = room['player_count'] ?? 0;
-    final owner = room['owner'] is Map
-        ? Map<String, dynamic>.from(room['owner'] as Map)
-        : <String, dynamic>{};
-    final imageUrl = (room['owner_photo_url'] ??
-            room['owner_dp_url'] ??
-            room['owner_profile_photo_url'] ??
-            room['profile_photo_url'] ??
-            room['photo_url'] ??
-            owner['photo_url'] ??
-            owner['profile_photo_url'] ??
-            '')
-        .toString()
-        .trim();
+    final imageUrl = (room['room_photo_url'] ?? '').toString().trim();
     return Material(
       color: const Color(0xFFEAF6FF),
       borderRadius: BorderRadius.circular(19),
@@ -785,7 +773,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
       if (member['is_me'] == true || member['is_me'] == 1) { me = member; break; }
     }
     final myName = (_myProfile?['name'] ?? me?['name'] ?? _room!['owner_name'] ?? 'Player').toString();
-    final myPhoto = (_myProfile?['photo_url'] ?? me?['photo_url'] ?? _room!['owner_photo_url'] ?? '').toString();
+    final roomPhoto = (_room!['room_photo_url'] ?? '').toString();
     final myId = (_myProfile?['public_id'] ?? me?['public_id'] ?? _room!['owner_public_id'] ?? '').toString();
     final isMember = _room!['is_member'] == true || _room!['is_member'] == 1 || me != null;
     final isOwner = me?['is_owner'] == true || me?['is_owner'] == 1 || (_room!['owner_public_id']?.toString() == myId);
@@ -801,7 +789,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
                 margin: const EdgeInsets.only(left: 0, right: 12), padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
                 decoration: BoxDecoration(color: const Color(0xB5090D3D), border: Border.all(color: const Color(0xFF12BFFF), width: 3), borderRadius: const BorderRadius.only(topRight: Radius.circular(48), bottomRight: Radius.circular(48)), boxShadow: const [BoxShadow(color: Color(0x8820BFFF), blurRadius: 13)]),
                 child: Row(children: [
-                  CircleAvatar(radius: 28, backgroundColor: const Color(0xFF283C91), backgroundImage: myPhoto.isNotEmpty ? NetworkImage(myPhoto) : null, child: myPhoto.isEmpty ? const Icon(Icons.person, color: Colors.white, size: 30) : null),
+                  CircleAvatar(radius: 28, backgroundColor: const Color(0xFF283C91), backgroundImage: roomPhoto.isNotEmpty ? NetworkImage(roomPhoto) : null, child: roomPhoto.isEmpty ? const Icon(Icons.meeting_room_rounded, color: Colors.white, size: 30) : null),
                   const SizedBox(width: 10),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                     Text(myName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
