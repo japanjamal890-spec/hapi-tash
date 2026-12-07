@@ -196,12 +196,13 @@ class FriendApi {
 
   static Future<Map<String, dynamic>> createRoom({
     required String roomName,
+    required String country,
     required String description,
   }) {
     return _request(
       'POST',
       '/rooms/create',
-      body: {'roomName': roomName, 'description': description},
+      body: {'roomName': roomName, 'country': country, 'description': description},
     );
   }
 
