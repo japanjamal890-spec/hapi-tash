@@ -2723,6 +2723,10 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your name must be 20 characters or fewer.')));
                   return;
                 }
+                if (bioText.characters.length > 80) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your bio can be up to 80 characters.')));
+                  return;
+                }
                 final hasCompleteDob = day != 'Day' && month != 'Month' && year != 'Year';
                 final dob = hasCompleteDob ? '$day/${month.padLeft(2, '0')}/$year' : 'Not set';
                 final apiDob = hasCompleteDob ? '$year-${month.padLeft(2, '0')}-${day.padLeft(2, '0')}' : null;
