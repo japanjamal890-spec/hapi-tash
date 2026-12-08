@@ -7,7 +7,6 @@ import 'chat_pages.dart';
 import 'room_page.dart';
 
 import 'package:flutter/rendering.dart';
-import 'package:characters/characters.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
