@@ -19,6 +19,7 @@ class _RoomPageState extends State<RoomPage> {
   int _selectedTab = 0;
   int _myRoomSubTab = 0;
   bool _showSearch = false;
+  bool _searchSubmitted = false;
   int _searchMode = 0;
   bool _isChecking = false;
   bool _isSendingRequest = false;
@@ -233,14 +234,24 @@ class _RoomPageState extends State<RoomPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 10, 8),
               child: Row(children: [
-                const Expanded(child: Text('Rooms', style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900))),
+                if (!_showSearch)
+                  const Expanded(
+                    child: Text(
+                      'Rooms',
+                      style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900),
+                    ),
+                  )
+                else
+                  const Spacer(),
                 IconButton(
-                  tooltip: 'Search rooms or players',
+                  tooltip: _showSearch ? 'Close search' : 'Search rooms or players',
                   onPressed: () => setState(() {
                     _showSearch = !_showSearch;
+                    _searchSubmitted = false;
                     _friendStatus = null;
                     _errorMessage = null;
                     _searchedPublicId = null;
+                    _searchedProfile = null;
                     _publicIdController.clear();
                     _roomSearchController.clear();
                   }),
@@ -248,73 +259,78 @@ class _RoomPageState extends State<RoomPage> {
                 ),
               ]),
             ),
-            if (_showSearch) _buildSearchPanel(),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF03477D),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: List.generate(tabs.length, (index) {
-                    final selected = index == _selectedTab;
-                    return Expanded(
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOut,
-                        transform: Matrix4.translationValues(0, selected ? -3 : 0, 0),
-                        margin: const EdgeInsets.symmetric(horizontal: 2),
-                        decoration: BoxDecoration(
-                          color: selected ? Colors.white : Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
-                          boxShadow: selected
-                              ? const [BoxShadow(color: Color(0x44000000), blurRadius: 5, offset: Offset(0, 2))]
-                              : const [],
-                        ),
-                        child: Material(
-                          color: Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
-                          child: InkWell(
+            if (_showSearch) ...[
+              _buildSearchPanel(),
+              if (_searchMode == 0 && _searchSubmitted)
+                Expanded(child: _buildRoomResults())
+              else
+                const Expanded(child: SizedBox.shrink()),
+            ] else ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF03477D),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: List.generate(tabs.length, (index) {
+                      final selected = index == _selectedTab;
+                      return Expanded(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOut,
+                          transform: Matrix4.translationValues(0, selected ? -3 : 0, 0),
+                          margin: const EdgeInsets.symmetric(horizontal: 2),
+                          decoration: BoxDecoration(
+                            color: selected ? Colors.white : Colors.transparent,
                             borderRadius: BorderRadius.circular(10),
-                            onTap: () {
-                              if (_selectedTab == index) return;
-                              setState(() => _selectedTab = index);
-                              _loadRooms();
-                              if (index == 3) _loadMyRoomCard();
-                            },
-                            child: SizedBox(
-                              height: 40,
-                              child: Center(
-                                child: Text(
-                                  tabs[index],
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: selected ? _roomNavy : Colors.white,
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 10,
+                            boxShadow: selected
+                                ? const [BoxShadow(color: Color(0x44000000), blurRadius: 5, offset: Offset(0, 2))]
+                                : const [],
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () {
+                                if (_selectedTab == index) return;
+                                setState(() => _selectedTab = index);
+                                _loadRooms();
+                                if (index == 3) _loadMyRoomCard();
+                              },
+                              child: SizedBox(
+                                height: 40,
+                                child: Center(
+                                  child: Text(
+                                    tabs[index],
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: selected ? _roomNavy : Colors.white,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 10,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    );
-                  }),
+                      );
+                    }),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: _selectedTab == 3
-                  ? _buildMyRooms()
-                  : _buildRoomResults(),
-            ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: _selectedTab == 3 ? _buildMyRooms() : _buildRoomResults(),
+              ),
+            ],
           ],
         ),
       ),
@@ -504,7 +520,9 @@ class _RoomPageState extends State<RoomPage> {
     }
 
     if (_rooms.isEmpty) {
-      final emptyMessage = _selectedTab == 3
+      final emptyMessage = _showSearch
+          ? 'No matching rooms found.'
+          : _selectedTab == 3
           ? const [
               'You have not recently visited any rooms.',
               'There are no rooms available to join.',
@@ -560,46 +578,133 @@ class _RoomPageState extends State<RoomPage> {
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(17)),
       child: Column(children: [
         Row(children: [
-          Expanded(child: _SearchModeButton(label: 'Search Rooms', selected: _searchMode == 0, onTap: () => setState(() => _searchMode = 0))),
+          Expanded(
+            child: _SearchModeButton(
+              label: 'Search Room',
+              selected: _searchMode == 0,
+              onTap: () => setState(() {
+                _searchMode = 0;
+                _searchSubmitted = false;
+                _errorMessage = null;
+              }),
+            ),
+          ),
           const SizedBox(width: 8),
-          Expanded(child: _SearchModeButton(label: 'Search Players', selected: _searchMode == 1, onTap: () => setState(() => _searchMode = 1))),
+          Expanded(
+            child: _SearchModeButton(
+              label: 'Search ID',
+              selected: _searchMode == 1,
+              onTap: () => setState(() {
+                _searchMode = 1;
+                _searchSubmitted = false;
+                _errorMessage = null;
+                _friendStatus = null;
+                _searchedProfile = null;
+                _searchedPublicId = null;
+              }),
+            ),
+          ),
         ]),
         const SizedBox(height: 10),
-        if (_searchMode == 0)
+        if (_searchMode == 0) ...[
           TextField(
             controller: _roomSearchController,
-            onChanged: (_) => _loadRooms(),
+            textInputAction: TextInputAction.search,
+            onChanged: (_) => setState(() {
+              _searchSubmitted = false;
+            }),
+            onSubmitted: (_) => _submitRoomSearch(),
             decoration: InputDecoration(
-              hintText: 'Search by room name or room ID',
+              hintText: 'Enter Room Name or Room ID',
               prefixIcon: const Icon(Icons.search, color: _roomNavy),
-              suffixIcon: IconButton(icon: const Icon(Icons.close), onPressed: () { _roomSearchController.clear(); _loadRooms(); }),
-              filled: true, fillColor: const Color(0xFFF1F7FC),
+              suffixIcon: IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(() {
+                  _roomSearchController.clear();
+                  _searchSubmitted = false;
+                  _rooms = [];
+                }),
+              ),
+              filled: true,
+              fillColor: const Color(0xFFF1F7FC),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
             ),
-          )
-        else ...[
-          TextField(
-            controller: _publicIdController, keyboardType: TextInputType.number, maxLength: 10,
-            onChanged: (_) => setState(() { _friendStatus = null; _errorMessage = null; _searchedPublicId = null; }),
-            decoration: InputDecoration(counterText: '', hintText: 'Enter Player Public ID', prefixIcon: const Icon(Icons.person_search_rounded, color: _roomNavy), filled: true, fillColor: const Color(0xFFF1F7FC), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none)),
           ),
-          const SizedBox(height: 8),
-          SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: _isChecking ? null : _checkFriendStatus, icon: const Icon(Icons.search), label: const Text('Search Public ID'))),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _roomSearchController.text.trim().isEmpty ? null : _submitRoomSearch,
+              icon: const Icon(Icons.search_rounded),
+              label: const Text('Search Room'),
+            ),
+          ),
+        ] else ...[
+          TextField(
+            controller: _publicIdController,
+            keyboardType: TextInputType.number,
+            maxLength: 10,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _checkFriendStatus(),
+            onChanged: (_) => setState(() {
+              _friendStatus = null;
+              _errorMessage = null;
+              _searchedPublicId = null;
+              _searchedProfile = null;
+            }),
+            decoration: InputDecoration(
+              counterText: '',
+              hintText: 'Enter Player Public ID',
+              prefixIcon: const Icon(Icons.person_search_rounded, color: _roomNavy),
+              filled: true,
+              fillColor: const Color(0xFFF1F7FC),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _isChecking ? null : _checkFriendStatus,
+              icon: const Icon(Icons.search_rounded),
+              label: const Text('Search ID'),
+            ),
+          ),
           if (_searchedProfile != null) ...[
             const Divider(height: 18),
             Row(children: [
-              CircleAvatar(radius: 25, backgroundColor: const Color(0xFFE8F3FF), backgroundImage: (_searchedProfile!['photo_url'] ?? '').toString().isNotEmpty ? NetworkImage(_searchedProfile!['photo_url'].toString()) : null, child: (_searchedProfile!['photo_url'] ?? '').toString().isEmpty ? const Icon(Icons.person, color: _roomNavy) : null),
+              CircleAvatar(
+                radius: 25,
+                backgroundColor: const Color(0xFFE8F3FF),
+                backgroundImage: (_searchedProfile!['photo_url'] ?? '').toString().isNotEmpty
+                    ? NetworkImage(_searchedProfile!['photo_url'].toString())
+                    : null,
+                child: (_searchedProfile!['photo_url'] ?? '').toString().isEmpty
+                    ? const Icon(Icons.person, color: _roomNavy)
+                    : null,
+              ),
               const SizedBox(width: 10),
               Expanded(child: Text((_searchedProfile!['name'] ?? 'Player').toString(), style: const TextStyle(color: _roomInk, fontWeight: FontWeight.w900, fontSize: 16))),
             ]),
             const SizedBox(height: 10),
             _friendStatusWidget(),
           ],
-          if (_errorMessage != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_errorMessage!, style: const TextStyle(color: Colors.red, fontSize: 12))),
+          if (_errorMessage != null)
+            Padding(padding: const EdgeInsets.only(top: 8), child: Text(_errorMessage!, style: const TextStyle(color: Colors.red, fontSize: 12))),
         ],
       ]),
     );
   }
+
+  void _submitRoomSearch() {
+    if (_roomSearchController.text.trim().isEmpty) return;
+    setState(() {
+      _searchSubmitted = true;
+      _errorMessage = null;
+    });
+    _loadRooms();
+  }
+
 }
 
 class CreateRoomPage extends StatefulWidget {
@@ -672,7 +777,9 @@ class _RoomCard extends StatelessWidget {
     final name = (room['room_name'] ?? 'Room').toString();
     final description = (room['description'] ?? '').toString().trim();
     final count = room['player_count'] ?? 0;
-    final imageUrl = (room['room_photo_url'] ?? room['owner_photo_url'] ?? '').toString().trim();
+    final roomPhotoUrl = (room['room_photo_url'] ?? '').toString().trim();
+    final ownerPhotoUrl = (room['owner_photo_url'] ?? '').toString().trim();
+    final imageUrl = roomPhotoUrl.isNotEmpty ? roomPhotoUrl : ownerPhotoUrl;
     return Material(
       color: const Color(0xFFEAF6FF),
       borderRadius: BorderRadius.circular(19),
@@ -720,7 +827,8 @@ class _RoomCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Padding(
+              Container(
+                color: Colors.white,
                 padding: const EdgeInsets.fromLTRB(10, 7, 10, 9),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
