@@ -7,6 +7,7 @@ import 'chat_pages.dart';
 import 'room_page.dart';
 
 import 'package:flutter/rendering.dart';
+import 'package:characters/characters.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
@@ -654,25 +655,14 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                                   ),
                                   elevation: 5,
                                 ),
-                                child: isLoading
-                                    ? const SizedBox(
-                                        height: 23,
-                                        width: 23,
-                                        child: CircularProgressIndicator(
-                                          color: Colors.black,
-                                          strokeWidth: 2.5,
-                                        ),
-                                      )
-                                    : Text(
-                                        showSignUp
-                                            ? 'CREATE ACCOUNT'
-                                            : 'LOGIN',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: 1.2,
-                                          fontSize: 14,
-                                        ),
-                                      ),
+                                child: Text(
+                                  showSignUp ? 'CREATE ACCOUNT' : 'LOGIN',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 1.2,
+                                    fontSize: 14,
+                                  ),
+                                ),
                               ),
                             ),
 
@@ -1457,12 +1447,12 @@ class HapiSettingsPage extends StatelessWidget {
 
   if (confirm != true || !context.mounted) return;
 
-  // Google account se bhi sign out karo.
+  // Sign out of the Google account as well.
   try {
     await GoogleSignIn().signOut();
   } catch (_) {}
 
-  // Firebase se logout karo.
+  // Sign out of Firebase.
   await FirebaseAuth.instance.signOut();
 
   if (!context.mounted) return;
@@ -1585,7 +1575,6 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
   String birthDate = 'Not set';
   String publicId = 'ID PENDING';
   String? photoUrl;
-  bool isProfileLoading = true;
   final ImagePicker _imagePicker = ImagePicker();
 
 @override
@@ -1605,7 +1594,7 @@ void initState() {
   }
 
   Future<void> _loadCachedThenCloudProfile() async {
-  // Pehle saved profile load karo.
+  // Load the saved profile first.
   try {
     final cachedProfile = await ProfileApi.getCachedMyProfile();
 
@@ -1629,12 +1618,11 @@ void initState() {
           photoUrl = null;
         }
 
-        isProfileLoading = false;
       });
     }
   } catch (_) {}
 
-  // Phir server se latest profile load karo.
+  // Then load the latest profile from the server.
   try {
     final profile = await ProfileApi.createOrGetMyProfile();
 
@@ -1656,13 +1644,11 @@ void initState() {
         photoUrl = null;
       }
 
-      isProfileLoading = false;
     });
   } catch (_) {
     if (!mounted) return;
 
     setState(() {
-      isProfileLoading = false;
     });
 
     if (publicId == 'ID PENDING') {
@@ -1931,10 +1917,9 @@ class AccountInformationPage extends StatefulWidget {
 
 class _AccountInformationPageState
     extends State<AccountInformationPage> {
-  String name = 'Loading...';
-  String publicId = 'Loading...';
+  String name = FirebaseAuth.instance.currentUser?.displayName ?? 'Hapi Tash User';
+  String publicId = 'ID PENDING';
   String birthDate = 'Not set';
-  bool isLoading = true;
   bool showPasswordInfo = false;
 
   final user = FirebaseAuth.instance.currentUser;
@@ -1973,13 +1958,11 @@ class _AccountInformationPageState
                 'Not set')
             .toString();
 
-        isLoading = false;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         name = user?.displayName ?? 'Hapi Tash User';
-        isLoading = false;
       });
     }
   }
@@ -2343,9 +2326,7 @@ Future<void> _openGooglePasswordSettings() async {
         backgroundColor: blueDark,
         foregroundColor: Colors.white,
       ),
-      body: isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
+      body: ListView(
               padding: const EdgeInsets.all(18),
               children: [
                 _infoRow(
@@ -2624,12 +2605,12 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
   @override
   void dispose() { nameController.dispose(); bioController.dispose(); super.dispose(); }
 
-  Widget _input(String label, TextEditingController controller, {int maxLines = 1}) => Padding(
+  Widget _input(String label, TextEditingController controller, {int maxLines = 1, required int maxLength}) => Padding(
     padding: const EdgeInsets.only(bottom: 15),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label, style: const TextStyle(color: Color(0xFF173653), fontWeight: FontWeight.w900, fontSize: 12)),
       const SizedBox(height: 7),
-      TextField(controller: controller, maxLines: maxLines, style: const TextStyle(color: Color(0xFF173653)), decoration: InputDecoration(filled: true, fillColor: Colors.white, contentPadding: const EdgeInsets.all(14), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFDCE8F4))), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFDCE8F4))))),
+      TextField(controller: controller, maxLines: maxLines, maxLength: maxLength, style: const TextStyle(color: Color(0xFF173653)), decoration: InputDecoration(filled: true, fillColor: Colors.white, contentPadding: const EdgeInsets.all(14), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFDCE8F4))), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFDCE8F4))))),
     ]),
   );
 
@@ -2687,17 +2668,15 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
                           if (mounted) setState(() => _savingDp = false);
                         }
                       },
-                      icon: _savingDp
-                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const Icon(Icons.cloud_upload_rounded),
-                      label: Text(_savingDp ? 'Uploading...' : 'Save DP'),
+                      icon: const Icon(Icons.cloud_upload_rounded),
+                      label: const Text('Save DP'),
                     ),
                   ),
                 ],
               ]),
             ),
-            _input('NAME', nameController),
-            _input('BIO', bioController, maxLines: 3),
+            _input('NAME', nameController, maxLength: 20),
+            _input('BIO', bioController, maxLines: 3, maxLength: 80),
             const Text('GENDER', style: TextStyle(color: Color(0xFF173653), fontWeight: FontWeight.w900, fontSize: 12)),
             const SizedBox(height: 8),
             Row(children: [
@@ -2735,8 +2714,18 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
             SizedBox(height: 52, child: FilledButton(
               style: FilledButton.styleFrom(backgroundColor: blueMid, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
               onPressed: () async {
-                if (nameController.text.trim().isEmpty) {
+                final cleanName = nameController.text.trim();
+                final bioText = bioController.text;
+                if (cleanName.isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter your name.')));
+                  return;
+                }
+                if (cleanName.characters.length > 20) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your name must be 20 characters or fewer.')));
+                  return;
+                }
+                if (bioText.characters.length != 80) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Your bio must be exactly 80 characters.')));
                   return;
                 }
                 final hasCompleteDob = day != 'Day' && month != 'Month' && year != 'Year';
@@ -2744,17 +2733,18 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
                 final apiDob = hasCompleteDob ? '$year-${month.padLeft(2, '0')}-${day.padLeft(2, '0')}' : null;
                 try {
                   await ProfileApi.updateMyProfile(fields: {
-                    'name': nameController.text.trim(),
-                    'bio': bioController.text.trim(),
+                    'name': cleanName,
+                    'bio': bioText,
                     'gender': gender,
                     'country': country,
                     'birthDate': apiDob,
                   });
                   if (!context.mounted) return;
-                  Navigator.pop(context, ProfileEditResult(name: nameController.text.trim(), bio: bioController.text.trim(), gender: gender, country: country, birthDate: dob));
-                } catch (_) {
+                  Navigator.pop(context, ProfileEditResult(name: cleanName, bio: bioText, gender: gender, country: country, birthDate: dob));
+                } catch (error) {
                   if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not save your profile. Please check your internet connection and try again.')));
+                  final message = error.toString().replaceFirst('Exception: ', '');
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
                 }
               },
               child: const Text('SAVE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.2)),
@@ -2826,81 +2816,143 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
   Future<void> _saveCrop() async {
     if (_saving) return;
     setState(() => _saving = true);
+
     ui.Image? decodedImage;
+    ui.Codec? codec;
+    ui.Picture? picture;
+    ui.Image? outputImage;
+
     try {
       final boundary =
           _cropKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (boundary == null || !boundary.hasSize) {
-        throw Exception('Crop area is not ready');
+        throw Exception('The crop area is not ready.');
       }
 
-      // Decode the original file and render the crop directly. Capturing the
-      // transformed widget layer can produce GPU/compositing artefacts on
-      // some Android devices; drawing the decoded pixels avoids those marks.
       final bytes = await widget.imageFile.readAsBytes();
-      final codec = await ui.instantiateImageCodec(bytes);
+      codec = await ui.instantiateImageCodec(bytes);
       final frame = await codec.getNextFrame();
-      decodedImage = frame.image;
+      final sourceImage = frame.image;
+      decodedImage = sourceImage;
       codec.dispose();
+      codec = null;
 
       final side = boundary.size.width;
-      final pixelRatio = 3.0;
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
-      canvas.scale(pixelRatio);
-      canvas.save();
-      canvas.clipRect(Rect.fromLTWH(0, 0, side, side));
-      canvas.transform(_transformController.value.storage);
-
+      const pixelRatio = 3.0;
       final sourceSize = Size(
-        decodedImage.width.toDouble(),
-        decodedImage.height.toDouble(),
+        sourceImage.width.toDouble(),
+        sourceImage.height.toDouble(),
       );
       final destinationSize = Size(side, side);
       final fitted = applyBoxFit(BoxFit.cover, sourceSize, destinationSize);
-      final sourceRect = Alignment.center.inscribe(
+      final fittedSourceRect = Alignment.center.inscribe(
         fitted.source,
         Offset.zero & sourceSize,
       );
-      final destinationRect = Alignment.center.inscribe(
-        fitted.destination,
-        Offset.zero & destinationSize,
+
+      // Map the visible crop window back into the untransformed image widget.
+      final transform = _transformController.value;
+      final inverseTransform = Matrix4.copy(transform)..invert();
+      final cropTopLeft = MatrixUtils.transformPoint(
+        inverseTransform,
+        Offset.zero,
       );
+      final cropBottomRight = MatrixUtils.transformPoint(
+        inverseTransform,
+        Offset(side, side),
+      );
+
+      final visibleChildRect = Rect.fromLTRB(
+        cropTopLeft.dx.clamp(0.0, side).toDouble(),
+        cropTopLeft.dy.clamp(0.0, side).toDouble(),
+        cropBottomRight.dx.clamp(0.0, side).toDouble(),
+        cropBottomRight.dy.clamp(0.0, side).toDouble(),
+      );
+
+      if (visibleChildRect.width <= 0 || visibleChildRect.height <= 0) {
+        throw Exception('Move the photo inside the crop frame.');
+      }
+
+      final sourceRect = Rect.fromLTRB(
+        fittedSourceRect.left +
+            (visibleChildRect.left / side) * fittedSourceRect.width,
+        fittedSourceRect.top +
+            (visibleChildRect.top / side) * fittedSourceRect.height,
+        fittedSourceRect.left +
+            (visibleChildRect.right / side) * fittedSourceRect.width,
+        fittedSourceRect.top +
+            (visibleChildRect.bottom / side) * fittedSourceRect.height,
+      );
+
+      final destinationTopLeft = MatrixUtils.transformPoint(
+        transform,
+        visibleChildRect.topLeft,
+      );
+      final destinationBottomRight = MatrixUtils.transformPoint(
+        transform,
+        visibleChildRect.bottomRight,
+      );
+      final destinationRect = Rect.fromPoints(
+        destinationTopLeft,
+        destinationBottomRight,
+      );
+
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.scale(pixelRatio);
+      canvas.clipRect(Rect.fromLTWH(0, 0, side, side));
+      canvas.drawColor(Colors.white, BlendMode.src);
       canvas.drawImageRect(
-        decodedImage,
+        sourceImage,
         sourceRect,
         destinationRect,
         Paint()..filterQuality = FilterQuality.high,
       );
-      canvas.restore();
 
-      final picture = recorder.endRecording();
-      final outputImage = await picture.toImage(
+      final recordedPicture = recorder.endRecording();
+      picture = recordedPicture;
+      final renderedImage = await recordedPicture.toImage(
         (side * pixelRatio).round(),
         (side * pixelRatio).round(),
       );
-      picture.dispose();
-      final byteData = await outputImage.toByteData(
+      outputImage = renderedImage;
+      recordedPicture.dispose();
+      picture = null;
+
+      final byteData = await renderedImage.toByteData(
         format: ui.ImageByteFormat.png,
       );
-      outputImage.dispose();
-      if (byteData == null) throw Exception('Could not create cropped image');
+      if (byteData == null) {
+        throw Exception('Could not encode the cropped photo.');
+      }
 
       final output = File(
-        '${Directory.systemTemp.path}/hapi_dp_${DateTime.now().millisecondsSinceEpoch}.png',
+        '${Directory.systemTemp.path}/hapi_dp_${DateTime.now().microsecondsSinceEpoch}.png',
       );
-      await output.writeAsBytes(byteData.buffer.asUint8List(), flush: true);
+      await output.writeAsBytes(
+        byteData.buffer.asUint8List(
+          byteData.offsetInBytes,
+          byteData.lengthInBytes,
+        ),
+        flush: true,
+      );
+
       if (!mounted) return;
       Navigator.of(context).pop(output);
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not save this photo. Please try again.'),
+        SnackBar(
+          content: Text(
+            error.toString().replaceFirst('Exception: ', ''),
+          ),
         ),
       );
     } finally {
+      codec?.dispose();
+      picture?.dispose();
+      outputImage?.dispose();
       decodedImage?.dispose();
     }
   }
@@ -3050,18 +3102,10 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 15),
                         ),
-                        icon: _saving
-                            ? const SizedBox(
-                                width: 17,
-                                height: 17,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.check_circle_rounded),
-                        label: Text(
-                          _saving ? 'SAVING' : 'SAVE DP',
-                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        icon: const Icon(Icons.check_circle_rounded),
+                        label: const Text(
+                          'SAVE DP',
+                          style: TextStyle(fontWeight: FontWeight.w900),
                         ),
                       ),
                     ),
@@ -3144,7 +3188,7 @@ class _FriendPageState extends State<FriendPage> {
     super.dispose();
   }
 
-  // Friends background mein load honge, spinner nahi dikhega.
+  // Load friends in the background without blocking the screen.
   Future<void> _loadFriends() async {
     if (_loadingFriends) return;
     _loadingFriends = true;
@@ -3159,7 +3203,7 @@ class _FriendPageState extends State<FriendPage> {
             .toList();
       });
     } catch (_) {
-      // Network issue par current list ko disturb nahi karna.
+      // Keep the current list unchanged if the network request fails.
     } finally {
       _loadingFriends = false;
     }
@@ -3924,7 +3968,6 @@ class FriendProfilePage extends StatefulWidget {
 
 class _FriendProfilePageState extends State<FriendProfilePage> {
   late Map<String, dynamic> profile;
-  bool isLoading = true;
   bool isSavingNickname = false;
 
   @override
@@ -3947,7 +3990,6 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
   Future<void> _loadProfile() async {
     final publicId = (widget.friend['public_id'] ?? '').toString();
     if (publicId.isEmpty) {
-      if (mounted) setState(() => isLoading = false);
       return;
     }
     try {
@@ -3966,12 +4008,11 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
           SnackBar(content: Text('Could not refresh profile: $error')),
         );
       }
-    } finally {
-      if (mounted) setState(() => isLoading = false);
     }
   }
 
   Future<void> _renameFriend() async {
+    if (isSavingNickname) return;
     final controller = TextEditingController(
       text: (profile['nickname'] ?? '').toString(),
     );
@@ -4053,9 +4094,7 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F8FC),
       appBar: AppBar(title: const Text('Friend Profile'), backgroundColor: blueDark),
-      body: isLoading
-          ? const Center(child: CircularProgressIndicator(color: blueMid))
-          : SingleChildScrollView(
+      body: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(14, 16, 14, 28),
               child: Column(
                 children: [
@@ -4169,7 +4208,6 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
                       ],
                     ),
                   ),
-                  if (isSavingNickname) const LinearProgressIndicator(minHeight: 2, color: aqua),
                 ],
               ),
             ),
