@@ -2826,17 +2826,64 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
   Future<void> _saveCrop() async {
     if (_saving) return;
     setState(() => _saving = true);
+    ui.Image? decodedImage;
     try {
-      await precacheImage(FileImage(widget.imageFile), context);
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return;
       final boundary =
           _cropKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) throw Exception('Crop area is not ready');
+      if (boundary == null || !boundary.hasSize) {
+        throw Exception('Crop area is not ready');
+      }
 
-      final ui.Image image = await boundary.toImage(pixelRatio: 3);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
+      // Decode the original file and render the crop directly. Capturing the
+      // transformed widget layer can produce GPU/compositing artefacts on
+      // some Android devices; drawing the decoded pixels avoids those marks.
+      final bytes = await widget.imageFile.readAsBytes();
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      decodedImage = frame.image;
+      codec.dispose();
+
+      final side = boundary.size.width;
+      final pixelRatio = 3.0;
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.scale(pixelRatio);
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, side, side));
+      canvas.transform(_transformController.value.storage);
+
+      final sourceSize = Size(
+        decodedImage.width.toDouble(),
+        decodedImage.height.toDouble(),
+      );
+      final destinationSize = Size(side, side);
+      final fitted = applyBoxFit(BoxFit.cover, sourceSize, destinationSize);
+      final sourceRect = Alignment.center.inscribe(
+        fitted.source,
+        Offset.zero & sourceSize,
+      );
+      final destinationRect = Alignment.center.inscribe(
+        fitted.destination,
+        Offset.zero & destinationSize,
+      );
+      canvas.drawImageRect(
+        decodedImage,
+        sourceRect,
+        destinationRect,
+        Paint()..filterQuality = FilterQuality.high,
+      );
+      canvas.restore();
+
+      final picture = recorder.endRecording();
+      final outputImage = await picture.toImage(
+        (side * pixelRatio).round(),
+        (side * pixelRatio).round(),
+      );
+      picture.dispose();
+      final byteData = await outputImage.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      outputImage.dispose();
       if (byteData == null) throw Exception('Could not create cropped image');
 
       final output = File(
@@ -2853,8 +2900,11 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
           content: Text('Could not save this photo. Please try again.'),
         ),
       );
+    } finally {
+      decodedImage?.dispose();
     }
   }
+
 
 
 
