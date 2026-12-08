@@ -2583,10 +2583,34 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
   late String month = _initialBirthDateParts[1];
   late String year = _initialBirthDateParts[2];
 
+  double _previewAspectRatio = 1;
+
   @override
   void initState() {
     super.initState();
     _previewDpFile = widget.initialPhotoFile;
+    if (_previewDpFile != null) {
+      _readImageAspectRatio(_previewDpFile!).then((ratio) {
+        if (mounted) setState(() => _previewAspectRatio = ratio);
+      });
+    }
+  }
+
+  Future<double> _readImageAspectRatio(File file) async {
+    ui.Codec? codec;
+    ui.Image? image;
+    try {
+      codec = await ui.instantiateImageCodec(await file.readAsBytes());
+      final frame = await codec.getNextFrame();
+      image = frame.image;
+      if (image.width <= 0 || image.height <= 0) return 1;
+      return image.width / image.height;
+    } catch (_) {
+      return 1;
+    } finally {
+      image?.dispose();
+      codec?.dispose();
+    }
   }
 
   static const countries = <String>[
@@ -2627,23 +2651,36 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
           children: [
             Center(
               child: Column(children: [
-                Container(
-                  width: 94, height: 94,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, border: Border.all(color: blueMid, width: 2)),
-                  child: ClipOval(
-                    child: _previewDpFile != null
-                        ? Image.file(_previewDpFile!, fit: BoxFit.cover)
-                        : (widget.initialPhotoUrl != null && widget.initialPhotoUrl!.isNotEmpty)
-                            ? Image.network(widget.initialPhotoUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.person, size: 54, color: blueMid))
-                            : const Icon(Icons.person, size: 54, color: blueMid),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 280, maxHeight: 280),
+                  child: AspectRatio(
+                    aspectRatio: _previewDpFile != null
+                        ? _previewAspectRatio.clamp(0.15, 6.0).toDouble()
+                        : 1,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: blueMid, width: 2),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: _previewDpFile != null
+                          ? Image.file(_previewDpFile!, fit: BoxFit.contain)
+                          : (widget.initialPhotoUrl != null && widget.initialPhotoUrl!.isNotEmpty)
+                              ? Image.network(widget.initialPhotoUrl!, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Icon(Icons.person, size: 54, color: blueMid))
+                              : const Icon(Icons.person, size: 54, color: blueMid),
+                    ),
                   ),
                 ),
                 TextButton.icon(
                   onPressed: _savingDp ? null : () async {
                     final picked = await widget.onChangePhoto();
                     if (picked != null && mounted) {
+                      final ratio = await _readImageAspectRatio(picked);
+                      if (!mounted) return;
                       setState(() {
                         _previewDpFile = picked;
+                        _previewAspectRatio = ratio;
                         _dpSaved = false;
                       });
                     }
@@ -2795,169 +2832,42 @@ class DpCropEditorPage extends StatefulWidget {
 }
 
 class _DpCropEditorPageState extends State<DpCropEditorPage> {
-  final GlobalKey _cropKey = GlobalKey();
-  final TransformationController _transformController =
-      TransformationController();
-  double _scale = 1;
+  double _imageAspectRatio = 1;
+  bool _loading = true;
   bool _saving = false;
 
   @override
-  void dispose() {
-    _transformController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _loadImageSize();
   }
 
-  void _resetZoom() {
-    _transformController.value = Matrix4.identity();
-    setState(() => _scale = 1);
-  }
-
-  Future<void> _saveCrop() async {
-    if (_saving) return;
-    setState(() => _saving = true);
-
-    ui.Image? decodedImage;
+  Future<void> _loadImageSize() async {
     ui.Codec? codec;
-    ui.Picture? picture;
-    ui.Image? outputImage;
-
+    ui.Image? image;
     try {
-      final boundary =
-          _cropKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null || !boundary.hasSize) {
-        throw Exception('The crop area is not ready.');
-      }
-
-      final bytes = await widget.imageFile.readAsBytes();
-      codec = await ui.instantiateImageCodec(bytes);
+      codec = await ui.instantiateImageCodec(await widget.imageFile.readAsBytes());
       final frame = await codec.getNextFrame();
-      final sourceImage = frame.image;
-      decodedImage = sourceImage;
-      codec.dispose();
-      codec = null;
-
-      final side = boundary.size.width;
-      const pixelRatio = 3.0;
-      final sourceSize = Size(
-        sourceImage.width.toDouble(),
-        sourceImage.height.toDouble(),
-      );
-      final destinationSize = Size(side, side);
-      final fitted = applyBoxFit(BoxFit.cover, sourceSize, destinationSize);
-      final fittedSourceRect = Alignment.center.inscribe(
-        fitted.source,
-        Offset.zero & sourceSize,
-      );
-
-      // Map the visible crop window back into the untransformed image widget.
-      final transform = _transformController.value;
-      final inverseTransform = Matrix4.copy(transform)..invert();
-      final cropTopLeft = MatrixUtils.transformPoint(
-        inverseTransform,
-        Offset.zero,
-      );
-      final cropBottomRight = MatrixUtils.transformPoint(
-        inverseTransform,
-        Offset(side, side),
-      );
-
-      final visibleChildRect = Rect.fromLTRB(
-        cropTopLeft.dx.clamp(0.0, side).toDouble(),
-        cropTopLeft.dy.clamp(0.0, side).toDouble(),
-        cropBottomRight.dx.clamp(0.0, side).toDouble(),
-        cropBottomRight.dy.clamp(0.0, side).toDouble(),
-      );
-
-      if (visibleChildRect.width <= 0 || visibleChildRect.height <= 0) {
-        throw Exception('Move the photo inside the crop frame.');
-      }
-
-      final sourceRect = Rect.fromLTRB(
-        fittedSourceRect.left +
-            (visibleChildRect.left / side) * fittedSourceRect.width,
-        fittedSourceRect.top +
-            (visibleChildRect.top / side) * fittedSourceRect.height,
-        fittedSourceRect.left +
-            (visibleChildRect.right / side) * fittedSourceRect.width,
-        fittedSourceRect.top +
-            (visibleChildRect.bottom / side) * fittedSourceRect.height,
-      );
-
-      final destinationTopLeft = MatrixUtils.transformPoint(
-        transform,
-        visibleChildRect.topLeft,
-      );
-      final destinationBottomRight = MatrixUtils.transformPoint(
-        transform,
-        visibleChildRect.bottomRight,
-      );
-      final destinationRect = Rect.fromPoints(
-        destinationTopLeft,
-        destinationBottomRight,
-      );
-
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
-      canvas.scale(pixelRatio);
-      canvas.clipRect(Rect.fromLTWH(0, 0, side, side));
-      canvas.drawColor(Colors.white, BlendMode.src);
-      canvas.drawImageRect(
-        sourceImage,
-        sourceRect,
-        destinationRect,
-        Paint()..filterQuality = FilterQuality.high,
-      );
-
-      final recordedPicture = recorder.endRecording();
-      picture = recordedPicture;
-      final renderedImage = await recordedPicture.toImage(
-        (side * pixelRatio).round(),
-        (side * pixelRatio).round(),
-      );
-      outputImage = renderedImage;
-      recordedPicture.dispose();
-      picture = null;
-
-      final byteData = await renderedImage.toByteData(
-        format: ui.ImageByteFormat.png,
-      );
-      if (byteData == null) {
-        throw Exception('Could not encode the cropped photo.');
-      }
-
-      final output = File(
-        '${Directory.systemTemp.path}/hapi_dp_${DateTime.now().microsecondsSinceEpoch}.png',
-      );
-      await output.writeAsBytes(
-        byteData.buffer.asUint8List(
-          byteData.offsetInBytes,
-          byteData.lengthInBytes,
-        ),
-        flush: true,
-      );
-
+      image = frame.image;
       if (!mounted) return;
-      Navigator.of(context).pop(output);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            error.toString().replaceFirst('Exception: ', ''),
-          ),
-        ),
-      );
+      setState(() {
+        _imageAspectRatio = image!.width / image!.height;
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
     } finally {
+      image?.dispose();
       codec?.dispose();
-      picture?.dispose();
-      outputImage?.dispose();
-      decodedImage?.dispose();
     }
   }
 
-
-
+  void _saveOriginalPhoto() {
+    if (_saving || _loading) return;
+    setState(() => _saving = true);
+    // Keep the original image bytes and aspect ratio; do not crop or stretch.
+    Navigator.of(context).pop(widget.imageFile);
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -2966,16 +2876,9 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
           backgroundColor: blueDark,
           foregroundColor: Colors.white,
           title: const Text(
-            'Adjust Profile Picture',
+            'Profile Picture Preview',
             style: TextStyle(fontWeight: FontWeight.w900),
           ),
-          actions: [
-            IconButton(
-              tooltip: 'Reset zoom',
-              onPressed: _saving ? null : _resetZoom,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
         ),
         body: SafeArea(
           child: Column(
@@ -2983,7 +2886,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(18, 14, 18, 12),
                 child: Text(
-                  'The full gallery photo appears first. Pinch to zoom in or out, then move it if needed.',
+                  'Your complete gallery photo is shown in its original shape. It will not be stretched or force-cropped.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Colors.white,
@@ -2995,67 +2898,43 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final availableSide = constraints.maxWidth < constraints.maxHeight
-                        ? constraints.maxWidth
-                        : constraints.maxHeight;
-                    final side = (availableSide - 36)
-                        .clamp(1.0, 10000.0)
-                        .toDouble();
+                    if (_loading) {
+                      return const Center(
+                        child: CircularProgressIndicator(color: aqua),
+                      );
+                    }
+                    final maxWidth = (constraints.maxWidth - 36).clamp(1.0, 10000.0);
+                    final maxHeight = (constraints.maxHeight - 24).clamp(1.0, 10000.0);
+                    final ratio = _imageAspectRatio.clamp(0.15, 6.0).toDouble();
+                    late final double width;
+                    late final double height;
+                    if (ratio >= maxWidth / maxHeight) {
+                      width = maxWidth;
+                      height = width / ratio;
+                    } else {
+                      height = maxHeight;
+                      width = height * ratio;
+                    }
                     return Center(
-                      child: SizedBox.square(
-                        dimension: side,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            RepaintBoundary(
-                              key: _cropKey,
-                              child: ClipRect(
-                                child: ColoredBox(
-                                  color: Colors.white,
-                                  child: InteractiveViewer(
-                                    transformationController:
-                                        _transformController,
-                                    minScale: 0.5,
-                                    maxScale: 5,
-                                    panEnabled: true,
-                                    scaleEnabled: true,
-                                    boundaryMargin: const EdgeInsets.all(400),
-                                    onInteractionUpdate: (details) {
-                                      setState(() {
-                                        _scale = _transformController.value
-                                            .getMaxScaleOnAxis();
-                                      });
-                                    },
-                                    child: SizedBox.square(
-                                      dimension: side,
-                                      child: Image.file(
-                                        widget.imageFile,
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (context, error, stack) =>
-                                            const Center(
-                                          child: Icon(
-                                            Icons.broken_image_rounded,
-                                            color: Colors.white,
-                                            size: 48,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
+                      child: Container(
+                        width: width,
+                        height: height,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: aqua, width: 2),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Image.file(
+                          widget.imageFile,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) => const Center(
+                            child: Icon(
+                              Icons.broken_image_rounded,
+                              color: blueMid,
+                              size: 48,
                             ),
-                            IgnorePointer(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  border: Border.all(
-                                    color: Colors.white,
-                                    width: 2.5,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     );
@@ -3063,17 +2942,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
-                child: Text(
-                  'Zoom: ${_scale.toStringAsFixed(1)}x',
-                  style: const TextStyle(
-                    color: aqua,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
                 child: Row(
                   children: [
                     Expanded(
@@ -3095,7 +2964,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: _saving ? null : _saveCrop,
+                        onPressed: _saving || _loading ? null : _saveOriginalPhoto,
                         style: FilledButton.styleFrom(
                           backgroundColor: blueMid,
                           foregroundColor: Colors.white,
@@ -3103,7 +2972,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
                         ),
                         icon: const Icon(Icons.check_circle_rounded),
                         label: const Text(
-                          'SAVE DP',
+                          'USE THIS PHOTO',
                           style: TextStyle(fontWeight: FontWeight.w900),
                         ),
                       ),
@@ -3116,8 +2985,6 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
         ),
       );
 }
-
-
 
 class FriendPage extends StatefulWidget {
   const FriendPage({
