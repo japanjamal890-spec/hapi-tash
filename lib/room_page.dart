@@ -329,66 +329,54 @@ class _RoomPageState extends State<RoomPage> {
               color: const Color(0xFF03477D),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Column(
-              children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 9),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Center(
-                    child: Text(
-                      subTabs[_myRoomSubTab],
-                      style: const TextStyle(
-                        color: _roomNavy,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 12,
-                      ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: List.generate(subTabs.length, (index) {
+                final selected = index == _myRoomSubTab;
+                return Expanded(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    transform: Matrix4.translationValues(0, selected ? -3 : 0, 0),
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
+                    decoration: BoxDecoration(
+                      color: selected ? Colors.white : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: selected
+                          ? const [BoxShadow(color: Color(0x44000000), blurRadius: 5, offset: Offset(0, 2))]
+                          : const [],
                     ),
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Row(
-                  children: List.generate(subTabs.length, (index) {
-                    if (index == _myRoomSubTab) {
-                      return const Expanded(child: SizedBox(height: 34));
-                    }
-                    return Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: Material(
-                          color: Colors.transparent,
-                          borderRadius: BorderRadius.circular(9),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(9),
-                            onTap: () {
-                              setState(() => _myRoomSubTab = index);
-                              _loadRooms();
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 1),
-                              child: Center(
-                                child: Text(
-                                  subTabs[index],
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 10,
-                                  ),
-                                ),
+                    child: Material(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          if (_myRoomSubTab == index) return;
+                          setState(() => _myRoomSubTab = index);
+                          _loadRooms();
+                        },
+                        child: SizedBox(
+                          height: 40,
+                          child: Center(
+                            child: Text(
+                              subTabs[index],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: selected ? _roomNavy : Colors.white,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 9,
                               ),
                             ),
                           ),
                         ),
                       ),
-                    );
-                  }),
-                ),
-              ],
+                    ),
+                  ),
+                );
+              }),
             ),
           ),
         ),
