@@ -10,6 +10,28 @@ class ProfileApi {
 
   static String _cacheKey(String uid) => 'hapi_tash_profile_cache_$uid';
 
+  static Map<String, dynamic> _decodeProfileResponse(http.Response response,
+      {required String fallbackMessage}) {
+    Map<String, dynamic> data;
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) throw const FormatException('Invalid response');
+      data = Map<String, dynamic>.from(decoded);
+    } catch (_) {
+      throw Exception('Server returned an invalid profile response.');
+    }
+
+    if (response.statusCode != 200 || data['ok'] != true) {
+      throw Exception(data['error']?.toString() ?? fallbackMessage);
+    }
+
+    final rawProfile = data['profile'];
+    if (rawProfile is! Map) {
+      throw Exception('Server did not return your updated profile.');
+    }
+    return Map<String, dynamic>.from(rawProfile);
+  }
+
   static Future<void> cacheMyProfile(Map<String, dynamic> profile) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
@@ -42,18 +64,25 @@ class ProfileApi {
   static Future<Map<String, dynamic>> createOrGetMyProfile() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) throw Exception('User is not logged in.');
-    final token = await user.getIdToken();
-    if (token == null || token.isEmpty) throw Exception('Firebase token not available.');
-    final response = await http.post(
-      Uri.parse('$baseUrl/profile'),
-      headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
-      body: jsonEncode({'name': user.displayName ?? '', 'photoUrl': user.photoURL}),
-    );
-    final Map<String, dynamic> data = jsonDecode(response.body) as Map<String, dynamic>;
-    if (response.statusCode != 200 || data['ok'] != true) {
-      throw Exception(data['error'] ?? 'Unable to create or load profile.');
+    final token = await user.getIdToken(true);
+    if (token == null || token.isEmpty) {
+      throw Exception('Firebase token not available.');
     }
-    final profile = Map<String, dynamic>.from(data['profile'] as Map);
+
+    final response = await http
+        .post(
+          Uri.parse('$baseUrl/profile'),
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({'name': user.displayName ?? ''}),
+        )
+        .timeout(const Duration(seconds: 25));
+
+    final profile = _decodeProfileResponse(response,
+        fallbackMessage: 'Unable to create or load profile.');
     await cacheMyProfile(profile);
     return profile;
   }
@@ -63,18 +92,40 @@ class ProfileApi {
   }) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) throw Exception('User is not logged in.');
-    final token = await user.getIdToken();
-    if (token == null || token.isEmpty) throw Exception('Firebase token not available.');
-    final response = await http.patch(
-      Uri.parse('$baseUrl/profile'),
-      headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
-      body: jsonEncode(fields),
-    );
-    final Map<String, dynamic> data = jsonDecode(response.body) as Map<String, dynamic>;
-    if (response.statusCode != 200 || data['ok'] != true) {
-      throw Exception(data['error'] ?? 'Unable to update profile.');
+    if (fields.isEmpty) throw Exception('No profile changes were provided.');
+
+    final token = await user.getIdToken(true);
+    if (token == null || token.isEmpty) {
+      throw Exception('Firebase token not available.');
     }
-    final profile = Map<String, dynamic>.from(data['profile'] as Map);
+
+    final response = await http
+        .patch(
+          Uri.parse('$baseUrl/profile'),
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode(fields),
+        )
+        .timeout(const Duration(seconds: 30));
+
+    final profile = _decodeProfileResponse(response,
+        fallbackMessage: 'Unable to update profile.');
+
+    // Do not report a photo save as successful unless the server confirms
+    // that the same Cloudinary URL is now stored in the profile.
+    if (fields.containsKey('photoUrl')) {
+      final requestedUrl = fields['photoUrl']?.toString() ?? '';
+      final savedUrl = (profile['photo_url'] ?? profile['photoUrl'] ?? '')
+          .toString();
+      if (requestedUrl.isNotEmpty && savedUrl != requestedUrl) {
+        throw Exception(
+            'Photo uploaded, but the server did not confirm the new profile photo.');
+      }
+    }
+
     await cacheMyProfile(profile);
     return profile;
   }
