@@ -1585,7 +1585,6 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
   String birthDate = 'Not set';
   String publicId = 'ID PENDING';
   String? photoUrl;
-  File? localDpFile;
   bool isProfileLoading = true;
   final ImagePicker _imagePicker = ImagePicker();
 
@@ -1682,21 +1681,29 @@ void initState() {
     try {
       final XFile? selected = await _imagePicker.pickImage(
         source: ImageSource.gallery,
-        imageQuality: 95,
+        imageQuality: 100,
       );
       if (selected == null || !mounted) return null;
 
-      final File? cropped = await Navigator.of(context).push<File>(
+      return await Navigator.of(context).push<File>(
         MaterialPageRoute(
           builder: (_) => DpCropEditorPage(imageFile: File(selected.path)),
         ),
       );
-      if (cropped == null || !mounted) return null;
+    } catch (error) {
+      if (!mounted) return null;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not select photo: $error')),
+      );
+      return null;
+    }
+  }
 
+  Future<void> _uploadAndSaveProfilePhoto(File cropped) async {
+    try {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception('Please sign in again.');
 
-      // Upload the cropped image directly to Cloudinary using the unsigned preset.
       final request = http.MultipartRequest(
         'POST',
         Uri.parse('https://api.cloudinary.com/v1_1/il3mz1rq/image/upload'),
@@ -1719,27 +1726,25 @@ void initState() {
         throw Exception('Cloudinary did not return a secure image URL.');
       }
 
-      // Save the permanent URL against this authenticated account in Cloudflare D1.
       final savedProfile = await ProfileApi.updateMyProfile(
         fields: {'photoUrl': uploadedUrl},
       );
-      final savedUrl = (savedProfile['photo_url'] ?? savedProfile['photoUrl'] ?? uploadedUrl).toString();
-      if (!mounted) return null;
+      final savedUrl = (savedProfile['photo_url'] ??
+              savedProfile['photoUrl'] ?? uploadedUrl)
+          .toString();
+      if (!mounted) return;
       setState(() {
         photoUrl = savedUrl;
-        localDpFile = null;
       });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Profile photo saved successfully.')),
       );
-      // Temporary cropped file is only used as the edit-screen preview.
-      return cropped;
     } catch (error) {
-      if (!mounted) return null;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not update profile photo: $error')),
       );
-      return null;
+      rethrow;
     }
   }
 
@@ -1755,6 +1760,7 @@ void initState() {
           initialPhotoFile: null,
           initialPhotoUrl: photoUrl,
           onChangePhoto: _pickAndCropPhoto,
+          onSavePhoto: _uploadAndSaveProfilePhoto,
         ),
       ),
     );
@@ -1828,7 +1834,7 @@ void initState() {
                               ),
                               child: ClipOval(
                                 child: photoUrl != null && photoUrl!.isNotEmpty
-                                    ? Image.network(photoUrl!, fit: BoxFit.contain, width: 86, height: 86, errorBuilder: (_, __, ___) => const Icon(Icons.person, color: blueDark, size: 48))
+                                    ? Image.network(photoUrl!, fit: BoxFit.cover, width: 86, height: 86, errorBuilder: (_, __, ___) => const Icon(Icons.person, color: blueDark, size: 48))
                                     : const Icon(Icons.person, color: blueDark, size: 48),
                               ),
                             ),
@@ -2561,17 +2567,20 @@ class ProfileEditResult {
 }
 
 class EditHapiProfilePage extends StatefulWidget {
-  const EditHapiProfilePage({super.key, required this.name, required this.bio, required this.gender, required this.country, required this.birthDate, this.initialPhotoFile, this.initialPhotoUrl, required this.onChangePhoto});
+  const EditHapiProfilePage({super.key, required this.name, required this.bio, required this.gender, required this.country, required this.birthDate, this.initialPhotoFile, this.initialPhotoUrl, required this.onChangePhoto, required this.onSavePhoto});
   final String name, bio, gender, country, birthDate;
   final File? initialPhotoFile;
   final String? initialPhotoUrl;
   final Future<File?> Function() onChangePhoto;
+  final Future<void> Function(File file) onSavePhoto;
   @override
   State<EditHapiProfilePage> createState() => _EditHapiProfilePageState();
 }
 
 class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
   File? _previewDpFile;
+  bool _savingDp = false;
+  bool _dpSaved = false;
   late final nameController = TextEditingController(text: widget.name);
   late final bioController = TextEditingController(text: widget.bio);
   late String gender = widget.gender;
@@ -2643,20 +2652,48 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
                   decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, border: Border.all(color: blueMid, width: 2)),
                   child: ClipOval(
                     child: _previewDpFile != null
-                        ? Image.file(_previewDpFile!, fit: BoxFit.contain)
+                        ? Image.file(_previewDpFile!, fit: BoxFit.cover)
                         : (widget.initialPhotoUrl != null && widget.initialPhotoUrl!.isNotEmpty)
-                            ? Image.network(widget.initialPhotoUrl!, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Icon(Icons.person, size: 54, color: blueMid))
+                            ? Image.network(widget.initialPhotoUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.person, size: 54, color: blueMid))
                             : const Icon(Icons.person, size: 54, color: blueMid),
                   ),
                 ),
                 TextButton.icon(
-                  onPressed: () async {
+                  onPressed: _savingDp ? null : () async {
                     final picked = await widget.onChangePhoto();
-                    if (picked != null && mounted) setState(() => _previewDpFile = picked);
+                    if (picked != null && mounted) {
+                      setState(() {
+                        _previewDpFile = picked;
+                        _dpSaved = false;
+                      });
+                    }
                   },
                   icon: const Icon(Icons.camera_alt_rounded),
                   label: const Text('Change DP'),
                 ),
+                if (_previewDpFile != null && !_dpSaved) ...[
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    height: 42,
+                    child: FilledButton.icon(
+                      onPressed: _savingDp ? null : () async {
+                        setState(() => _savingDp = true);
+                        try {
+                          await widget.onSavePhoto(_previewDpFile!);
+                          if (mounted) setState(() => _dpSaved = true);
+                        } catch (_) {
+                          // Keep the preview visible so the user can retry.
+                        } finally {
+                          if (mounted) setState(() => _savingDp = false);
+                        }
+                      },
+                      icon: _savingDp
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Icon(Icons.cloud_upload_rounded),
+                      label: Text(_savingDp ? 'Uploading...' : 'Save DP'),
+                    ),
+                  ),
+                ],
               ]),
             ),
             _input('NAME', nameController),
@@ -2790,6 +2827,9 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
     if (_saving) return;
     setState(() => _saving = true);
     try {
+      await precacheImage(FileImage(widget.imageFile), context);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
       final boundary =
           _cropKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       if (boundary == null) throw Exception('Crop area is not ready');
@@ -2889,7 +2929,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
                                       dimension: side,
                                       child: Image.file(
                                         widget.imageFile,
-                                        fit: BoxFit.contain,
+                                        fit: BoxFit.cover,
                                         errorBuilder: (context, error, stack) =>
                                             const Center(
                                           child: Icon(
