@@ -2788,6 +2788,8 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
 // FULL-SCREEN DP EDITOR - shows the complete original photo before user zoom/crop.
 
  
+// FULL-SCREEN DP EDITOR - preserves the original photo aspect ratio.
+
 class DpCropEditorPage extends StatefulWidget {
   const DpCropEditorPage({super.key, required this.imageFile});
 
@@ -2804,6 +2806,9 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
 
   late final Future<Size> _imageSizeFuture = _readImageSize();
 
+  // The same decoded image is used for both measuring and displaying.
+  ui.Image? _decodedImage;
+
   Rect? _cropRect;
   Size _boxSize = Size.zero;
   bool _saving = false;
@@ -2814,12 +2819,14 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
 
     try {
       final frame = await codec.getNextFrame();
-      final size = Size(
+
+      // Keep this exact decoded image for the preview.
+      _decodedImage = frame.image;
+
+      return Size(
         frame.image.width.toDouble(),
         frame.image.height.toDouble(),
       );
-      frame.image.dispose();
-      return size;
     } finally {
       codec.dispose();
     }
@@ -2828,6 +2835,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
   @override
   void dispose() {
     _transformController.dispose();
+    _decodedImage?.dispose();
     super.dispose();
   }
 
@@ -3015,7 +3023,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
                     );
                   }
 
-                  if (!snapshot.hasData) {
+                  if (!snapshot.hasData || _decodedImage == null) {
                     return const Center(
                       child: CircularProgressIndicator(color: aqua),
                     );
@@ -3069,9 +3077,11 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
                                         boundaryMargin:
                                             const EdgeInsets.all(120),
                                         child: SizedBox.expand(
-                                          child: Image.file(
-                                            widget.imageFile,
+                                          child: RawImage(
+                                            image: _decodedImage,
                                             fit: BoxFit.fill,
+                                            filterQuality:
+                                                FilterQuality.high,
                                           ),
                                         ),
                                       ),
