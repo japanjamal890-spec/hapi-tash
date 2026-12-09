@@ -2837,9 +2837,9 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
     final factor = target / current;
     final center = Offset(_viewportSide / 2, _viewportSide / 2);
     final next = Matrix4.identity()
-      ..translateByDouble(center.dx, center.dy, 0.0)
+      ..translateByDouble(center.dx, center.dy, 0.0, 1.0)
       ..scaleByDouble(factor, factor, 1.0, 1.0)
-      ..translateByDouble(-center.dx, -center.dy, 0.0)
+      ..translateByDouble(-center.dx, -center.dy, 0.0, 1.0)
       ..multiply(_transformController.value);
     _transformController.value = next;
     setState(() => _scale = target);
