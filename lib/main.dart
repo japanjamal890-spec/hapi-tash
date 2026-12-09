@@ -2786,8 +2786,11 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
 
 
 // FULL-SCREEN DP EDITOR - shows the complete original photo before user zoom/crop.
+
+ 
 class DpCropEditorPage extends StatefulWidget {
   const DpCropEditorPage({super.key, required this.imageFile});
+
   final File imageFile;
 
   @override
@@ -2795,17 +2798,20 @@ class DpCropEditorPage extends StatefulWidget {
 }
 
 class _DpCropEditorPageState extends State<DpCropEditorPage> {
-  final GlobalKey _cropKey = GlobalKey();
+  final GlobalKey _photoKey = GlobalKey();
   final TransformationController _transformController =
       TransformationController();
+
   late final Future<Size> _imageSizeFuture = _readImageSize();
-  double _scale = 1;
-  Size _viewportSize = Size.zero;
+
+  Rect? _cropRect;
+  Size _boxSize = Size.zero;
   bool _saving = false;
 
   Future<Size> _readImageSize() async {
     final bytes = await widget.imageFile.readAsBytes();
     final codec = await ui.instantiateImageCodec(bytes);
+
     try {
       final frame = await codec.getNextFrame();
       final size = Size(
@@ -2825,181 +2831,247 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
     super.dispose();
   }
 
-  void _resetZoom() {
-    _transformController.value = Matrix4.identity();
-    setState(() => _scale = 1);
-  }
+  void _moveCrop(String edge, Offset delta) {
+    if (_cropRect == null) return;
 
-  void _setZoom(double requestedScale) {
-    const maxZoom = 2.0;
-    final target = requestedScale.clamp(1.0, maxZoom).toDouble();
-    final current = _transformController.value.getMaxScaleOnAxis();
-    if (current <= 0 || _viewportSize == Size.zero) return;
-    final factor = target / current;
-    final center = Offset(_viewportSize.width / 2, _viewportSize.height / 2);
-    final next = Matrix4.identity()
-      ..translateByDouble(center.dx, center.dy, 0.0, 1.0)
-      ..scaleByDouble(factor, factor, 1.0, 1.0)
-      ..translateByDouble(-center.dx, -center.dy, 0.0, 1.0)
-      ..multiply(_transformController.value);
-    _transformController.value = next;
-    setState(() => _scale = target);
+    const minSide = 48.0;
+
+    final r = _cropRect!;
+    var left = r.left;
+    var top = r.top;
+    var right = r.right;
+    var bottom = r.bottom;
+
+    if (edge == 'l') {
+      left = (left + delta.dx).clamp(0.0, right - minSide);
+    } else if (edge == 'r') {
+      right = (right + delta.dx).clamp(left + minSide, _boxSize.width);
+    } else if (edge == 't') {
+      top = (top + delta.dy).clamp(0.0, bottom - minSide);
+    } else if (edge == 'b') {
+      bottom = (bottom + delta.dy).clamp(top + minSide, _boxSize.height);
+    }
+
+    setState(() {
+      _cropRect = Rect.fromLTRB(left, top, right, bottom);
+    });
   }
 
   Future<void> _saveCrop() async {
-    if (_saving) return;
+    if (_saving || _cropRect == null) return;
+
     setState(() => _saving = true);
 
-    ui.Image? renderedImage;
+    ui.Image? fullImage;
+    ui.Image? croppedImage;
+
     try {
-      final boundary =
-          _cropKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      final boundary = _photoKey.currentContext?.findRenderObject()
+          as RenderRepaintBoundary?;
+
       if (boundary == null || !boundary.hasSize) {
-        throw Exception('The photo preview is not ready.');
+        throw Exception('Photo preview is not ready.');
       }
 
-      // Save the rectangular framing selected by the user.
-      renderedImage = await boundary.toImage(pixelRatio: 3.0);
-      final byteData = await renderedImage.toByteData(
+      fullImage = await boundary.toImage(pixelRatio: 3.0);
+
+      final rect = _cropRect!;
+      final source = Rect.fromLTWH(
+        rect.left * 3.0,
+        rect.top * 3.0,
+        rect.width * 3.0,
+        rect.height * 3.0,
+      );
+
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+
+      canvas.drawImageRect(
+        fullImage,
+        source,
+        Rect.fromLTWH(
+          0,
+          0,
+          source.width,
+          source.height,
+        ),
+        Paint()..filterQuality = FilterQuality.high,
+      );
+
+      final picture = recorder.endRecording();
+
+      croppedImage = await picture.toImage(
+        source.width.ceil(),
+        source.height.ceil(),
+      );
+
+      picture.dispose();
+
+      final data = await croppedImage.toByteData(
         format: ui.ImageByteFormat.png,
       );
-      if (byteData == null) {
-        throw Exception('Could not save the profile photo.');
+
+      if (data == null) {
+        throw Exception('Could not save profile photo.');
       }
 
       final output = File(
         '${Directory.systemTemp.path}/hapi_dp_${DateTime.now().microsecondsSinceEpoch}.png',
       );
+
       await output.writeAsBytes(
-        byteData.buffer.asUint8List(
-          byteData.offsetInBytes,
-          byteData.lengthInBytes,
+        data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
         ),
         flush: true,
       );
 
       if (!mounted) return;
+
       Navigator.of(context).pop(output);
     } catch (error) {
       if (!mounted) return;
+
       setState(() => _saving = false);
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(error.toString().replaceFirst('Exception: ', '')),
+          content: Text(
+            error.toString().replaceFirst('Exception: ', ''),
+          ),
         ),
       );
     } finally {
-      renderedImage?.dispose();
+      fullImage?.dispose();
+      croppedImage?.dispose();
     }
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: const Color(0xFF05070D),
-        appBar: AppBar(
-          backgroundColor: blueDark,
-          foregroundColor: Colors.white,
-          title: const Text(
-            'Adjust Profile Picture',
-            style: TextStyle(fontWeight: FontWeight.w900),
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'Reset zoom and position',
-              onPressed: _saving ? null : _resetZoom,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-          ],
-        ),
-        body: SafeArea(
-          child: Column(
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(18, 14, 18, 12),
-                child: Text(
-                  'Your full photo is shown first. The adjustment box follows your photo shape. Zoom or move it only if needed.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+  Widget _cropHandle(String edge, Rect rect) {
+    final horizontal = edge == 't' || edge == 'b';
+    final vertical = edge == 'l' || edge == 'r';
+
+    final position = switch (edge) {
+      't' => Offset(rect.center.dx, rect.top),
+      'b' => Offset(rect.center.dx, rect.bottom),
+      'l' => Offset(rect.left, rect.center.dy),
+      _ => Offset(rect.right, rect.center.dy),
+    };
+
+    return Positioned(
+      left: position.dx - (horizontal ? 26 : 12),
+      top: position.dy - (vertical ? 26 : 12),
+      width: horizontal ? 52 : 24,
+      height: vertical ? 52 : 24,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanUpdate: (details) {
+          _moveCrop(edge, details.delta);
+        },
+        child: Center(
+          child: Container(
+            width: horizontal ? 42 : 7,
+            height: vertical ? 42 : 7,
+            decoration: BoxDecoration(
+              color: aqua,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: Colors.white,
+                width: 1.5,
               ),
-              Expanded(
-                child: FutureBuilder<Size>(
-                  future: _imageSizeFuture,
-                  builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                      return const Center(
-                        child: Text(
-                          'Could not load this photo.',
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      );
-                    }
-                    if (!snapshot.hasData) {
-                      return const Center(
-                        child: CircularProgressIndicator(color: aqua),
-                      );
-                    }
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
-                    return LayoutBuilder(
-                      builder: (context, constraints) {
-                        final sourceSize = snapshot.data!;
-                        final aspect = sourceSize.width / sourceSize.height;
-                        final maxWidth = constraints.maxWidth - 36;
-                        final maxHeight = constraints.maxHeight - 36;
-                        double boxWidth = maxWidth;
-                        double boxHeight = boxWidth / aspect;
-                        if (boxHeight > maxHeight) {
-                          boxHeight = maxHeight;
-                          boxWidth = boxHeight * aspect;
-                        }
-                        boxWidth = boxWidth.clamp(1.0, maxWidth);
-                        boxHeight = boxHeight.clamp(1.0, maxHeight);
-                        _viewportSize = Size(boxWidth, boxHeight);
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF05070D),
+      appBar: AppBar(
+        backgroundColor: blueDark,
+        foregroundColor: Colors.white,
+        title: const Text(
+          'Adjust Profile Picture',
+          style: TextStyle(fontWeight: FontWeight.w900),
+        ),
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: FutureBuilder<Size>(
+                future: _imageSizeFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return const Center(
+                      child: Text(
+                        'Could not load photo.',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    );
+                  }
 
-                        return Center(
-                          child: RepaintBoundary(
-                            key: _cropKey,
-                            child: ClipRect(
-                              child: SizedBox(
-                                width: boxWidth,
-                                height: boxHeight,
-                                child: ColoredBox(
-                                  color: const Color(0xFF111827),
-                                  child: InteractiveViewer(
-                                    transformationController:
-                                        _transformController,
-                                    minScale: 1,
-                                    maxScale: 2,
-                                    panEnabled: true,
-                                    scaleEnabled: true,
-                                    boundaryMargin:
-                                        const EdgeInsets.all(120),
-                                    onInteractionUpdate: (_) {
-                                      final current =
-                                          _transformController.value
-                                              .getMaxScaleOnAxis();
-                                      setState(() {
-                                        _scale = current
-                                            .clamp(1.0, 2.0)
-                                            .toDouble();
-                                      });
-                                    },
-                                    child: SizedBox(
-                                      width: boxWidth,
-                                      height: boxHeight,
-                                      child: Image.file(
-                                        widget.imageFile,
-                                        fit: BoxFit.fill,
-                                        errorBuilder: (_, __, ___) =>
-                                            const Center(
-                                          child: Icon(
-                                            Icons.broken_image_rounded,
-                                            color: Colors.white,
-                                            size: 48,
+                  if (!snapshot.hasData) {
+                    return const Center(
+                      child: CircularProgressIndicator(color: aqua),
+                    );
+                  }
+
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      final source = snapshot.data!;
+                      final aspect = source.width / source.height;
+
+                      final maxWidth = constraints.maxWidth - 36;
+                      final maxHeight = constraints.maxHeight - 36;
+
+                      var width = maxWidth;
+                      var height = width / aspect;
+
+                      if (height > maxHeight) {
+                        height = maxHeight;
+                        width = height * aspect;
+                      }
+
+                      _boxSize = Size(width, height);
+                      _cropRect ??= Rect.fromLTWH(
+                        0,
+                        0,
+                        width,
+                        height,
+                      );
+
+                      final crop = _cropRect!;
+
+                      return Center(
+                        child: SizedBox(
+                          width: width,
+                          height: height,
+                          child: Stack(
+                            children: [
+                              RepaintBoundary(
+                                key: _photoKey,
+                                child: ClipRect(
+                                  child: SizedBox.expand(
+                                    child: ColoredBox(
+                                      color: const Color(0xFF111827),
+                                      child: InteractiveViewer(
+                                        transformationController:
+                                            _transformController,
+                                        minScale: 1,
+                                        maxScale: 2,
+                                        panEnabled: true,
+                                        scaleEnabled: true,
+                                        boundaryMargin:
+                                            const EdgeInsets.all(120),
+                                        child: SizedBox.expand(
+                                          child: Image.file(
+                                            widget.imageFile,
+                                            fit: BoxFit.fill,
                                           ),
                                         ),
                                       ),
@@ -3007,107 +3079,119 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
-                        );
-                      },
-                    );
-                  },
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-                child: Row(
-                  children: [
-                    IconButton(
-                      tooltip: 'Zoom out',
-                      onPressed: _saving || _scale <= 1
-                          ? null
-                          : () => _setZoom(_scale - 0.1),
-                      color: Colors.white,
-                      icon: const Icon(Icons.remove_circle_outline_rounded),
-                    ),
-                    Expanded(
-                      child: Slider(
-                        value: _scale.clamp(1.0, 2.0).toDouble(),
-                        min: 1,
-                        max: 2,
-                        divisions: 10,
-                        activeColor: aqua,
-                        inactiveColor: Colors.white24,
-                        onChanged: _saving ? null : _setZoom,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Zoom in',
-                      onPressed: _saving || _scale >= 2
-                          ? null
-                          : () => _setZoom(_scale + 0.1),
-                      color: Colors.white,
-                      icon: const Icon(Icons.add_circle_outline_rounded),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
-                child: Text(
-                  'Zoom: ${_scale.toStringAsFixed(1)}x  •  Drag to reposition',
-                  style: const TextStyle(
-                    color: aqua,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _saving
-                            ? null
-                            : () => Navigator.of(context).pop(),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: aqua),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        child: const Text('Cancel'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: _saving ? null : _saveCrop,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: aqua,
-                          foregroundColor: const Color(0xFF05070D),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        child: _saving
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.black,
+
+                              IgnorePointer(
+                                child: CustomPaint(
+                                  size: Size(width, height),
+                                  painter: _CropShadePainter(crop),
                                 ),
-                              )
-                            : const Text(
-                                'Save DP',
-                                style: TextStyle(fontWeight: FontWeight.w900),
                               ),
-                      ),
-                    ),
-                  ],
-                ),
+
+                              Positioned.fromRect(
+                                rect: crop,
+                                child: IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      border: Border.all(
+                                        color: aqua,
+                                        width: 2,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                              _cropHandle('t', crop),
+                              _cropHandle('b', crop),
+                              _cropHandle('l', crop),
+                              _cropHandle('r', crop),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
               ),
-            ],
-          ),
+            ),
+
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _saving
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: aqua),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: _saving ? null : _saveCrop,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: aqua,
+                        foregroundColor: const Color(0xFF05070D),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      child: _saving
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.black,
+                              ),
+                            )
+                          : const Text(
+                              'Save DP',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-      );
+      ),
+    );
+  }
 }
+
+class _CropShadePainter extends CustomPainter {
+  const _CropShadePainter(this.crop);
+
+  final Rect crop;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shade = Paint()
+      ..color = Colors.black.withValues(alpha: 0.58);
+
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRect(crop);
+
+    canvas.drawPath(path, shade);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CropShadePainter oldDelegate) {
+    return oldDelegate.crop != crop;
+  }
+}
+   
 
 class FriendPage extends StatefulWidget {
   const FriendPage({
