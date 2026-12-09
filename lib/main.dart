@@ -2800,7 +2800,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
       TransformationController();
   late final Future<Size> _imageSizeFuture = _readImageSize();
   double _scale = 1;
-  double _viewportSide = 0;
+  Size _viewportSize = Size.zero;
   bool _saving = false;
 
   Future<Size> _readImageSize() async {
@@ -2831,11 +2831,12 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
   }
 
   void _setZoom(double requestedScale) {
-    final target = requestedScale.clamp(1.0, 5.0).toDouble();
+    const maxZoom = 2.0;
+    final target = requestedScale.clamp(1.0, maxZoom).toDouble();
     final current = _transformController.value.getMaxScaleOnAxis();
-    if (current <= 0 || _viewportSide <= 0) return;
+    if (current <= 0 || _viewportSize == Size.zero) return;
     final factor = target / current;
-    final center = Offset(_viewportSide / 2, _viewportSide / 2);
+    final center = Offset(_viewportSize.width / 2, _viewportSize.height / 2);
     final next = Matrix4.identity()
       ..translateByDouble(center.dx, center.dy, 0.0, 1.0)
       ..scaleByDouble(factor, factor, 1.0, 1.0)
@@ -2857,7 +2858,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
         throw Exception('The photo preview is not ready.');
       }
 
-      // Capture exactly what the user sees inside the circular DP frame.
+      // Save the rectangular framing selected by the user.
       renderedImage = await boundary.toImage(pixelRatio: 3.0);
       final byteData = await renderedImage.toByteData(
         format: ui.ImageByteFormat.png,
@@ -2916,7 +2917,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(18, 14, 18, 12),
                 child: Text(
-                  'Your complete gallery photo is shown first. Zoom or move it only if you want to adjust your DP.',
+                  'Your full photo is shown first. The adjustment box follows your photo shape. Zoom or move it only if needed.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Colors.white,
@@ -2945,104 +2946,67 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
 
                     return LayoutBuilder(
                       builder: (context, constraints) {
-                        final availableSide =
-                            constraints.maxWidth < constraints.maxHeight
-                                ? constraints.maxWidth
-                                : constraints.maxHeight;
-                        final side = (availableSide - 36)
-                            .clamp(1.0, 10000.0)
-                            .toDouble();
-                        _viewportSide = side;
-
-                        // A rectangle whose diagonal is no larger than the
-                        // circle diameter fits completely inside the round DP.
-                        final safeSquare = side / 1.41421356237;
                         final sourceSize = snapshot.data!;
                         final aspect = sourceSize.width / sourceSize.height;
-                        double imageWidth;
-                        double imageHeight;
-                        if (aspect >= 1) {
-                          imageWidth = safeSquare;
-                          imageHeight = safeSquare / aspect;
-                        } else {
-                          imageHeight = safeSquare;
-                          imageWidth = safeSquare * aspect;
+                        final maxWidth = constraints.maxWidth - 36;
+                        final maxHeight = constraints.maxHeight - 36;
+                        double boxWidth = maxWidth;
+                        double boxHeight = boxWidth / aspect;
+                        if (boxHeight > maxHeight) {
+                          boxHeight = maxHeight;
+                          boxWidth = boxHeight * aspect;
                         }
+                        boxWidth = boxWidth.clamp(1.0, maxWidth);
+                        boxHeight = boxHeight.clamp(1.0, maxHeight);
+                        _viewportSize = Size(boxWidth, boxHeight);
 
                         return Center(
-                          child: SizedBox.square(
-                            dimension: side,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                RepaintBoundary(
-                                  key: _cropKey,
-                                  child: ClipOval(
-                                    child: ColoredBox(
-                                      color: const Color(0xFF111827),
-                                      child: InteractiveViewer(
-                                        transformationController:
-                                            _transformController,
-                                        minScale: 1,
-                                        maxScale: 5,
-                                        panEnabled: true,
-                                        scaleEnabled: true,
-                                        boundaryMargin:
-                                            const EdgeInsets.all(1000),
-                                        onInteractionUpdate: (_) {
-                                          final current =
-                                              _transformController.value
-                                                  .getMaxScaleOnAxis();
-                                          setState(() {
-                                            _scale = current
-                                                .clamp(1.0, 5.0)
-                                                .toDouble();
-                                          });
-                                        },
-                                        child: SizedBox.square(
-                                          dimension: side,
-                                          child: Center(
-                                            child: SizedBox(
-                                              width: imageWidth,
-                                              height: imageHeight,
-                                              child: Image.file(
-                                                widget.imageFile,
-                                                fit: BoxFit.fill,
-                                                errorBuilder: (_, __, ___) =>
-                                                    const Center(
-                                                  child: Icon(
-                                                    Icons.broken_image_rounded,
-                                                    color: Colors.white,
-                                                    size: 48,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
+                          child: RepaintBoundary(
+                            key: _cropKey,
+                            child: ClipRect(
+                              child: SizedBox(
+                                width: boxWidth,
+                                height: boxHeight,
+                                child: ColoredBox(
+                                  color: const Color(0xFF111827),
+                                  child: InteractiveViewer(
+                                    transformationController:
+                                        _transformController,
+                                    minScale: 1,
+                                    maxScale: 2,
+                                    panEnabled: true,
+                                    scaleEnabled: true,
+                                    boundaryMargin:
+                                        const EdgeInsets.all(120),
+                                    onInteractionUpdate: (_) {
+                                      final current =
+                                          _transformController.value
+                                              .getMaxScaleOnAxis();
+                                      setState(() {
+                                        _scale = current
+                                            .clamp(1.0, 2.0)
+                                            .toDouble();
+                                      });
+                                    },
+                                    child: SizedBox(
+                                      width: boxWidth,
+                                      height: boxHeight,
+                                      child: Image.file(
+                                        widget.imageFile,
+                                        fit: BoxFit.fill,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Center(
+                                          child: Icon(
+                                            Icons.broken_image_rounded,
+                                            color: Colors.white,
+                                            size: 48,
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
-                                IgnorePointer(
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: Colors.white,
-                                        width: 3,
-                                      ),
-                                      boxShadow: const [
-                                        BoxShadow(
-                                          color: Colors.black45,
-                                          blurRadius: 8,
-                                          spreadRadius: 1,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                           ),
                         );
@@ -3059,16 +3023,16 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
                       tooltip: 'Zoom out',
                       onPressed: _saving || _scale <= 1
                           ? null
-                          : () => _setZoom(_scale - 0.25),
+                          : () => _setZoom(_scale - 0.1),
                       color: Colors.white,
                       icon: const Icon(Icons.remove_circle_outline_rounded),
                     ),
                     Expanded(
                       child: Slider(
-                        value: _scale.clamp(1.0, 5.0).toDouble(),
+                        value: _scale.clamp(1.0, 2.0).toDouble(),
                         min: 1,
-                        max: 5,
-                        divisions: 16,
+                        max: 2,
+                        divisions: 10,
                         activeColor: aqua,
                         inactiveColor: Colors.white24,
                         onChanged: _saving ? null : _setZoom,
@@ -3076,9 +3040,9 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
                     ),
                     IconButton(
                       tooltip: 'Zoom in',
-                      onPressed: _saving || _scale >= 5
+                      onPressed: _saving || _scale >= 2
                           ? null
-                          : () => _setZoom(_scale + 0.25),
+                          : () => _setZoom(_scale + 0.1),
                       color: Colors.white,
                       icon: const Icon(Icons.add_circle_outline_rounded),
                     ),
@@ -3107,28 +3071,33 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.white,
                           side: const BorderSide(color: aqua),
-                          padding: const EdgeInsets.symmetric(vertical: 15),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
                         ),
-                        child: const Text(
-                          'CANCEL',
-                          style: TextStyle(fontWeight: FontWeight.w900),
-                        ),
+                        child: const Text('Cancel'),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: FilledButton.icon(
+                      child: ElevatedButton(
                         onPressed: _saving ? null : _saveCrop,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: blueMid,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 15),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: aqua,
+                          foregroundColor: const Color(0xFF05070D),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
                         ),
-                        icon: const Icon(Icons.check_circle_rounded),
-                        label: const Text(
-                          'SAVE DP',
-                          style: TextStyle(fontWeight: FontWeight.w900),
-                        ),
+                        child: _saving
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.black,
+                                ),
+                              )
+                            : const Text(
+                                'Save DP',
+                                style: TextStyle(fontWeight: FontWeight.w900),
+                              ),
                       ),
                     ),
                   ],
@@ -3139,7 +3108,6 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
         ),
       );
 }
-
 
 class FriendPage extends StatefulWidget {
   const FriendPage({
