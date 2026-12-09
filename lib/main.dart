@@ -2788,8 +2788,6 @@ class _EditHapiProfilePageState extends State<EditHapiProfilePage> {
 // FULL-SCREEN DP EDITOR - shows the complete original photo before user zoom/crop.
 
  
-// FULL-SCREEN DP EDITOR - preserves the original photo aspect ratio.
-
 class DpCropEditorPage extends StatefulWidget {
   const DpCropEditorPage({super.key, required this.imageFile});
 
@@ -2800,13 +2798,11 @@ class DpCropEditorPage extends StatefulWidget {
 }
 
 class _DpCropEditorPageState extends State<DpCropEditorPage> {
-  final GlobalKey _photoKey = GlobalKey();
   final TransformationController _transformController =
       TransformationController();
 
   late final Future<Size> _imageSizeFuture = _readImageSize();
 
-  // The same decoded image is used for both measuring and displaying.
   ui.Image? _decodedImage;
 
   Rect? _cropRect;
@@ -2820,7 +2816,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
     try {
       final frame = await codec.getNextFrame();
 
-      // Keep this exact decoded image for the preview.
+      // Keep the decoded image for both preview and final cropping.
       _decodedImage = frame.image;
 
       return Size(
@@ -2866,54 +2862,77 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
   }
 
   Future<void> _saveCrop() async {
-    if (_saving || _cropRect == null) return;
+    if (_saving || _cropRect == null || _decodedImage == null) return;
 
     setState(() => _saving = true);
 
-    ui.Image? fullImage;
     ui.Image? croppedImage;
 
     try {
-      final boundary = _photoKey.currentContext?.findRenderObject()
-          as RenderRepaintBoundary?;
+      final image = _decodedImage!;
+      final rect = _cropRect!;
 
-      if (boundary == null || !boundary.hasSize) {
-        throw Exception('Photo preview is not ready.');
+      // Convert the crop rectangle from screen coordinates
+      // back into the original image coordinates.
+      final sceneTopLeft = _transformController.toScene(
+        Offset(rect.left, rect.top),
+      );
+
+      final sceneBottomRight = _transformController.toScene(
+        Offset(rect.right, rect.bottom),
+      );
+
+      final scaleX = image.width / _boxSize.width;
+      final scaleY = image.height / _boxSize.height;
+
+      final imageBounds = Rect.fromLTWH(
+        0,
+        0,
+        image.width.toDouble(),
+        image.height.toDouble(),
+      );
+
+      final requestedSource = Rect.fromLTRB(
+        sceneTopLeft.dx * scaleX,
+        sceneTopLeft.dy * scaleY,
+        sceneBottomRight.dx * scaleX,
+        sceneBottomRight.dy * scaleY,
+      );
+
+      final source = requestedSource.intersect(imageBounds);
+
+      if (source.width < 1 || source.height < 1) {
+        throw Exception('Invalid crop area. Please adjust the photo again.');
       }
 
-      fullImage = await boundary.toImage(pixelRatio: 3.0);
-
-      final rect = _cropRect!;
-      final source = Rect.fromLTWH(
-        rect.left * 3.0,
-        rect.top * 3.0,
-        rect.width * 3.0,
-        rect.height * 3.0,
-      );
+      final outputWidth = source.width.ceil();
+      final outputHeight = source.height.ceil();
 
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
 
       canvas.drawImageRect(
-        fullImage,
+        image,
         source,
         Rect.fromLTWH(
           0,
           0,
-          source.width,
-          source.height,
+          outputWidth.toDouble(),
+          outputHeight.toDouble(),
         ),
         Paint()..filterQuality = FilterQuality.high,
       );
 
       final picture = recorder.endRecording();
 
-      croppedImage = await picture.toImage(
-        source.width.ceil(),
-        source.height.ceil(),
-      );
-
-      picture.dispose();
+      try {
+        croppedImage = await picture.toImage(
+          outputWidth,
+          outputHeight,
+        );
+      } finally {
+        picture.dispose();
+      }
 
       final data = await croppedImage.toByteData(
         format: ui.ImageByteFormat.png,
@@ -2951,7 +2970,6 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
         ),
       );
     } finally {
-      fullImage?.dispose();
       croppedImage?.dispose();
     }
   }
@@ -3046,6 +3064,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
                       }
 
                       _boxSize = Size(width, height);
+
                       _cropRect ??= Rect.fromLTWH(
                         0,
                         0,
@@ -3061,28 +3080,25 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
                           height: height,
                           child: Stack(
                             children: [
-                              RepaintBoundary(
-                                key: _photoKey,
-                                child: ClipRect(
-                                  child: SizedBox.expand(
-                                    child: ColoredBox(
-                                      color: const Color(0xFF111827),
-                                      child: InteractiveViewer(
-                                        transformationController:
-                                            _transformController,
-                                        minScale: 1,
-                                        maxScale: 2,
-                                        panEnabled: true,
-                                        scaleEnabled: true,
-                                        boundaryMargin:
-                                            const EdgeInsets.all(120),
-                                        child: SizedBox.expand(
-                                          child: RawImage(
-                                            image: _decodedImage,
-                                            fit: BoxFit.fill,
-                                            filterQuality:
-                                                FilterQuality.high,
-                                          ),
+                              ClipRect(
+                                child: SizedBox.expand(
+                                  child: ColoredBox(
+                                    color: const Color(0xFF111827),
+                                    child: InteractiveViewer(
+                                      transformationController:
+                                          _transformController,
+                                      minScale: 1,
+                                      maxScale: 2,
+                                      panEnabled: true,
+                                      scaleEnabled: true,
+                                      boundaryMargin:
+                                          const EdgeInsets.all(120),
+                                      child: SizedBox.expand(
+                                        child: RawImage(
+                                          image: _decodedImage,
+                                          fit: BoxFit.fill,
+                                          filterQuality:
+                                              FilterQuality.high,
                                         ),
                                       ),
                                     ),
@@ -3177,6 +3193,9 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
     );
   }
 }
+
+
+                      
 
 class _CropShadePainter extends CustomPainter {
   const _CropShadePainter(this.crop);
