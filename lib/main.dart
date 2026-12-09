@@ -1683,53 +1683,101 @@ void initState() {
   }
 
   Future<void> _uploadAndSaveProfilePhoto(File cropped) async {
-    try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) throw Exception('Please sign in again.');
-
-      final request = http.MultipartRequest(
-        'POST',
-        Uri.parse('https://api.cloudinary.com/v1_1/il3mz1rq/image/upload'),
-      )..fields['upload_preset'] = 'hapi_tash_dp';
-      request.files.add(await http.MultipartFile.fromPath('file', cropped.path));
-
-      final streamed = await request.send();
-      final response = await http.Response.fromStream(streamed);
-      final Map<String, dynamic> uploadData =
-          jsonDecode(response.body) as Map<String, dynamic>;
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        final message = uploadData['error'] is Map
-            ? uploadData['error']['message']?.toString()
-            : null;
-        throw Exception(message ?? 'Cloudinary upload failed. Please try again.');
-      }
-
-      final uploadedUrl = uploadData['secure_url']?.toString();
-      if (uploadedUrl == null || !uploadedUrl.startsWith('https://')) {
-        throw Exception('Cloudinary did not return a secure image URL.');
-      }
-
-      final savedProfile = await ProfileApi.updateMyProfile(
-        fields: {'photoUrl': uploadedUrl},
-      );
-      final savedUrl = (savedProfile['photo_url'] ??
-              savedProfile['photoUrl'] ?? uploadedUrl)
-          .toString();
-      if (!mounted) return;
-      setState(() {
-        photoUrl = savedUrl;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profile photo saved successfully.')),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not update profile photo: $error')),
-      );
-      rethrow;
+  try {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw Exception('Please sign in again.');
     }
+
+    // Upload the newly cropped image to Cloudinary.
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse(
+        'https://api.cloudinary.com/v1_1/il3mz1rq/image/upload',
+      ),
+    )..fields['upload_preset'] = 'hapi_tash_dp';
+
+    request.files.add(
+      await http.MultipartFile.fromPath('file', cropped.path),
+    );
+
+    final streamed = await request.send();
+    final response = await http.Response.fromStream(streamed);
+
+    final Map<String, dynamic> uploadData =
+        jsonDecode(response.body) as Map<String, dynamic>;
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final message = uploadData['error'] is Map
+          ? uploadData['error']['message']?.toString()
+          : null;
+
+      throw Exception(
+        message ?? 'Cloudinary upload failed. Please try again.',
+      );
+    }
+
+    final uploadedUrl = uploadData['secure_url']?.toString();
+
+    if (uploadedUrl == null ||
+        !uploadedUrl.startsWith('https://')) {
+      throw Exception(
+        'Cloudinary did not return a secure image URL.',
+      );
+    }
+
+    // Save the new URL to the backend.
+    final savedProfile = await ProfileApi.updateMyProfile(
+      fields: {
+        'photoUrl': uploadedUrl,
+      },
+    );
+
+    // Confirm that the backend returned the newly uploaded photo.
+    final serverUrl = (
+      savedProfile['photo_url'] ??
+      savedProfile['photoUrl'] ??
+      ''
+    ).toString();
+
+    if (serverUrl != uploadedUrl) {
+      throw Exception(
+        'New DP was uploaded, but the server did not confirm the updated photo. Please try again.',
+      );
+    }
+
+    // Keep the latest photo URL in the local profile cache.
+    final updatedProfile = Map<String, dynamic>.from(savedProfile);
+    updatedProfile['photo_url'] = uploadedUrl;
+
+    await ProfileApi.cacheMyProfile(updatedProfile);
+
+    if (!mounted) return;
+
+    // Immediately update the visible profile DP.
+    setState(() {
+      photoUrl = uploadedUrl;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Profile photo saved successfully.'),
+      ),
+    );
+  } catch (error) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Could not update profile photo: $error',
+        ),
+      ),
+    );
+
+    rethrow;
   }
+}
 
   void _openEdit() async {
     final result = await Navigator.of(context).push<ProfileEditResult>(
