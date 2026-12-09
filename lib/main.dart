@@ -2818,7 +2818,7 @@ class _DpCropEditorPageState extends State<DpCropEditorPage> {
     if (current <= 0) return;
     final factor = target / current;
     final next = Matrix4.copy(_transformController.value)
-      ..scaleByDouble(factor, factor, 1.0);
+      ..scaleByDouble(factor, factor, 1.0, 1.0);
     _transformController.value = next;
     setState(() => _scale = target);
   }
