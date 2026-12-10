@@ -982,49 +982,51 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
   }
 
   void _openRoomProfile() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const _RoomProfilePage()));
+    final room = _room ?? <String, dynamic>{};
+    final roomPhoto = (room['room_photo_url'] ?? room['owner_photo_url'] ?? '').toString();
+    final roomName = (room['room_name'] ?? 'Room').toString();
+    Navigator.push(context, MaterialPageRoute(builder: (_) => _RoomProfilePage(
+      room: Map<String, dynamic>.from(room),
+      roomId: widget.roomId,
+      roomPhoto: roomPhoto,
+      roomName: roomName,
+      members: _members,
+    )));
   }
 
-  Widget _roomDpGrid(List<Map<String, dynamic>> members, String fallbackPhoto) {
-    return SizedBox(
-      width: 58,
-      height: 58,
-      child: GridView.builder(
-        padding: EdgeInsets.zero,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: 4,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          crossAxisSpacing: 2,
-          mainAxisSpacing: 2,
-        ),
-        itemBuilder: (context, index) {
-          final memberPhoto = index < members.length
-              ? (members[index]['photo_url'] ?? '').toString()
-              : '';
-          final photo = memberPhoto.isNotEmpty
-              ? memberPhoto
-              : (index == 0 ? fallbackPhoto : '');
-          return InkWell(
-            onTap: _openRoomProfile,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(5),
-              child: photo.isNotEmpty
-                  ? Image.network(
-                      photo,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const ColoredBox(
-                        color: Color(0xFF283C91),
-                        child: Icon(Icons.person_rounded, color: Colors.white, size: 15),
-                      ),
-                    )
-                  : const ColoredBox(
+  Widget _roomDpGrid(String photoUrl) {
+    return InkWell(
+      onTap: _openRoomProfile,
+      borderRadius: BorderRadius.circular(9),
+      child: SizedBox(
+        width: 58,
+        height: 58,
+        child: GridView.builder(
+          padding: EdgeInsets.zero,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 4,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 2,
+            mainAxisSpacing: 2,
+          ),
+          itemBuilder: (context, index) => ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: photoUrl.isNotEmpty
+                ? Image.network(
+                    photoUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const ColoredBox(
                       color: Color(0xFF283C91),
-                      child: Icon(Icons.person_rounded, color: Colors.white, size: 15),
+                      child: Icon(Icons.home_rounded, color: Colors.white, size: 15),
                     ),
-            ),
-          );
-        },
+                  )
+                : const ColoredBox(
+                    color: Color(0xFF283C91),
+                    child: Icon(Icons.home_rounded, color: Colors.white, size: 15),
+                  ),
+          ),
+        ),
       ),
     );
   }
@@ -1052,8 +1054,9 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
     for (final member in members) {
       if (member['is_me'] == true || member['is_me'] == 1) { me = member; break; }
     }
-    final myName = (_myProfile?['name'] ?? me?['name'] ?? _room!['owner_name'] ?? 'Player').toString();
+    final roomName = (_room!['room_name'] ?? 'Room').toString();
     final roomPhoto = (_room!['room_photo_url'] ?? _room!['owner_photo_url'] ?? '').toString();
+    final roomPublicId = (_room!['room_id'] ?? widget.roomId).toString();
     final myId = (_myProfile?['public_id'] ?? me?['public_id'] ?? _room!['owner_public_id'] ?? '').toString();
     final isMember = _room!['is_member'] == true || _room!['is_member'] == 1 || me != null;
     final isOwner = me?['is_owner'] == true || me?['is_owner'] == 1 || (_room!['owner_public_id']?.toString() == myId);
@@ -1069,16 +1072,16 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
                 margin: const EdgeInsets.only(left: 0, right: 12), padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
                 decoration: BoxDecoration(color: const Color(0xB5090D3D), border: Border.all(color: const Color(0xFF12BFFF), width: 3), borderRadius: const BorderRadius.only(topRight: Radius.circular(48), bottomRight: Radius.circular(48)), boxShadow: const [BoxShadow(color: Color(0x8820BFFF), blurRadius: 13)]),
                 child: Row(children: [
-                  _roomDpGrid(members, roomPhoto),
+                  _roomDpGrid(roomPhoto),
                   const SizedBox(width: 10),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    InkWell(
-                      onTap: _openRoomProfile,
-                      child: Text(myName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
-                    ),
-                    const SizedBox(height: 4),
-                    Text('ID: $myId', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
-                  ])),
+                  Expanded(child: InkWell(
+                    onTap: _openRoomProfile,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                      Text(roomName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 4),
+                      Text('ID: $roomPublicId', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                    ]),
+                  )),
                   const SizedBox(width: 8),
                   InkWell(onTap: isMember ? null : _joinRoom, borderRadius: BorderRadius.circular(28), child: Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF21D9FF), Color(0xFF0878F9)]), borderRadius: BorderRadius.circular(28), border: Border.all(color: Colors.white70)), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(isMember ? Icons.check_circle : Icons.person_add_alt_1, color: Colors.white, size: 18), const SizedBox(width: 5), Text(isMember ? 'Joined' : 'Join', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12))]))),
                 ]),
@@ -1093,11 +1096,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
               children: [
                 ...members.take(5).map((m) => Padding(
                   padding: const EdgeInsets.only(left: 6),
-                  child: InkWell(
-                    onTap: _openRoomProfile,
-                    borderRadius: BorderRadius.circular(30),
-                    child: _MemberAvatar(member: m, radius: 21),
-                  ),
+                  child: _MemberAvatar(member: m, radius: 21),
                 )),
                 const SizedBox(width: 8),
                 InkWell(onTap: _showMembers, borderRadius: BorderRadius.circular(30),
@@ -1173,7 +1172,19 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
 }
 
 class _RoomProfilePage extends StatefulWidget {
-  const _RoomProfilePage();
+  final Map<String, dynamic> room;
+  final String roomId;
+  final String roomPhoto;
+  final String roomName;
+  final List<Map<String, dynamic>> members;
+
+  const _RoomProfilePage({
+    required this.room,
+    required this.roomId,
+    required this.roomPhoto,
+    required this.roomName,
+    required this.members,
+  });
 
   @override
   State<_RoomProfilePage> createState() => _RoomProfilePageState();
@@ -1182,75 +1193,215 @@ class _RoomProfilePage extends StatefulWidget {
 class _RoomProfilePageState extends State<_RoomProfilePage> {
   int _selectedTab = 0;
 
+  Widget _panel({required Widget child}) => Container(
+    margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: const Color(0xFF11283A),
+      borderRadius: BorderRadius.circular(9),
+      border: Border.all(color: const Color(0xFF183B51), width: 1),
+    ),
+    child: child,
+  );
+
+  Widget _roomPhotoGrid() => SizedBox(
+    width: 116,
+    height: 116,
+    child: GridView.builder(
+      padding: EdgeInsets.zero,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: 4,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 3,
+        mainAxisSpacing: 3,
+      ),
+      itemBuilder: (context, index) => ClipRRect(
+        borderRadius: BorderRadius.circular(7),
+        child: widget.roomPhoto.isNotEmpty
+            ? Image.network(widget.roomPhoto, fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const ColoredBox(
+                  color: Color(0xFF24445B),
+                  child: Icon(Icons.home_rounded, color: Colors.white70),
+                ))
+            : const ColoredBox(
+                color: Color(0xFF24445B),
+                child: Icon(Icons.home_rounded, color: Colors.white70),
+              ),
+      ),
+    ),
+  );
+
+  Widget _aboutContent() {
+    final description = (widget.room['description'] ?? '').toString().trim();
+    final language = (widget.room['language'] ?? widget.room['room_language'] ?? 'Select Language').toString();
+    final leader = (widget.room['owner_name'] ?? '—').toString();
+    final crewCount = widget.members.length;
+    final totalCount = widget.room['player_count'] ?? crewCount;
+
+    return ListView(
+      padding: const EdgeInsets.only(top: 8, bottom: 18),
+      children: [
+        _panel(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                flex: 5,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Expanded(child: Text('ID: ${widget.roomId}', maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xFF91B6CE), fontSize: 14, fontWeight: FontWeight.w900))),
+                      const Icon(Icons.copy_rounded, color: Color(0xFF35A9F5), size: 22),
+                    ]),
+                    const SizedBox(height: 12),
+                    Center(child: _roomPhotoGrid()),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(width: 1, height: 145, color: const Color(0xFF24485D)),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 6,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(widget.roomName, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF287EB9),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(language, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        _panel(
+          child: Row(children: [
+            const Expanded(child: Text('Room Level', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900))),
+            const SizedBox(width: 12),
+            Expanded(flex: 2, child: Column(children: [
+              const Text('Level —', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w800, fontSize: 12)),
+              const SizedBox(height: 7),
+              ClipRRect(borderRadius: BorderRadius.circular(10), child: const LinearProgressIndicator(
+                value: 0, minHeight: 12, backgroundColor: Color(0xFF071A27),
+                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF45D64B)),
+              )),
+            ])),
+          ]),
+        ),
+        _panel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Description', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 15),
+            Text(description.isEmpty ? 'No description yet.' : description,
+              style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.45, fontWeight: FontWeight.w600)),
+          ]),
+        ),
+        _panel(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Room Community', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 18),
+            Row(children: [
+              _summaryCell('Crew', '$crewCount'),
+              const SizedBox(width: 7),
+              _summaryCell('Leader', leader),
+              const SizedBox(width: 7),
+              _summaryCell('Counting', '$totalCount'),
+            ]),
+          ]),
+        ),
+      ],
+    );
+  }
+
+  Widget _summaryCell(String title, String value) => Expanded(
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 88),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 12),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+          colors: [Color(0xFF132E43), Color(0xFF174A70)]),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Color(0xFF91B6CE), fontSize: 13, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 12),
+        Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900)),
+      ]),
+    ),
+  );
+
+  Widget _emptyTab(String message) => Center(
+    child: Text(message, textAlign: TextAlign.center,
+      style: const TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w700)),
+  );
+
   @override
   Widget build(BuildContext context) {
     const tabs = ['About', 'Crew', 'Moments'];
     return Scaffold(
-      backgroundColor: const Color(0xFF050A45),
-      body: Stack(
-        children: [
-          const Positioned.fill(child: CustomPaint(painter: _RoomStarPainter())),
-          SafeArea(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xCC101653),
-                            border: Border.all(color: const Color(0xFF20B9D2), width: 1.5),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            children: List.generate(tabs.length, (index) {
-                              final selected = _selectedTab == index;
-                              return Expanded(
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(9),
-                                  onTap: () => setState(() => _selectedTab = index),
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 160),
-                                    height: 48,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: selected ? const Color(0xFF075B9F) : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(9),
-                                    ),
-                                    child: Text(
-                                      tabs[index],
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: selected ? Colors.white : const Color(0xFF35C9E8),
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        tooltip: 'Close',
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.close_rounded, color: Color(0xFF35C9E8), size: 32),
-                      ),
-                    ],
-                  ),
+      backgroundColor: const Color(0xFF0B1B22),
+      body: SafeArea(
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(5, 8, 5, 10),
+            child: Row(children: [
+              Expanded(child: Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF102638),
+                  border: Border.all(color: const Color(0xFF164D69)),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                const Expanded(child: SizedBox.expand()),
-              ],
-            ),
+                child: Row(children: List.generate(tabs.length, (index) {
+                  final selected = _selectedTab == index;
+                  return Expanded(child: InkWell(
+                    onTap: () => setState(() => _selectedTab = index),
+                    borderRadius: BorderRadius.circular(6),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      height: 48,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: selected ? const Color(0xFF174E70) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(tabs[index], style: TextStyle(
+                        color: selected ? Colors.white : const Color(0xFF398CC4),
+                        fontSize: 14, fontWeight: FontWeight.w900,
+                      )),
+                    ),
+                  ));
+                })),
+              )),
+              IconButton(onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close_rounded, color: Color(0xFF35A9F5), size: 31)),
+            ]),
           ),
-        ],
+          Expanded(child: IndexedStack(
+            index: _selectedTab,
+            children: [
+              _aboutContent(),
+              _emptyTab('Crew members will appear here.'),
+              _emptyTab('Room moments will appear here.'),
+            ],
+          )),
+        ]),
       ),
     );
   }
