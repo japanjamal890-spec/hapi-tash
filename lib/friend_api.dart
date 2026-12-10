@@ -237,6 +237,27 @@ class FriendApi {
     );
   }
 
+  // Save owner-editable Room Profile fields permanently on the Worker.
+  static Future<Map<String, dynamic>> updateRoomSettings({
+    required String roomId,
+    String? roomName,
+    List<String>? languages,
+    String? clubName,
+    String? roomPhotoUrl,
+  }) {
+    return _request(
+      'PATCH',
+      '/rooms/settings',
+      body: {
+        'roomId': roomId,
+        if (roomName != null) 'roomName': roomName,
+        if (languages != null) 'languages': languages,
+        if (clubName != null) 'clubName': clubName,
+        if (roomPhotoUrl != null) 'roomPhotoUrl': roomPhotoUrl,
+      },
+    );
+  }
+
   // =========================
   // PRIVATE MESSAGING SYSTEM
   // =========================
