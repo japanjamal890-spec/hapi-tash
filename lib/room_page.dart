@@ -1353,20 +1353,140 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
     final ownerPublicId = (widget.room['owner_public_id'] ?? '').toString();
     final crewCount = widget.members.length;
     final totalCount = widget.room['player_count'] ?? crewCount;
-    return ListView(padding: const EdgeInsets.only(top: 8, bottom: 18), children: [
-      _panel(child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        Expanded(flex: 5, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [Expanded(child: Text(ownerPublicId.isEmpty ? 'Public ID unavailable' : 'ID: $ownerPublicId', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF91B6CE), fontSize: 14, fontWeight: FontWeight.w900))),
-            IconButton(tooltip: 'Copy Public ID', onPressed: ownerPublicId.isEmpty ? null : () { Clipboard.setData(ClipboardData(text: ownerPublicId)); _notice('Public ID copied'); }, icon: const Icon(Icons.copy_rounded, color: Color(0xFF35A9F5), size: 20))]),
-          const SizedBox(height: 12), Center(child: Stack(clipBehavior: Clip.none, children: [_roomPhotoGrid(), if (widget.isOwner) Positioned(right: -7, bottom: -7, child: Material(color: const Color(0xFF35A9F5), shape: const CircleBorder(), child: IconButton(visualDensity: VisualDensity.compact, constraints: const BoxConstraints.tightFor(width: 32, height: 32), padding: EdgeInsets.zero, onPressed: _saving ? null : _pickRoomPhoto, icon: const Icon(Icons.edit_rounded, color: Colors.white, size: 16))))]))]),
-        const SizedBox(width: 12), Container(width: 1, height: 145, color: const Color(0xFF24485D)), const SizedBox(width: 12),
-        Expanded(flex: 6, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: Text(_roomName, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900))),
-            if (widget.isOwner) IconButton(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(width: 28, height: 28), onPressed: _saving ? null : () => _editText(title: 'Room Name', initial: _roomName, maxLength: 30, onSave: (value) => _saveRoomSettings(roomName: value)), icon: const Icon(Icons.edit_rounded, color: Color(0xFF35A9F5), size: 17))]),
-          const SizedBox(height: 12), InkWell(onTap: widget.isOwner && !_saving ? _chooseLanguages : null, child: Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9), decoration: BoxDecoration(color: const Color(0xFF287EB9), borderRadius: BorderRadius.circular(7)),
-            child: Row(children: [Expanded(child: Text(_selectedLanguages.isEmpty ? 'No language selected' : _selectedLanguages.join(' • '), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12))), if (widget.isOwner) const Icon(Icons.edit_rounded, color: Colors.white, size: 16)]))),
-        ])),
-      ])),
+    return ListView(
+      padding: const EdgeInsets.only(top: 8, bottom: 18),
+      children: [
+      _panel(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              flex: 5,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          ownerPublicId.isEmpty ? 'Public ID unavailable' : 'ID: $ownerPublicId',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF91B6CE),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Copy Public ID',
+                        onPressed: ownerPublicId.isEmpty
+                            ? null
+                            : () {
+                                Clipboard.setData(ClipboardData(text: ownerPublicId));
+                                _notice('Public ID copied');
+                              },
+                        icon: const Icon(Icons.copy_rounded, color: Color(0xFF35A9F5), size: 20),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Center(
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        _roomPhotoGrid(),
+                        if (widget.isOwner)
+                          Positioned(
+                            right: -7,
+                            bottom: -7,
+                            child: Material(
+                              color: const Color(0xFF35A9F5),
+                              shape: const CircleBorder(),
+                              child: IconButton(
+                                visualDensity: VisualDensity.compact,
+                                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                                padding: EdgeInsets.zero,
+                                onPressed: _saving ? null : _pickRoomPhoto,
+                                icon: const Icon(Icons.edit_rounded, color: Colors.white, size: 16),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Container(width: 1, height: 145, color: const Color(0xFF24485D)),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 6,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _roomName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                      if (widget.isOwner)
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                          onPressed: _saving
+                              ? null
+                              : () => _editText(
+                                    title: 'Room Name',
+                                    initial: _roomName,
+                                    maxLength: 30,
+                                    onSave: (value) => _saveRoomSettings(roomName: value),
+                                  ),
+                          icon: const Icon(Icons.edit_rounded, color: Color(0xFF35A9F5), size: 17),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  InkWell(
+                    onTap: widget.isOwner && !_saving ? _chooseLanguages : null,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF287EB9),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _selectedLanguages.isEmpty ? 'No language selected' : _selectedLanguages.join(' • '),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12),
+                            ),
+                          ),
+                          if (widget.isOwner)
+                            const Icon(Icons.edit_rounded, color: Colors.white, size: 16),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
       _panel(child: Row(children: [const Expanded(child: Text('Room Level', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900))), const SizedBox(width: 12), Expanded(flex: 2, child: Column(children: [const Text('Level —', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w800, fontSize: 12)), const SizedBox(height: 7), ClipRRect(borderRadius: BorderRadius.circular(10), child: const LinearProgressIndicator(value: 0, minHeight: 12, backgroundColor: Color(0xFF071A27), valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF45D64B))))]))])),
       _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [const Expanded(child: Text('Description', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900))), if (widget.isOwner) IconButton(onPressed: () => _editText(title: 'Description', initial: _description, maxLength: 300, onSave: _saveDescription), icon: const Icon(Icons.edit_rounded, color: Color(0xFF35A9F5), size: 18))]), const SizedBox(height: 8), Text(_description.isEmpty ? 'No description yet.' : _description, style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.45, fontWeight: FontWeight.w600))])),
       _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Room Community', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900)), const SizedBox(height: 12),
