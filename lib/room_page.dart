@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'friend_api.dart';
 
 const Color _roomBlue = Color(0xFF075B9F);
@@ -998,34 +999,27 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
     return InkWell(
       onTap: _openRoomProfile,
       borderRadius: BorderRadius.circular(9),
-      child: SizedBox(
+      child: Container(
         width: 58,
         height: 58,
-        child: GridView.builder(
-          padding: EdgeInsets.zero,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: 4,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 2,
-            mainAxisSpacing: 2,
-          ),
-          itemBuilder: (context, index) => ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: photoUrl.isNotEmpty
-                ? Image.network(
-                    photoUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const ColoredBox(
-                      color: Color(0xFF283C91),
-                      child: Icon(Icons.home_rounded, color: Colors.white, size: 15),
-                    ),
-                  )
-                : const ColoredBox(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFD166),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: const Color(0xFF35C9E8), width: 1.5),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: photoUrl.isNotEmpty
+              ? Image.network(photoUrl, fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const ColoredBox(
                     color: Color(0xFF283C91),
-                    child: Icon(Icons.home_rounded, color: Colors.white, size: 15),
-                  ),
-          ),
+                    child: Icon(Icons.home_rounded, color: Colors.white, size: 27),
+                  ))
+              : const ColoredBox(
+                  color: Color(0xFF283C91),
+                  child: Icon(Icons.home_rounded, color: Colors.white, size: 27),
+                ),
         ),
       ),
     );
@@ -1056,7 +1050,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
     }
     final roomName = (_room!['room_name'] ?? 'Room').toString();
     final roomPhoto = (_room!['room_photo_url'] ?? _room!['owner_photo_url'] ?? '').toString();
-    final roomPublicId = (_room!['room_id'] ?? widget.roomId).toString();
+    final roomPublicId = (_room!['owner_public_id'] ?? '').toString();
     final myId = (_myProfile?['public_id'] ?? me?['public_id'] ?? _room!['owner_public_id'] ?? '').toString();
     final isMember = _room!['is_member'] == true || _room!['is_member'] == 1 || me != null;
     final isOwner = me?['is_owner'] == true || me?['is_owner'] == 1 || (_room!['owner_public_id']?.toString() == myId);
@@ -1204,31 +1198,28 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
     child: child,
   );
 
-  Widget _roomPhotoGrid() => SizedBox(
+  Widget _roomPhotoGrid() => Container(
     width: 116,
     height: 116,
-    child: GridView.builder(
-      padding: EdgeInsets.zero,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: 4,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 3,
-        mainAxisSpacing: 3,
-      ),
-      itemBuilder: (context, index) => ClipRRect(
-        borderRadius: BorderRadius.circular(7),
-        child: widget.roomPhoto.isNotEmpty
-            ? Image.network(widget.roomPhoto, fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const ColoredBox(
-                  color: Color(0xFF24445B),
-                  child: Icon(Icons.home_rounded, color: Colors.white70),
-                ))
-            : const ColoredBox(
+    padding: const EdgeInsets.all(4),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFD166),
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: const Color(0xFF35C9E8), width: 2),
+      boxShadow: const [BoxShadow(color: Color(0x5535C9E8), blurRadius: 12)],
+    ),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: widget.roomPhoto.isNotEmpty
+          ? Image.network(widget.roomPhoto, fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const ColoredBox(
                 color: Color(0xFF24445B),
-                child: Icon(Icons.home_rounded, color: Colors.white70),
-              ),
-      ),
+                child: Icon(Icons.home_rounded, color: Colors.white70, size: 42),
+              ))
+          : const ColoredBox(
+              color: Color(0xFF24445B),
+              child: Icon(Icons.home_rounded, color: Colors.white70, size: 42),
+            ),
     ),
   );
 
@@ -1236,6 +1227,7 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
     final description = (widget.room['description'] ?? '').toString().trim();
     final language = (widget.room['language'] ?? widget.room['room_language'] ?? 'Select Language').toString();
     final leader = (widget.room['owner_name'] ?? '—').toString();
+    final ownerPublicId = (widget.room['owner_public_id'] ?? '').toString();
     final crewCount = widget.members.length;
     final totalCount = widget.room['player_count'] ?? crewCount;
 
@@ -1252,13 +1244,32 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(children: [
-                      Expanded(child: Text('ID: ${widget.roomId}', maxLines: 1,
+                      Expanded(child: Text(ownerPublicId.isEmpty ? 'Public ID unavailable' : 'ID: $ownerPublicId', maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Color(0xFF91B6CE), fontSize: 14, fontWeight: FontWeight.w900))),
-                      const Icon(Icons.copy_rounded, color: Color(0xFF35A9F5), size: 22),
+                      IconButton(
+                        tooltip: 'Copy Public ID',
+                        onPressed: ownerPublicId.isEmpty ? null : () {
+                          Clipboard.setData(ClipboardData(text: ownerPublicId));
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Public ID copied')));
+                        },
+                        icon: const Icon(Icons.copy_rounded, color: Color(0xFF35A9F5), size: 20),
+                      ),
                     ]),
                     const SizedBox(height: 12),
-                    Center(child: _roomPhotoGrid()),
+                    Center(child: Stack(clipBehavior: Clip.none, children: [
+                      _roomPhotoGrid(),
+                      Positioned(right: -7, bottom: -7, child: Material(
+                        color: const Color(0xFF35A9F5), shape: const CircleBorder(),
+                        child: IconButton(
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                          padding: EdgeInsets.zero,
+                          onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Room photo editing will be connected after the room photo upload API is added.'))),
+                          icon: const Icon(Icons.edit_rounded, color: Colors.white, size: 16),
+                        ),
+                      )),
+                    ])),
                   ],
                 ),
               ),
@@ -1270,8 +1281,16 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(widget.roomName, maxLines: 2, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Expanded(child: Text(widget.roomName, maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900))),
+                      IconButton(
+                        visualDensity: VisualDensity.compact, padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                        onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Room name editing will be connected after the room update API is added.'))),
+                        icon: const Icon(Icons.edit_rounded, color: Color(0xFF35A9F5), size: 17),
+                      ),
+                    ]),
                     const SizedBox(height: 16),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
@@ -1313,11 +1332,35 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
         _panel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Room Community', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [Color(0xFF5B4215), Color(0xFFB8862B), Color(0xFF5B4215)]),
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: const Color(0xFFFFD166), width: 1.5),
+                boxShadow: const [BoxShadow(color: Color(0x55FFD166), blurRadius: 13)],
+              ),
+              child: Row(children: [
+                const Icon(Icons.workspace_premium_rounded, color: Color(0xFFFFE6A3), size: 28),
+                const SizedBox(width: 10),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('ROOM LEADER', style: TextStyle(color: Color(0xFFFFE6A3), fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                  const SizedBox(height: 3),
+                  Text(leader, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900)),
+                ])),
+                IconButton(
+                  visualDensity: VisualDensity.compact, padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+                  onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Leader changes need the 30-day server-side limit API.'))),
+                  icon: const Icon(Icons.edit_rounded, color: Color(0xFFFFE6A3), size: 19),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 12),
             Row(children: [
               _summaryCell('Crew', '$crewCount'),
-              const SizedBox(width: 7),
-              _summaryCell('Leader', leader),
               const SizedBox(width: 7),
               _summaryCell('Counting', '$totalCount'),
             ]),
@@ -1361,6 +1404,8 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(5, 8, 5, 10),
             child: Row(children: [
+              IconButton(onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF35A9F5), size: 27)),
               Expanded(child: Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
@@ -1389,8 +1434,6 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
                   ));
                 })),
               )),
-              IconButton(onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close_rounded, color: Color(0xFF35A9F5), size: 31)),
             ]),
           ),
           Expanded(child: IndexedStack(
