@@ -981,6 +981,54 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
     Navigator.push(context, MaterialPageRoute(builder: (_) => _RoomMembersPage(members: _members)));
   }
 
+  void _openRoomProfile() {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const _RoomProfilePage()));
+  }
+
+  Widget _roomDpGrid(List<Map<String, dynamic>> members, String fallbackPhoto) {
+    return SizedBox(
+      width: 58,
+      height: 58,
+      child: GridView.builder(
+        padding: EdgeInsets.zero,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: 4,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 2,
+          mainAxisSpacing: 2,
+        ),
+        itemBuilder: (context, index) {
+          final memberPhoto = index < members.length
+              ? (members[index]['photo_url'] ?? '').toString()
+              : '';
+          final photo = memberPhoto.isNotEmpty
+              ? memberPhoto
+              : (index == 0 ? fallbackPhoto : '');
+          return InkWell(
+            onTap: _openRoomProfile,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(5),
+              child: photo.isNotEmpty
+                  ? Image.network(
+                      photo,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const ColoredBox(
+                        color: Color(0xFF283C91),
+                        child: Icon(Icons.person_rounded, color: Colors.white, size: 15),
+                      ),
+                    )
+                  : const ColoredBox(
+                      color: Color(0xFF283C91),
+                      child: Icon(Icons.person_rounded, color: Colors.white, size: 15),
+                    ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _showSettings() {
     showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF10134D), builder: (context) => SafeArea(child: Padding(padding: const EdgeInsets.all(22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: const [
       Text('Room Settings', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
@@ -1021,10 +1069,13 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
                 margin: const EdgeInsets.only(left: 0, right: 12), padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
                 decoration: BoxDecoration(color: const Color(0xB5090D3D), border: Border.all(color: const Color(0xFF12BFFF), width: 3), borderRadius: const BorderRadius.only(topRight: Radius.circular(48), bottomRight: Radius.circular(48)), boxShadow: const [BoxShadow(color: Color(0x8820BFFF), blurRadius: 13)]),
                 child: Row(children: [
-                  CircleAvatar(radius: 28, backgroundColor: const Color(0xFF283C91), backgroundImage: roomPhoto.isNotEmpty ? NetworkImage(roomPhoto) : null, child: roomPhoto.isEmpty ? const Icon(Icons.person_rounded, color: Colors.white, size: 30) : null),
+                  _roomDpGrid(members, roomPhoto),
                   const SizedBox(width: 10),
                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(myName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
+                    InkWell(
+                      onTap: _openRoomProfile,
+                      child: Text(myName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
+                    ),
                     const SizedBox(height: 4),
                     Text('ID: $myId', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
                   ])),
@@ -1042,7 +1093,11 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
               children: [
                 ...members.take(5).map((m) => Padding(
                   padding: const EdgeInsets.only(left: 6),
-                  child: _MemberAvatar(member: m, radius: 21),
+                  child: InkWell(
+                    onTap: _openRoomProfile,
+                    borderRadius: BorderRadius.circular(30),
+                    child: _MemberAvatar(member: m, radius: 21),
+                  ),
                 )),
                 const SizedBox(width: 8),
                 InkWell(onTap: _showMembers, borderRadius: BorderRadius.circular(30),
@@ -1113,6 +1168,90 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
           _RoomComposer(onAction: _placeholder),
         ])),
       ]),
+    );
+  }
+}
+
+class _RoomProfilePage extends StatefulWidget {
+  const _RoomProfilePage();
+
+  @override
+  State<_RoomProfilePage> createState() => _RoomProfilePageState();
+}
+
+class _RoomProfilePageState extends State<_RoomProfilePage> {
+  int _selectedTab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    const tabs = ['About', 'Crew', 'Moments'];
+    return Scaffold(
+      backgroundColor: const Color(0xFF050A45),
+      body: Stack(
+        children: [
+          const Positioned.fill(child: CustomPaint(painter: _RoomStarPainter())),
+          SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xCC101653),
+                            border: Border.all(color: const Color(0xFF20B9D2), width: 1.5),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: List.generate(tabs.length, (index) {
+                              final selected = _selectedTab == index;
+                              return Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(9),
+                                  onTap: () => setState(() => _selectedTab = index),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 160),
+                                    height: 48,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: selected ? const Color(0xFF075B9F) : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(9),
+                                    ),
+                                    child: Text(
+                                      tabs[index],
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: selected ? Colors.white : const Color(0xFF35C9E8),
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded, color: Color(0xFF35C9E8), size: 32),
+                      ),
+                    ],
+                  ),
+                ),
+                const Expanded(child: SizedBox.expand()),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
