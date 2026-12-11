@@ -1171,7 +1171,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
                         decoration: BoxDecoration(color: const Color(0xFF0878F9), borderRadius: BorderRadius.circular(7), border: Border.all(color: const Color(0xFF8DEBFF), width: 1), boxShadow: const [BoxShadow(color: Color(0xAA020A48), blurRadius: 3, offset: Offset(2, 2)), BoxShadow(color: Color(0x6635C9E8), blurRadius: 4, offset: Offset(-1, -1))]),
-                        child: const Text('1', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
+                        child: Text('1', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
                       ),
                     ])
                   else
@@ -1498,7 +1498,6 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
   Widget _aboutContent() {
     final ownerPublicId = (widget.room['owner_public_id'] ?? '').toString();
     final crewCount = widget.members.length;
-    final totalCount = widget.room['player_count'] ?? crewCount;
     return ListView(
       padding: const EdgeInsets.only(top: 8, bottom: 18),
       children: [
