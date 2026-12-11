@@ -7,6 +7,7 @@ import 'chat_pages.dart';
 import 'room_page.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -4434,16 +4435,26 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
 
 Widget _profilePublicIdLabel(String id) {
   final golden = id == '111123' || id == '111124';
-  return Container(
-    padding: EdgeInsets.symmetric(horizontal: golden ? 9 : 0, vertical: golden ? 5 : 0),
-    decoration: golden ? BoxDecoration(
-      gradient: const LinearGradient(colors: [Color(0xFFFFE7A3), Color(0xFFFFD166), Color(0xFFB7791F)]),
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: const Color(0xFFFFF1C2), width: 1),
-      boxShadow: const [BoxShadow(color: Color(0x66FFD166), blurRadius: 7)],
-    ) : null,
-    child: Text('Public ID: $id', style: TextStyle(color: golden ? const Color(0xFF573500) : Colors.white, fontSize: 12, fontWeight: FontWeight.w900)),
-  );
+  return Row(mainAxisSize: MainAxisSize.min, children: [
+    Flexible(child: Container(
+      padding: EdgeInsets.symmetric(horizontal: golden ? 9 : 0, vertical: golden ? 5 : 0),
+      decoration: golden ? BoxDecoration(
+        gradient: const LinearGradient(colors: [Color(0xFFFFE7A3), Color(0xFFFFD166), Color(0xFFB7791F)]),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFFFF1C2), width: 1),
+        boxShadow: const [BoxShadow(color: Color(0x66FFD166), blurRadius: 7)],
+      ) : null,
+      child: Text('Public ID: $id', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: golden ? const Color(0xFF573500) : Colors.white, fontSize: 12, fontWeight: FontWeight.w900)),
+    )),
+    IconButton(
+      tooltip: 'Copy Public ID',
+      visualDensity: VisualDensity.compact,
+      padding: const EdgeInsets.only(left: 5),
+      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+      onPressed: id.isEmpty ? null : () => Clipboard.setData(ClipboardData(text: id)),
+      icon: const Icon(Icons.copy_rounded, color: Colors.white, size: 17),
+    ),
+  ]);
 }
 
 // EMPTY WHITE PAGES
