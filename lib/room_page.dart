@@ -1010,9 +1010,46 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
     }
   }
 
-  List<Map<String, dynamic>> get _members => (_room?['members'] as List? ?? [])
-      .whereType<Map>().map((e) => Map<String, dynamic>.from(e))
-      .where((e) => e['empty'] != true).toList();
+  List<Map<String, dynamic>> get _members {
+    final rawMembers = (_room?['members'] as List? ?? [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .where((e) => e['empty'] != true)
+        .toList();
+
+    final profile = _myProfile;
+    final myPublicId = (profile?['public_id'] ?? profile?['publicId'] ?? '')
+        .toString()
+        .trim();
+    if (profile == null) return rawMembers;
+
+    final myName = (profile['name'] ?? '').toString().trim();
+    final myPhoto = (profile['photo_url'] ?? profile['photoUrl'] ?? '')
+        .toString()
+        .trim();
+
+    return rawMembers.map((member) {
+      final memberId = (member['public_id'] ?? member['publicId'] ?? '')
+          .toString()
+          .trim();
+      final isMeFlag = member['is_me'] == true ||
+          member['is_me'] == 1 ||
+          member['is_me']?.toString().toLowerCase() == 'true' ||
+          member['is_me']?.toString() == '1';
+      final isCurrentUser = isMeFlag ||
+          (myPublicId.isNotEmpty && memberId == myPublicId);
+
+      if (!isCurrentUser) return member;
+
+      // Keep room-seat metadata, but use the signed-in account's own identity.
+      final corrected = Map<String, dynamic>.from(member);
+      if (myName.isNotEmpty) corrected['name'] = myName;
+      if (myPublicId.isNotEmpty) corrected['public_id'] = myPublicId;
+      if (myPhoto.isNotEmpty) corrected['photo_url'] = myPhoto;
+      corrected['is_me'] = true;
+      return corrected;
+    }).toList();
+  }
 
   void _showMembers() {
     Navigator.push(
@@ -1099,9 +1136,12 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
     final roomName = (_room!['room_name'] ?? 'Room').toString();
     final roomPhoto = (_room!['room_photo_url'] ?? _room!['owner_photo_url'] ?? '').toString();
     final roomPublicId = (_room!['owner_public_id'] ?? '').toString();
-    final myId = (_myProfile?['public_id'] ?? me?['public_id'] ?? _room!['owner_public_id'] ?? '').toString();
+    final myId = (_myProfile?['public_id'] ?? _myProfile?['publicId'] ?? me?['public_id'] ?? '').toString();
+    final ownerId = (_room!['owner_public_id'] ?? '').toString();
     final isMember = _room!['is_member'] == true || _room!['is_member'] == 1 || me != null;
-    final isOwner = me?['is_owner'] == true || me?['is_owner'] == 1 || (_room!['owner_public_id']?.toString() == myId);
+    final isOwner = me?['is_owner'] == true ||
+        me?['is_owner'] == 1 ||
+        (myId.isNotEmpty && ownerId.isNotEmpty && ownerId == myId);
 
     return Scaffold(
       backgroundColor: const Color(0xFF050A45),
@@ -1159,10 +1199,8 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 5, crossAxisSpacing: 7, mainAxisSpacing: 12, childAspectRatio: .82),
               itemBuilder: (context, index) {
                 final seatNo = index + 1;
-                final seatMember = (_room!['members'] as List? ?? [])
-                    .whereType<Map>()
-                    .map((item) => Map<String, dynamic>.from(item))
-                    .where((item) => item['empty'] != true &&
+                final seatMember = _members
+                    .where((item) =>
                         (int.tryParse('${item['seat_no']}') ?? -1) == seatNo)
                     .cast<Map<String, dynamic>?>()
                     .firstWhere((item) => item != null, orElse: () => null);
