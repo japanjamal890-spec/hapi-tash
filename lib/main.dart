@@ -1172,7 +1172,7 @@ Future<void> _loadFriendRequestCount() async {
                     )
                   : selectedIndex == 1
     ? RoomPage(onMemberTap: (member) {
-        Navigator.push(context, MaterialPageRoute(builder: (_) => FriendProfilePage(friend: member, showAddFriendAction: true)));
+        Navigator.push(context, MaterialPageRoute(builder: (_) => FriendProfilePage(friend: member, showAddFriendAction: true, reportOnly: true)));
       })
     : const EmptyBluePage(),
       bottomNavigationBar: Container(
@@ -4109,11 +4109,13 @@ class FriendProfilePage extends StatefulWidget {
     required this.friend,
     this.onNicknameChanged,
     this.showAddFriendAction = false,
+    this.reportOnly = false,
   });
 
   final Map<String, dynamic> friend;
   final ValueChanged<String?>? onNicknameChanged;
   final bool showAddFriendAction;
+  final bool reportOnly;
 
   @override
   State<FriendProfilePage> createState() => _FriendProfilePageState();
@@ -4381,11 +4383,13 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
                                   );
                                 }
                               },
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(value: 'block', child: Text('Block')),
-                                PopupMenuItem(value: 'report', child: Text('Report')),
-                                PopupMenuItem(value: 'rename', child: Text('Rename')),
-                              ],
+                              itemBuilder: (_) => widget.reportOnly
+                                  ? const [PopupMenuItem(value: 'report', child: Text('Report'))]
+                                  : const [
+                                      PopupMenuItem(value: 'block', child: Text('Block')),
+                                      PopupMenuItem(value: 'report', child: Text('Report')),
+                                      PopupMenuItem(value: 'rename', child: Text('Rename')),
+                                    ],
                             ),
                           ],
                         ),
