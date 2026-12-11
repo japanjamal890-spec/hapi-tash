@@ -1011,43 +1011,14 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
   }
 
   List<Map<String, dynamic>> get _members {
-    final rawMembers = (_room?['members'] as List? ?? [])
+    // Each room member must keep the identity returned for that member by
+    // the Worker (users row joined through room_members.user_uid).
+    // Never replace a member's name, Public ID, or DP with _myProfile data.
+    return (_room?['members'] as List? ?? [])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
         .where((e) => e['empty'] != true)
         .toList();
-
-    final profile = _myProfile;
-    final myPublicId = (profile?['public_id'] ?? profile?['publicId'] ?? '')
-        .toString()
-        .trim();
-
-    // Never trust a room response's is_me flag to identify a person.
-    // The signed-in account is matched only by its exact Public ID.
-    final myName = (profile?['name'] ?? '').toString().trim();
-    final myPhoto = (profile?['photo_url'] ?? profile?['photoUrl'] ?? '')
-        .toString()
-        .trim();
-
-    return rawMembers.map((member) {
-      final memberId = (member['public_id'] ?? member['publicId'] ?? '')
-          .toString()
-          .trim();
-      final isCurrentUser =
-          myPublicId.isNotEmpty && memberId == myPublicId;
-
-      final normalized = Map<String, dynamic>.from(member);
-      normalized['is_me'] = isCurrentUser;
-
-      if (!isCurrentUser) return normalized;
-
-      // Keep this seat's metadata, but use the signed-in account's own
-      // profile identity. Every other member keeps their own details.
-      if (myName.isNotEmpty) normalized['name'] = myName;
-      if (myPublicId.isNotEmpty) normalized['public_id'] = myPublicId;
-      if (myPhoto.isNotEmpty) normalized['photo_url'] = myPhoto;
-      return normalized;
-    }).toList();
   }
 
   void _showMembers() {
