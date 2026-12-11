@@ -13,6 +13,25 @@ const Color _roomNavy = Color(0xFF064A96);
 const Color _roomInk = Color(0xFF173653);
 const Color _roomAqua = Color(0xFF20B9D2);
 
+bool _isGoldenRoomId(String id) => id == '111123' || id == '111124';
+
+Widget _roomPublicIdLabel(String id, {String prefix = 'ID: ', double fontSize = 12, Color normalColor = Colors.white}) {
+  final golden = _isGoldenRoomId(id);
+  return Container(
+    padding: EdgeInsets.symmetric(horizontal: golden ? 7 : 0, vertical: golden ? 3 : 0),
+    decoration: golden
+        ? BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFFFFE7A3), Color(0xFFFFD166), Color(0xFFB7791F)]),
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: const Color(0xFFFFF1C2)),
+            boxShadow: const [BoxShadow(color: Color(0x55FFD166), blurRadius: 6)],
+          )
+        : null,
+    child: Text('$prefix$id', maxLines: 1, overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: golden ? const Color(0xFF573500) : normalColor, fontSize: fontSize, fontWeight: FontWeight.w900)),
+  );
+}
+
 class RoomPage extends StatefulWidget {
   const RoomPage({super.key, this.onMemberTap});
 
@@ -460,10 +479,9 @@ class _RoomPageState extends State<RoomPage> {
                               ),
                               if (hasRoom) ...[
                                 const SizedBox(height: 5),
-                                Text(
-                                  publicId.isEmpty ? 'Public ID unavailable' : publicId,
-                                  style: const TextStyle(color: _roomBlue, fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 1.2),
-                                ),
+                                publicId.isEmpty
+                                    ? const Text('Public ID unavailable', style: TextStyle(color: _roomBlue, fontSize: 12, fontWeight: FontWeight.w800))
+                                    : _roomPublicIdLabel(publicId, prefix: '', fontSize: 12, normalColor: _roomBlue),
                                 const SizedBox(height: 4),
                                 const Text('My Created Room', style: TextStyle(color: _roomInk, fontSize: 11, fontWeight: FontWeight.w700)),
                               ] else ...[
@@ -764,15 +782,15 @@ class _CreateRoomPageState extends State<CreateRoomPage> {
       Container(padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22), boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 12, offset: Offset(0, 4))]), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('Room Name', style: TextStyle(color: _roomInk, fontWeight: FontWeight.w900, fontSize: 16)),
         const SizedBox(height: 9),
-        TextField(controller: _nameController, maxLength: 60, decoration: const InputDecoration(hintText: 'Enter your room name', counterText: 'Maximum 60 characters', border: OutlineInputBorder())),
+        TextField(controller: _nameController, maxLength: 60, style: const TextStyle(color: Color(0xFF173653), fontSize: 16, fontWeight: FontWeight.w700), cursorColor: _roomBlue, decoration: const InputDecoration(filled: true, fillColor: Colors.white, hintText: 'Enter your room name', hintStyle: TextStyle(color: Color(0xFF71869A)), counterText: 'Maximum 60 characters', counterStyle: TextStyle(color: Color(0xFF526A80)), border: OutlineInputBorder(), enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFFB7C9D8))), focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: _roomBlue, width: 2)))),
         const SizedBox(height: 18),
         const Text('Country', style: TextStyle(color: _roomInk, fontWeight: FontWeight.w900, fontSize: 16)),
         const SizedBox(height: 9),
-        TextField(controller: _countryController, maxLength: 60, decoration: const InputDecoration(hintText: 'Enter country', counterText: 'Country')),
+        TextField(controller: _countryController, maxLength: 60, style: const TextStyle(color: Color(0xFF173653), fontSize: 16, fontWeight: FontWeight.w700), cursorColor: _roomBlue, decoration: const InputDecoration(filled: true, fillColor: Colors.white, hintText: 'Enter country', hintStyle: TextStyle(color: Color(0xFF71869A)), counterText: 'Country', counterStyle: TextStyle(color: Color(0xFF526A80)), border: OutlineInputBorder(), enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFFB7C9D8))), focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: _roomBlue, width: 2)))),
         const SizedBox(height: 18),
         const Text('Description', style: TextStyle(color: _roomInk, fontWeight: FontWeight.w900, fontSize: 16)),
         const SizedBox(height: 9),
-        TextField(controller: _descriptionController, maxLength: 300, maxLines: 5, minLines: 3, decoration: const InputDecoration(hintText: 'Write something about your room...', counterText: 'Maximum 300 characters', alignLabelWithHint: true, border: OutlineInputBorder())),
+        TextField(controller: _descriptionController, maxLength: 300, maxLines: 5, minLines: 3, style: const TextStyle(color: Color(0xFF173653), fontSize: 15, fontWeight: FontWeight.w600), cursorColor: _roomBlue, decoration: const InputDecoration(filled: true, fillColor: Colors.white, hintText: 'Write something about your room...', hintStyle: TextStyle(color: Color(0xFF71869A)), counterText: 'Maximum 300 characters', counterStyle: TextStyle(color: Color(0xFF526A80)), alignLabelWithHint: true, border: OutlineInputBorder(), enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFFB7C9D8))), focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: _roomBlue, width: 2)))),
         if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_error!, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w600))),
         SizedBox(width: double.infinity, child: FilledButton(onPressed: _saving ? null : _create, style: FilledButton.styleFrom(backgroundColor: _roomAqua, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 16)), child: const Text('Create Room', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)))),
       ])),
@@ -1103,7 +1121,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                       Text(roomName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
                       const SizedBox(height: 4),
-                      Text('ID: $roomPublicId', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                      _roomPublicIdLabel(roomPublicId, fontSize: 12),
                     ]),
                   )),
                   const SizedBox(width: 8),
@@ -1172,8 +1190,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
                     maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900)),
                   if (seatMember != null)
-                    Text((seatMember['public_id'] ?? '').toString(), maxLines: 1,
-                      style: const TextStyle(color: Colors.white70, fontSize: 7, fontWeight: FontWeight.w700)),
+                    _roomPublicIdLabel((seatMember['public_id'] ?? '').toString(), prefix: '', fontSize: 7, normalColor: Colors.white70),
                 ]);
               },
             )),
@@ -1287,8 +1304,18 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
     final controller = TextEditingController(text: initial);
     final value = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
       backgroundColor: const Color(0xFF11283A), title: Text(title, style: const TextStyle(color: Colors.white)),
-      content: TextField(controller: controller, maxLength: maxLength, autofocus: true, style: const TextStyle(color: Colors.white),
-        decoration: const InputDecoration(counterStyle: TextStyle(color: Colors.white70))),
+      content: TextField(
+        controller: controller, maxLength: maxLength, autofocus: true,
+        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
+        cursorColor: const Color(0xFF35C9E8),
+        decoration: const InputDecoration(
+          filled: true, fillColor: Color(0xFF183B51),
+          hintStyle: TextStyle(color: Colors.white54),
+          counterStyle: TextStyle(color: Colors.white70),
+          enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFF35A9F5))),
+          focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFF35C9E8), width: 2)),
+        ),
+      ),
       actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
         TextButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Save'))],
     ));
@@ -1388,16 +1415,9 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
                   Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          ownerPublicId.isEmpty ? 'Public ID unavailable' : 'ID: $ownerPublicId',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF91B6CE),
-                            fontSize: 14,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
+                        child: ownerPublicId.isEmpty
+                            ? const Text('Public ID unavailable', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 14, fontWeight: FontWeight.w900))
+                            : _roomPublicIdLabel(ownerPublicId, fontSize: 14, normalColor: const Color(0xFF91B6CE)),
                       ),
                       IconButton(
                         tooltip: 'Copy Public ID',
@@ -1572,7 +1592,7 @@ class _RoomMembersPage extends StatelessWidget {
         child: _MemberAvatar(member: member, radius: 23),
       ),
       title: Text((member['name'] ?? 'Player').toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-      subtitle: Text('ID ${member['public_id'] ?? ''}', style: const TextStyle(color: Colors.white70)),
+      subtitle: _roomPublicIdLabel((member['public_id'] ?? '').toString(), prefix: 'ID ', fontSize: 11, normalColor: Colors.white70),
       trailing: Container(width: 25, height: 25, alignment: Alignment.center,
         decoration: BoxDecoration(color: const Color(0xFF273A9A), borderRadius: BorderRadius.circular(9)),
         child: Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900))),
