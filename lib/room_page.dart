@@ -222,7 +222,11 @@ class _RoomPageState extends State<RoomPage> {
   Future<void> _openRoom(String roomId, {Map<String, dynamic>? initialRoom}) async {
     await Navigator.push<void>(
       context,
-      MaterialPageRoute(builder: (_) => RoomInsidePage(roomId: roomId, initialRoom: initialRoom)),
+      MaterialPageRoute(builder: (_) => RoomInsidePage(
+        roomId: roomId,
+        initialRoom: initialRoom,
+        onMemberTap: widget.onMemberTap,
+      )),
     );
     if (mounted) {
       _loadRooms();
@@ -864,7 +868,13 @@ class _RoomCard extends StatelessWidget {
 class RoomInsidePage extends StatefulWidget {
   final String roomId;
   final Map<String, dynamic>? initialRoom;
-  const RoomInsidePage({super.key, required this.roomId, this.initialRoom});
+  final ValueChanged<Map<String, dynamic>>? onMemberTap;
+  const RoomInsidePage({
+    super.key,
+    required this.roomId,
+    this.initialRoom,
+    this.onMemberTap,
+  });
   @override
   State<RoomInsidePage> createState() => _RoomInsidePageState();
 }
