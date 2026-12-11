@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -901,6 +902,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
   Map<String, dynamic>? _room;
   Map<String, dynamic>? _myProfile;
   bool _joining = false;
+  Timer? _presenceTimer;
   final _descriptionController = TextEditingController();
 
   @override
@@ -912,9 +914,15 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
       _descriptionController.text = (_room?['description'] ?? '').toString();
     }
     _load();
+    _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) => _refreshRoomPresence());
   }
   @override
-  void dispose() { _descriptionController.dispose(); super.dispose(); }
+  void dispose() {
+    _presenceTimer?.cancel();
+    FriendApi.leaveRoom(widget.roomId).catchError((_) => <String, dynamic>{});
+    _descriptionController.dispose();
+    super.dispose();
+  }
 
   Future<void> _load() async {
     try {
@@ -951,12 +959,20 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
     }
   }
 
+  Future<void> _refreshRoomPresence() async {
+    try {
+      final result = await FriendApi.getRoomDetails(widget.roomId);
+      final data = result['room'];
+      if (!mounted || data is! Map) return;
+      setState(() => _room = Map<String, dynamic>.from(data));
+    } catch (_) {}
+  }
+
   Future<void> _joinRoom() async {
     if (_joining) return;
     setState(() => _joining = true);
     try {
-      await FriendApi.joinRoom(widget.roomId);
-      await _load();
+      await _refreshRoomPresence();
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     } finally { if (mounted) setState(() => _joining = false); }
@@ -1138,69 +1154,62 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
                   InkWell(onTap: isMember ? null : _joinRoom, borderRadius: BorderRadius.circular(28), child: Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF21D9FF), Color(0xFF0878F9)]), borderRadius: BorderRadius.circular(28), border: Border.all(color: Colors.white70)), child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(isMember ? Icons.check_circle : Icons.person_add_alt_1, color: Colors.white, size: 18), const SizedBox(width: 5), Text(isMember ? 'Joined' : 'Join', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12))]))),
                 ]),
               )),
-              _HeaderAction(icon: Icons.reply_rounded, onTap: () => _placeholder('Share')),
+              _HeaderAction(icon: Icons.reply_rounded, flipHorizontal: true, onTap: () => _placeholder('Share')),
               _HeaderAction(icon: Icons.settings, onTap: _showSettings),
               _HeaderAction(icon: Icons.power_settings_new_rounded, onTap: () => Navigator.pop(context)),
             ]),
             const SizedBox(height: 18),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                ...members.take(5).map((m) => Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: _MemberAvatar(member: m, radius: 21),
-                )),
-                const SizedBox(width: 8),
-                InkWell(onTap: _showMembers, borderRadius: BorderRadius.circular(30),
-                  child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    decoration: BoxDecoration(color: const Color(0xCC10134F), border: Border.all(color: const Color(0xFF647BFF)), borderRadius: BorderRadius.circular(28)),
-                    child: Row(children: [
-                      const Icon(Icons.people_alt_rounded, color: Colors.white, size: 20),
-                      const SizedBox(width: 5),
-                      Text('$count', style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
-                    ]),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: MediaQuery.sizeOf(context).width * .52,
+                    child: Row(
+                      children: members.take(5).map((member) => Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: GestureDetector(
+                          onTap: widget.onMemberTap == null ? null : () => widget.onMemberTap!(member),
+                          child: _MemberAvatar(member: member, radius: 14),
+                        ),
+                      )).toList(),
+                    ),
                   ),
-                ),
-              ],
-            )),
+                  const Spacer(),
+                  InkWell(
+                    onTap: _showMembers,
+                    borderRadius: BorderRadius.circular(30),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(color: const Color(0xCC10134F), border: Border.all(color: const Color(0xFF647BFF)), borderRadius: BorderRadius.circular(28)),
+                      child: Row(children: [
+                        const Icon(Icons.people_alt_rounded, color: Colors.white, size: 20),
+                        const SizedBox(width: 5),
+                        Text('$count', style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
+                      ]),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 20),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: GridView.builder(
               shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: 15,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 5, crossAxisSpacing: 7, mainAxisSpacing: 12, childAspectRatio: .82),
-              itemBuilder: (context, index) {
-                final seatNo = index + 1;
-                final seatMember = _members
-                    .where((item) =>
-                        (int.tryParse('${item['seat_no']}') ?? -1) == seatNo)
-                    .cast<Map<String, dynamic>?>()
-                    .firstWhere((item) => item != null, orElse: () => null);
-
-                return Column(mainAxisSize: MainAxisSize.min, children: [
-                  Container(
-                    width: seatMember == null ? 58 : 50,
-                    height: seatMember == null ? 58 : 50,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: seatMember == null ? const RadialGradient(colors: [Color(0xFF8B8BFF), Color(0xFF252A9A), Color(0xFF10164E)]) : null,
-                      color: seatMember == null ? null : const Color(0xFF252A9A),
-                      border: Border.all(color: const Color(0xFF9AAEFF), width: 1.4),
-                      boxShadow: const [BoxShadow(color: Color(0x883A6CFF), blurRadius: 12)],
-                    ),
-                    child: seatMember == null
-                        ? const Icon(Icons.mic_rounded, color: Colors.white, size: 29)
-                        : ClipOval(child: (seatMember['photo_url'] ?? '').toString().trim().isNotEmpty
-                            ? Image.network((seatMember['photo_url'] ?? '').toString(), fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Icon(Icons.person, color: Colors.white, size: 29))
-                            : const Icon(Icons.person, color: Colors.white, size: 29)),
+              itemBuilder: (context, index) => Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 58, height: 58,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const RadialGradient(colors: [Color(0xFF8B8BFF), Color(0xFF252A9A), Color(0xFF10164E)]),
+                    border: Border.all(color: const Color(0xFF9AAEFF), width: 1.4),
+                    boxShadow: const [BoxShadow(color: Color(0x883A6CFF), blurRadius: 12)],
                   ),
-                  const SizedBox(height: 4),
-                  Text(seatMember == null ? '$seatNo' : (seatMember['name'] ?? 'Player').toString(),
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900)),
-                  if (seatMember != null)
-                    _roomPublicIdLabel((seatMember['public_id'] ?? '').toString(), prefix: '', fontSize: 7, normalColor: Colors.white70),
-                ]);
-              },
+                  child: const Icon(Icons.mic_rounded, color: Colors.white, size: 29),
+                ),
+                const SizedBox(height: 4),
+                Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900)),
+              ]),
             )),
             const SizedBox(height: 20),
             Align(
@@ -1538,11 +1547,7 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
       _panel(child: Row(children: [const Expanded(child: Text('Room Level', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900))), const SizedBox(width: 12), Expanded(flex: 2, child: Column(children: [const Text('Level —', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w800, fontSize: 12)), const SizedBox(height: 7), ClipRRect(borderRadius: BorderRadius.circular(10), child: const LinearProgressIndicator(value: 0, minHeight: 12, backgroundColor: Color(0xFF071A27), valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF45D64B))))]))])),
       _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [const Expanded(child: Text('Description', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900))), if (widget.isOwner) IconButton(onPressed: () => _editText(title: 'Description', initial: _description, maxLength: 300, onSave: _saveDescription), icon: const Icon(Icons.edit_rounded, color: Color(0xFF35A9F5), size: 18))]), const SizedBox(height: 8), Text(_description.isEmpty ? 'No description yet.' : _description, style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.45, fontWeight: FontWeight.w600))])),
       _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Room Community', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900)), const SizedBox(height: 12),
-        Row(children: [_summaryCell('Crew', '$crewCount'), const SizedBox(width: 7), Expanded(child: Column(children: [Container(width: double.infinity, constraints: const BoxConstraints(minHeight: 76), alignment: Alignment.center, padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF132E43), Color(0xFF174A70)]), borderRadius: BorderRadius.circular(5)), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [const Text('Club', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 13, fontWeight: FontWeight.w900)), const SizedBox(height: 10), Text(_clubName.isEmpty ? '—' : _clubName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900))]))])), const SizedBox(width: 7), _summaryCell('Counting', '$totalCount')]),
-        const SizedBox(height: 10),
-        Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFFFFE6A3), Color(0xFFFFD166), Color(0xFFB8862B)]), borderRadius: BorderRadius.circular(9), border: Border.all(color: const Color(0xFFFFE6A3), width: 1.5), boxShadow: const [BoxShadow(color: Color(0x66FFD166), blurRadius: 15)]),
-          child: Row(children: [const Icon(Icons.workspace_premium_rounded, color: Color(0xFF8A3B12), size: 26), const SizedBox(width: 10), Expanded(child: Text(_clubName.isEmpty ? 'Club name not set' : _clubName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFB3261E), fontSize: 17, fontWeight: FontWeight.w900))), if (widget.isOwner) IconButton(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(width: 28, height: 28), onPressed: _saving ? null : () => _editText(title: 'Club Name (30-day cooldown)', initial: _clubName, maxLength: 6, onSave: (value) => _saveRoomSettings(clubName: value)), icon: const Icon(Icons.edit_rounded, color: Color(0xFF8A3B12), size: 19))]),
-        ),
+        Row(children: [_summaryCell('Crew', '$crewCount'), const SizedBox(width: 7), Expanded(child: Column(children: [Container(width: double.infinity, constraints: const BoxConstraints(minHeight: 76), alignment: Alignment.center, padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF132E43), Color(0xFF174A70)]), borderRadius: BorderRadius.circular(5)), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [const Text('Club', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 13, fontWeight: FontWeight.w900)), const SizedBox(height: 7), Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFFFFE6A3), Color(0xFFFFD166), Color(0xFFB8862B)]), borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFFFFF1C2))), child: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(_clubName.isEmpty ? '—' : _clubName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFB3261E), fontSize: 13, fontWeight: FontWeight.w900))), if (widget.isOwner) GestureDetector(onTap: _saving ? null : () => _editText(title: 'Club Name (30-day cooldown)', initial: _clubName, maxLength: 6, onSave: (value) => _saveRoomSettings(clubName: value)), child: const Padding(padding: EdgeInsets.only(left: 5), child: Icon(Icons.edit_rounded, color: Color(0xFF8A3B12), size: 15))) ]))]))])), const SizedBox(width: 7), _summaryCell('Counting', '$totalCount')]),
         if (_clubNameUpdatedAt != null && _clubNameUpdatedAt!.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 6), child: Text('Club name changes are limited to once every 30 days.', style: TextStyle(color: Colors.white54, fontSize: 10))),
       ])),
     ]);
@@ -1564,9 +1569,10 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
 class _HeaderAction extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
-  const _HeaderAction({required this.icon, required this.onTap});
+  final bool flipHorizontal;
+  const _HeaderAction({required this.icon, required this.onTap, this.flipHorizontal = false});
   @override
-  Widget build(BuildContext context) => IconButton(onPressed: onTap, padding: const EdgeInsets.symmetric(horizontal: 3), constraints: const BoxConstraints(minWidth: 38, minHeight: 44), icon: Icon(icon, color: Colors.white, size: 25));
+  Widget build(BuildContext context) => IconButton(onPressed: onTap, padding: const EdgeInsets.symmetric(horizontal: 3), constraints: const BoxConstraints(minWidth: 38, minHeight: 44), icon: Transform.flip(flipX: flipHorizontal, child: Icon(icon, color: Colors.white, size: 25)));
 }
 
 class _RoomStarPainter extends CustomPainter {
@@ -1600,7 +1606,10 @@ class _RoomMembersPage extends StatelessWidget {
         child: _MemberAvatar(member: member, radius: 23),
       ),
       title: Text((member['name'] ?? 'Player').toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-      subtitle: _roomPublicIdLabel((member['public_id'] ?? '').toString(), prefix: 'ID ', fontSize: 11, normalColor: Colors.white70),
+      subtitle: Row(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(child: _roomPublicIdLabel((member['public_id'] ?? '').toString(), prefix: 'ID ', fontSize: 11, normalColor: Colors.white70)),
+        IconButton(visualDensity: VisualDensity.compact, padding: const EdgeInsets.only(left: 4), constraints: const BoxConstraints(minWidth: 28, minHeight: 28), tooltip: 'Copy Public ID', onPressed: (member['public_id'] ?? '').toString().isEmpty ? null : () => Clipboard.setData(ClipboardData(text: (member['public_id'] ?? '').toString())), icon: const Icon(Icons.copy_rounded, color: Color(0xFF35A9F5), size: 15)),
+      ]),
       trailing: Container(width: 25, height: 25, alignment: Alignment.center,
         decoration: BoxDecoration(color: const Color(0xFF273A9A), borderRadius: BorderRadius.circular(9)),
         child: Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900))),
