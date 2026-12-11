@@ -226,6 +226,10 @@ class FriendApi {
     return _request('POST', '/rooms/join', body: {'roomId': roomId});
   }
 
+  static Future<Map<String, dynamic>> leaveRoom(String roomId) {
+    return _request('POST', '/rooms/leave', body: {'roomId': roomId});
+  }
+
   static Future<Map<String, dynamic>> updateRoomDescription({
     required String roomId,
     required String description,
