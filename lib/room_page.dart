@@ -1021,10 +1021,11 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
     final myPublicId = (profile?['public_id'] ?? profile?['publicId'] ?? '')
         .toString()
         .trim();
-    if (profile == null) return rawMembers;
 
-    final myName = (profile['name'] ?? '').toString().trim();
-    final myPhoto = (profile['photo_url'] ?? profile['photoUrl'] ?? '')
+    // Never trust a room response's is_me flag to identify a person.
+    // The signed-in account is matched only by its exact Public ID.
+    final myName = (profile?['name'] ?? '').toString().trim();
+    final myPhoto = (profile?['photo_url'] ?? profile?['photoUrl'] ?? '')
         .toString()
         .trim();
 
@@ -1032,22 +1033,20 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
       final memberId = (member['public_id'] ?? member['publicId'] ?? '')
           .toString()
           .trim();
-      final isMeFlag = member['is_me'] == true ||
-          member['is_me'] == 1 ||
-          member['is_me']?.toString().toLowerCase() == 'true' ||
-          member['is_me']?.toString() == '1';
-      final isCurrentUser = isMeFlag ||
-          (myPublicId.isNotEmpty && memberId == myPublicId);
+      final isCurrentUser =
+          myPublicId.isNotEmpty && memberId == myPublicId;
 
-      if (!isCurrentUser) return member;
+      final normalized = Map<String, dynamic>.from(member);
+      normalized['is_me'] = isCurrentUser;
 
-      // Keep room-seat metadata, but use the signed-in account's own identity.
-      final corrected = Map<String, dynamic>.from(member);
-      if (myName.isNotEmpty) corrected['name'] = myName;
-      if (myPublicId.isNotEmpty) corrected['public_id'] = myPublicId;
-      if (myPhoto.isNotEmpty) corrected['photo_url'] = myPhoto;
-      corrected['is_me'] = true;
-      return corrected;
+      if (!isCurrentUser) return normalized;
+
+      // Keep this seat's metadata, but use the signed-in account's own
+      // profile identity. Every other member keeps their own details.
+      if (myName.isNotEmpty) normalized['name'] = myName;
+      if (myPublicId.isNotEmpty) normalized['public_id'] = myPublicId;
+      if (myPhoto.isNotEmpty) normalized['photo_url'] = myPhoto;
+      return normalized;
     }).toList();
   }
 
