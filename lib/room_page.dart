@@ -1267,8 +1267,22 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
     final controller = TextEditingController(text: initial);
     final value = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
       backgroundColor: const Color(0xFF11283A), title: Text(title, style: const TextStyle(color: Colors.white)),
-      content: TextField(controller: controller, maxLength: maxLength, autofocus: true, style: const TextStyle(color: Colors.white),
-        decoration: const InputDecoration(counterStyle: TextStyle(color: Colors.white70))),
+      content: TextField(
+        controller: controller,
+        maxLength: maxLength,
+        autofocus: true,
+        cursorColor: const Color(0xFFFFD166),
+        style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700),
+        decoration: InputDecoration(
+          filled: true,
+          fillColor: const Color(0xFF071A2A),
+          hintText: 'Type here...',
+          hintStyle: const TextStyle(color: Colors.white54),
+          counterStyle: const TextStyle(color: Colors.white70),
+          enabledBorder: OutlineInputBorder(borderSide: const BorderSide(color: Color(0xFF35C9E8)), borderRadius: BorderRadius.circular(10)),
+          focusedBorder: OutlineInputBorder(borderSide: const BorderSide(color: Color(0xFFFFD166), width: 1.5), borderRadius: BorderRadius.circular(10)),
+        ),
+      ),
       actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
         TextButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Save'))],
     ));
@@ -1490,11 +1504,49 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
       _panel(child: Row(children: [const Expanded(child: Text('Room Level', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900))), const SizedBox(width: 12), Expanded(flex: 2, child: Column(children: [const Text('Level —', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w800, fontSize: 12)), const SizedBox(height: 7), ClipRRect(borderRadius: BorderRadius.circular(10), child: const LinearProgressIndicator(value: 0, minHeight: 12, backgroundColor: Color(0xFF071A27), valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF45D64B))))]))])),
       _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [const Expanded(child: Text('Description', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900))), if (widget.isOwner) IconButton(onPressed: () => _editText(title: 'Description', initial: _description, maxLength: 300, onSave: _saveDescription), icon: const Icon(Icons.edit_rounded, color: Color(0xFF35A9F5), size: 18))]), const SizedBox(height: 8), Text(_description.isEmpty ? 'No description yet.' : _description, style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.45, fontWeight: FontWeight.w600))])),
       _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Room Community', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900)), const SizedBox(height: 12),
-        Row(children: [_summaryCell('Crew', '$crewCount'), const SizedBox(width: 7), Expanded(child: Column(children: [Container(width: double.infinity, constraints: const BoxConstraints(minHeight: 76), alignment: Alignment.center, padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF132E43), Color(0xFF174A70)]), borderRadius: BorderRadius.circular(5)), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [const Text('Club', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 13, fontWeight: FontWeight.w900)), const SizedBox(height: 10), Text(_clubName.isEmpty ? '—' : _clubName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900))]))])), const SizedBox(width: 7), _summaryCell('Counting', '$totalCount')]),
+        Row(children: [
+          _summaryCell('Crew', '$crewCount'),
+          const SizedBox(width: 7),
+          Expanded(child: Container(
+            constraints: const BoxConstraints(minHeight: 76),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xFF132E43), Color(0xFF174A70)]),
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(color: const Color(0xFFB8862B), width: 1.2),
+            ),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const Text('Club', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 12, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 5),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [Color(0xFFFFF0B8), Color(0xFFFFD166), Color(0xFFB8862B)]),
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(color: const Color(0xFFFFE6A3), width: 1),
+                  boxShadow: const [BoxShadow(color: Color(0x66FFD166), blurRadius: 9, spreadRadius: 1)],
+                ),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Icon(Icons.workspace_premium_rounded, color: Color(0xFF8A3B12), size: 14),
+                  const SizedBox(width: 3),
+                  Flexible(child: Text(_clubName.isEmpty ? '—' : _clubName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Color(0xFFB3261E), fontSize: 11, fontWeight: FontWeight.w900))),
+                  if (widget.isOwner) IconButton(
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(width: 22, height: 22),
+                    onPressed: _saving ? null : () => _editText(title: 'Club Name (30-day cooldown)', initial: _clubName, maxLength: 6, onSave: (value) => _saveRoomSettings(clubName: value)),
+                    icon: const Icon(Icons.edit_rounded, color: Color(0xFF8A3B12), size: 14),
+                  ),
+                ]),
+              ),
+            ]),
+          )),
+          const SizedBox(width: 7),
+          _summaryCell('Counting', '$totalCount'),
+        ]),
         const SizedBox(height: 10),
-        Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFFFFE6A3), Color(0xFFFFD166), Color(0xFFB8862B)]), borderRadius: BorderRadius.circular(9), border: Border.all(color: const Color(0xFFFFE6A3), width: 1.5), boxShadow: const [BoxShadow(color: Color(0x66FFD166), blurRadius: 15)]),
-          child: Row(children: [const Icon(Icons.workspace_premium_rounded, color: Color(0xFF8A3B12), size: 26), const SizedBox(width: 10), Expanded(child: Text(_clubName.isEmpty ? 'Club name not set' : _clubName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFB3261E), fontSize: 17, fontWeight: FontWeight.w900))), if (widget.isOwner) IconButton(visualDensity: VisualDensity.compact, padding: EdgeInsets.zero, constraints: const BoxConstraints.tightFor(width: 28, height: 28), onPressed: _saving ? null : () => _editText(title: 'Club Name (30-day cooldown)', initial: _clubName, maxLength: 6, onSave: (value) => _saveRoomSettings(clubName: value)), icon: const Icon(Icons.edit_rounded, color: Color(0xFF8A3B12), size: 19))]),
-        ),
         if (_clubNameUpdatedAt != null && _clubNameUpdatedAt!.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 6), child: Text('Club name changes are limited to once every 30 days.', style: TextStyle(color: Colors.white54, fontSize: 10))),
       ])),
     ]);
