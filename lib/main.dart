@@ -1170,7 +1170,9 @@ Future<void> _loadFriendRequestCount() async {
                       },
                     )
                   : selectedIndex == 1
-    ? const RoomPage()
+    ? RoomPage(onMemberTap: (member) {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => FriendProfilePage(friend: member, showAddFriendAction: true)));
+      })
     : const EmptyBluePage(),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
@@ -4105,10 +4107,12 @@ class FriendProfilePage extends StatefulWidget {
     super.key,
     required this.friend,
     this.onNicknameChanged,
+    this.showAddFriendAction = false,
   });
 
   final Map<String, dynamic> friend;
   final ValueChanged<String?>? onNicknameChanged;
+  final bool showAddFriendAction;
 
   @override
   State<FriendProfilePage> createState() => _FriendProfilePageState();
@@ -4117,12 +4121,15 @@ class FriendProfilePage extends StatefulWidget {
 class _FriendProfilePageState extends State<FriendProfilePage> {
   late Map<String, dynamic> profile;
   bool isSavingNickname = false;
+  bool isSendingFriendRequest = false;
+  String friendStatus = 'checking';
 
   @override
   void initState() {
     super.initState();
     profile = Map<String, dynamic>.from(widget.friend);
     _loadProfile();
+    _loadFriendStatus();
   }
 
   String _value(List<String> keys, [String fallback = '']) {
@@ -4157,6 +4164,64 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
         );
       }
     }
+  }
+
+  Future<void> _loadFriendStatus() async {
+    if (!widget.showAddFriendAction) return;
+    final id = (widget.friend['public_id'] ?? '').toString();
+    if (id.isEmpty) return;
+    try {
+      final result = await FriendApi.getFriendStatus(id);
+      if (!mounted) return;
+      setState(() => friendStatus = (result['status'] ?? 'none').toString());
+    } catch (_) {
+      if (mounted) setState(() => friendStatus = 'none');
+    }
+  }
+
+  Future<void> _sendProfileFriendRequest() async {
+    if (isSendingFriendRequest) return;
+    final id = _value(['public_id'], '${widget.friend['public_id'] ?? ''}');
+    if (id.isEmpty) return;
+    setState(() => isSendingFriendRequest = true);
+    try {
+      await FriendApi.sendFriendRequest(id);
+      if (!mounted) return;
+      setState(() => friendStatus = 'request_sent');
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Friend request sent.')));
+    } catch (error) {
+      if (!mounted) return;
+      final message = error.toString().toLowerCase();
+      if (message.contains('already friends')) {
+        setState(() => friendStatus = 'friend');
+      } else if (message.contains('already sent')) {
+        setState(() => friendStatus = 'request_sent');
+      } else if (message.contains('already sent you a request')) {
+        setState(() => friendStatus = 'request_received');
+      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    } finally {
+      if (mounted) setState(() => isSendingFriendRequest = false);
+    }
+  }
+
+  Widget _profileFriendAction() {
+    String label;
+    IconData icon;
+    bool enabled = false;
+    switch (friendStatus) {
+      case 'friend': label = 'Friend'; icon = Icons.people_alt_rounded; break;
+      case 'request_sent': label = 'Request Sent'; icon = Icons.hourglass_top_rounded; break;
+      case 'request_received': label = 'Respond in Friend Requests'; icon = Icons.mark_email_unread_rounded; break;
+      case 'self': label = 'Your Profile'; icon = Icons.person; break;
+      default: label = 'Add'; icon = Icons.person_add_alt_1_rounded; enabled = true;
+    }
+    return SizedBox(width: double.infinity, child: ElevatedButton.icon(
+      onPressed: enabled && !isSendingFriendRequest ? _sendProfileFriendRequest : null,
+      icon: isSendingFriendRequest ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Icon(icon),
+      label: Text(isSendingFriendRequest ? 'Sending...' : label),
+      style: ElevatedButton.styleFrom(backgroundColor: blueDark, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 13), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+    ));
   }
 
   Future<void> _renameFriend() async {
@@ -4291,7 +4356,7 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
                                 children: [
                                   Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
                                   const SizedBox(height: 8),
-                                  Text('Public ID: $publicId', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+                                  _profilePublicIdLabel(publicId),
                                   if (gender.isNotEmpty) ...[
                                     const SizedBox(height: 7),
                                     Text(gender, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
@@ -4353,6 +4418,10 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
                             ],
                           ),
                         ),
+                        if (widget.showAddFriendAction) ...[
+                          const SizedBox(height: 16),
+                          _profileFriendAction(),
+                        ],
                       ],
                     ),
                   ),
@@ -4361,6 +4430,20 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
             ),
     );
   }
+}
+
+Widget _profilePublicIdLabel(String id) {
+  final golden = id == '111123' || id == '111124';
+  return Container(
+    padding: EdgeInsets.symmetric(horizontal: golden ? 9 : 0, vertical: golden ? 5 : 0),
+    decoration: golden ? BoxDecoration(
+      gradient: const LinearGradient(colors: [Color(0xFFFFE7A3), Color(0xFFFFD166), Color(0xFFB7791F)]),
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: const Color(0xFFFFF1C2), width: 1),
+      boxShadow: const [BoxShadow(color: Color(0x66FFD166), blurRadius: 7)],
+    ) : null,
+    child: Text('Public ID: $id', style: TextStyle(color: golden ? const Color(0xFF573500) : Colors.white, fontSize: 12, fontWeight: FontWeight.w900)),
+  );
 }
 
 // EMPTY WHITE PAGES
