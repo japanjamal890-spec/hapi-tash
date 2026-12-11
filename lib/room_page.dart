@@ -1162,30 +1162,25 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  SizedBox(
-                    width: MediaQuery.sizeOf(context).width * .52,
-                    child: Row(
-                      children: members.take(5).map((member) => Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: GestureDetector(
-                          onTap: widget.onMemberTap == null ? null : () => widget.onMemberTap!(member),
-                          child: _MemberAvatar(member: member, radius: 14),
-                        ),
-                      )).toList(),
+                  ...members.take(5).map((member) => Padding(
+                    padding: const EdgeInsets.only(right: 5),
+                    child: GestureDetector(
+                      onTap: widget.onMemberTap == null ? null : () => widget.onMemberTap!(member),
+                      child: _MemberAvatar(member: member, radius: 21),
                     ),
-                  ),
-                  const Spacer(),
+                  )),
                   InkWell(
                     onTap: _showMembers,
                     borderRadius: BorderRadius.circular(30),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                       decoration: BoxDecoration(color: const Color(0xCC10134F), border: Border.all(color: const Color(0xFF647BFF)), borderRadius: BorderRadius.circular(28)),
                       child: Row(children: [
-                        const Icon(Icons.people_alt_rounded, color: Colors.white, size: 20),
+                        const Icon(Icons.people_alt_rounded, color: Colors.white, size: 22),
                         const SizedBox(width: 5),
-                        Text('$count', style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
+                        Text('$count', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900)),
                       ]),
                     ),
                   ),
@@ -1195,20 +1190,20 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
             const SizedBox(height: 20),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: GridView.builder(
               shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: 15,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 5, crossAxisSpacing: 7, mainAxisSpacing: 12, childAspectRatio: .82),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 5, crossAxisSpacing: 5, mainAxisSpacing: 14, childAspectRatio: .76),
               itemBuilder: (context, index) => Column(mainAxisSize: MainAxisSize.min, children: [
                 Container(
-                  width: 58, height: 58,
+                  width: 70, height: 70,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: const RadialGradient(colors: [Color(0xFF8B8BFF), Color(0xFF252A9A), Color(0xFF10164E)]),
                     border: Border.all(color: const Color(0xFF9AAEFF), width: 1.4),
                     boxShadow: const [BoxShadow(color: Color(0x883A6CFF), blurRadius: 12)],
                   ),
-                  child: const Icon(Icons.mic_rounded, color: Colors.white, size: 29),
+                  child: const Icon(Icons.mic_rounded, color: Colors.white, size: 35),
                 ),
                 const SizedBox(height: 4),
-                Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900)),
+                Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
               ]),
             )),
             const SizedBox(height: 20),
