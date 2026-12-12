@@ -915,6 +915,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
       _descriptionController.text = (_room?['description'] ?? '').toString();
     }
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _precacheRoomAvatars());
     unawaited(_enterRoom());
     _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) => _heartbeatAndRefresh());
   }
@@ -951,12 +952,24 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
           _room = Map<String, dynamic>.from(data);
           _descriptionController.text = (_room?['description'] ?? '').toString();
         });
+        _precacheRoomAvatars();
       }
     } catch (_) {
       // If presence entry fails, still fetch the room so it remains accessible.
       if (!_roomClosing && mounted) await _load();
     }
     if (mounted && !_roomClosing) unawaited(_loadMyProfile());
+  }
+
+
+  void _precacheRoomAvatars() {
+    if (!mounted || _room == null) return;
+    final all = <Map<String, dynamic>>[..._crewMembers, ..._visitors];
+    for (final member in all) {
+      final url = (member['photo_url'] ?? '').toString().trim();
+      if (url.isEmpty) continue;
+      precacheImage(NetworkImage(url), context).catchError((_) {});
+    }
   }
 
   Future<void> _loadMyProfile() async {
@@ -1237,12 +1250,15 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
                     )
                   else if (isMember)
                     Column(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.check_circle_rounded, color: Color(0xFF39E6A3), size: 29),
-                      const SizedBox(height: 3),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-                        decoration: BoxDecoration(color: const Color(0xFF0878F9), borderRadius: BorderRadius.circular(7), border: Border.all(color: const Color(0xFF8DEBFF), width: 1), boxShadow: const [BoxShadow(color: Color(0xAA020A48), blurRadius: 3, offset: Offset(2, 2)), BoxShadow(color: Color(0x6635C9E8), blurRadius: 4, offset: Offset(-1, -1))]),
-                        child: Text('1', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
+                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFFF0A6), Color(0xFFFFC928), Color(0xFFB97808)]),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFFFF3C4), width: 1.3),
+                          boxShadow: const [BoxShadow(color: Color(0xCCFFC928), blurRadius: 11, spreadRadius: 1), BoxShadow(color: Color(0xAA020A48), blurRadius: 3, offset: Offset(2, 2))],
+                        ),
+                        child: const Text('1', style: TextStyle(color: Color(0xFF542F00), fontSize: 13, fontWeight: FontWeight.w900)),
                       ),
                     ])
                   else
@@ -1547,10 +1563,11 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
   }
 
   Future<void> _openCrewMemberActions(Map<String, dynamic> member) async {
-    if (!widget.isOwner || member['is_owner'] == true || member['is_owner'] == 1) {
-      widget.onMemberTap?.call(member);
-      return;
-    }
+    if (!widget.isOwner || member['is_owner'] == true || member['is_owner'] == 1) return;
+    final uid = (member['user_uid'] ?? '').toString();
+    if (uid.isEmpty) return;
+    final isDeputy = member['is_deputy'] == 'deputy';
+    final isIncharge = member['is_incharge'] == 'incharge';
     final action = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1559,14 +1576,18 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
         title: Row(children: [
           _MemberAvatar(member: member, radius: 21),
           const SizedBox(width: 10),
-          Expanded(child: Text((member['name'] ?? 'Crew Member').toString(),
-              maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900))),
+          Expanded(child: Text((member['name'] ?? 'Crew Member').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900))),
         ]),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          _crewActionTile(dialogContext, 'Set dupty', 'set_deputy', Icons.workspace_premium_rounded),
-          _crewActionTile(dialogContext, 'Set incharge', 'set_incharge', Icons.shield_rounded),
-          _crewActionTile(dialogContext, 'Remove crew', 'remove_crew', Icons.person_remove_alt_1_rounded, danger: true),
+          if (isDeputy)
+            _crewActionTile(dialogContext, 'Remove DP', 'remove_deputy', Icons.workspace_premium_rounded, danger: true)
+          else
+            _crewActionTile(dialogContext, 'Set DP', 'set_deputy', Icons.workspace_premium_rounded),
+          if (isIncharge)
+            _crewActionTile(dialogContext, 'Remove in Charge', 'remove_incharge', Icons.shield_rounded, danger: true)
+          else
+            _crewActionTile(dialogContext, 'Set in Charge', 'set_incharge', Icons.shield_rounded),
+          _crewActionTile(dialogContext, 'Remove Crew', 'remove_crew', Icons.person_remove_alt_1_rounded, danger: true),
         ]),
       ),
     );
@@ -1586,26 +1607,30 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
     final uid = (member['user_uid'] ?? '').toString();
     if (uid.isEmpty) { _notice('Member information is unavailable.'); return; }
 
-    if (action == 'set_deputy' || action == 'set_incharge') {
-      final role = action == 'set_deputy' ? 'deputy' : 'incharge';
-      // Update the visible badge immediately; the Worker response reconciles it.
+    if (action == 'set_deputy' || action == 'set_incharge' || action == 'remove_deputy' || action == 'remove_incharge') {
+      final role = action.endsWith('deputy') ? 'deputy' : 'incharge';
+      final removing = action.startsWith('remove_');
       setState(() {
         for (final item in _crew) {
           if ((item['user_uid'] ?? '').toString() == uid) {
-            item['is_deputy'] = role == 'deputy' ? 'deputy' : null;
-            item['is_incharge'] = role == 'incharge' ? 'incharge' : null;
+            if (role == 'deputy') {
+              item['is_deputy'] = removing ? null : 'deputy';
+              if (!removing) item['is_incharge'] = null;
+            } else {
+              item['is_incharge'] = removing ? null : 'incharge';
+              if (!removing) item['is_deputy'] = null;
+            }
           }
         }
       });
       try {
-        final result = await FriendApi.setRoomCrewRole(roomId: widget.roomId, userUid: uid, role: role);
+        final result = removing
+            ? await FriendApi.removeRoomCrewRole(roomId: widget.roomId, userUid: uid, role: role)
+            : await FriendApi.setRoomCrewRole(roomId: widget.roomId, userUid: uid, role: role);
         _applyCrewFromResponse(result);
-        if (mounted) _notice(role == 'deputy' ? 'Deputy assigned.' : 'Incharge assigned.');
+        if (mounted) _notice(removing ? (role == 'deputy' ? 'DP badge removed.' : 'In Charge badge removed.') : (role == 'deputy' ? 'DP assigned.' : 'In Charge assigned.'));
       } catch (error) {
-        if (mounted) {
-          await _refreshCrewAfterFailure();
-          _notice(error.toString());
-        }
+        if (mounted) { await _refreshCrewAfterFailure(); _notice(error.toString()); }
       }
     } else if (action == 'remove_crew') {
       final confirm = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
@@ -1624,10 +1649,7 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
         _applyCrewFromResponse(result);
         if (mounted) _notice('Crew membership removed. This user can join again.');
       } catch (error) {
-        if (mounted) {
-          await _refreshCrewAfterFailure();
-          _notice(error.toString());
-        }
+        if (mounted) { await _refreshCrewAfterFailure(); _notice(error.toString()); }
       }
     }
   }
@@ -1647,7 +1669,7 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors), borderRadius: BorderRadius.circular(8), border: Border.all(color: deputy ? const Color(0xFFFF8AAE) : const Color(0xFF75D5FF), width: 1.2), boxShadow: [BoxShadow(color: deputy ? const Color(0xCCFF174F) : const Color(0xCC168CFF), blurRadius: 10, spreadRadius: 1), const BoxShadow(color: Color(0xAA000000), blurRadius: 3, offset: Offset(1, 2))]),
-      child: Text(deputy ? 'DEPUTY' : 'INCHARGE', style: const TextStyle(color: Colors.white, fontSize: 10, letterSpacing: .8, fontWeight: FontWeight.w900)),
+      child: Text(deputy ? 'DP' : 'IN CHARGE', style: const TextStyle(color: Colors.white, fontSize: 10, letterSpacing: .8, fontWeight: FontWeight.w900)),
     );
   }
 
@@ -1699,16 +1721,19 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
                       borderRadius: BorderRadius.circular(13),
                       boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 7, offset: Offset(0, 3))],
                     ),
-                    child: InkWell(
-                      onTap: () => _openCrewMemberActions(member),
-                      borderRadius: BorderRadius.circular(13),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-                        child: Row(children: [
-                          _MemberAvatar(member: member, radius: 24),
-                          const SizedBox(width: 11),
-                          Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900))),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+                      child: Row(children: [
+                        Expanded(child: InkWell(
+                          onTap: () => widget.onMemberTap?.call(member),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Row(children: [
+                            _MemberAvatar(member: member, radius: 24),
+                            const SizedBox(width: 11),
+                            Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900))),
+                          ]),
+                        )),
                           if (isLeader) Container(
                             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                             decoration: BoxDecoration(
@@ -1720,8 +1745,17 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
                           ),
                           if (!isLeader && isDeputy) _roleBadge('deputy'),
                           if (!isLeader && isIncharge) _roleBadge('incharge'),
+                          if (widget.isOwner && !isLeader)
+                            IconButton(
+                              tooltip: 'Manage Crew Member',
+                              onPressed: () => _openCrewMemberActions(member),
+                              icon: Container(
+                                width: 34, height: 34,
+                                decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(colors: [Color(0xFFFFE38A), Color(0xFFD99A16), Color(0xFF8D5700)]), border: Border.all(color: const Color(0xFFFFF0B2), width: 1.2), boxShadow: const [BoxShadow(color: Color(0x99FFC928), blurRadius: 8)]),
+                                child: const Icon(Icons.workspace_premium_rounded, color: Color(0xFF563400), size: 19),
+                              ),
+                            ),
                         ]),
-                      ),
                     ),
                   );
                 },
