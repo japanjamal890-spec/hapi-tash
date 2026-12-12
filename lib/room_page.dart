@@ -1419,6 +1419,29 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
 
   void _notice(String message) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message))); }
 
+  void _showSettings() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF10134D),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: const [
+              Text('Room Settings', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+              SizedBox(height: 10),
+              Text('Use the edit controls in the About tab to update room details.', style: TextStyle(color: Colors.white70, height: 1.5)),
+              SizedBox(height: 18),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+
   Future<void> _editText({required String title, required String initial, required int maxLength, required ValueChanged<String> onSave}) async {
     final controller = TextEditingController(text: initial);
     final value = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
@@ -1910,6 +1933,67 @@ class _RoomMembersPage extends StatelessWidget {
           ]),
         );
       },
+    ),
+  );
+}
+
+class _RoomStarPainter extends CustomPainter {
+  const _RoomStarPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = const Color(0x6689DFFF);
+    const stars = <Offset>[
+      Offset(.08, .10), Offset(.22, .18), Offset(.39, .07),
+      Offset(.57, .15), Offset(.76, .08), Offset(.91, .21),
+      Offset(.14, .42), Offset(.34, .34), Offset(.66, .39),
+      Offset(.84, .48), Offset(.06, .72), Offset(.27, .83),
+      Offset(.49, .69), Offset(.72, .82), Offset(.94, .72),
+    ];
+    for (var i = 0; i < stars.length; i++) {
+      final point = Offset(stars[i].dx * size.width, stars[i].dy * size.height);
+      canvas.drawCircle(point, i % 3 == 0 ? 1.6 : 1.0, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RoomStarPainter oldDelegate) => false;
+}
+
+class _HeaderAction extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool flipHorizontal;
+
+  const _HeaderAction({
+    required this.icon,
+    required this.onTap,
+    this.flipHorizontal = false,
+  });
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 7),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(13),
+      child: Container(
+        width: 43,
+        height: 43,
+        decoration: BoxDecoration(
+          color: const Color(0xCC10134F),
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: const Color(0xFF35C9E8), width: 1.2),
+          boxShadow: const [BoxShadow(color: Color(0x5535C9E8), blurRadius: 8)],
+        ),
+        child: Center(
+          child: Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()..scale(flipHorizontal ? -1.0 : 1.0, 1.0),
+            child: Icon(icon, color: Colors.white, size: 22),
+          ),
+        ),
+      ),
     ),
   );
 }
