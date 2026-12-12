@@ -1989,7 +1989,7 @@ class _HeaderAction extends StatelessWidget {
         child: Center(
           child: Transform(
             alignment: Alignment.center,
-            transform: Matrix4.identity()..scaleByDouble(flipHorizontal ? -1.0 : 1.0, 1.0, 1.0),
+            transform: Matrix4.identity()..scaleByDouble(flipHorizontal ? -1.0 : 1.0, 1.0, 1.0, 1.0),
             child: Icon(icon, color: Colors.white, size: 22),
           ),
         ),
