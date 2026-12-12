@@ -256,6 +256,35 @@ class FriendApi {
     );
   }
 
+  static Future<Map<String, dynamic>> setRoomCrewRole({
+    required String roomId,
+    required String userUid,
+    required String role,
+  }) {
+    return _request('POST', '/rooms/crew/role', body: {
+      'roomId': roomId, 'userUid': userUid, 'role': role,
+    });
+  }
+
+  static Future<Map<String, dynamic>> removeRoomCrewRole({
+    required String roomId,
+    required String userUid,
+    required String role,
+  }) {
+    return _request('POST', '/rooms/crew/role/remove', body: {
+      'roomId': roomId, 'userUid': userUid, 'role': role,
+    });
+  }
+
+  static Future<Map<String, dynamic>> removeRoomCrewMember({
+    required String roomId,
+    required String userUid,
+  }) {
+    return _request('POST', '/rooms/crew/remove', body: {
+      'roomId': roomId, 'userUid': userUid,
+    });
+  }
+
   // Save owner-editable Room Profile fields permanently on the Worker.
   static Future<Map<String, dynamic>> updateRoomSettings({
     required String roomId,
