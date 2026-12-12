@@ -898,10 +898,11 @@ class RoomInsidePage extends StatefulWidget {
   State<RoomInsidePage> createState() => _RoomInsidePageState();
 }
 
-class _RoomInsidePageState extends State<RoomInsidePage> {
+class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObserver {
   Map<String, dynamic>? _room;
   Map<String, dynamic>? _myProfile;
   bool _joining = false;
+  bool _roomClosing = false;
   Timer? _presenceTimer;
   final _descriptionController = TextEditingController();
 
@@ -913,15 +914,45 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
       _room!['members'] ??= <Map<String, dynamic>>[];
       _descriptionController.text = (_room?['description'] ?? '').toString();
     }
-    _load();
-    _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) => _refreshRoomPresence());
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_enterRoom());
+    _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) => _heartbeatAndRefresh());
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_heartbeatAndRefresh());
+    }
+  }
+
   @override
   void dispose() {
+    _roomClosing = true;
+    WidgetsBinding.instance.removeObserver(this);
     _presenceTimer?.cancel();
-    FriendApi.leaveRoom(widget.roomId).catchError((_) => <String, dynamic>{});
+    unawaited(_exitRoomQuietly());
     _descriptionController.dispose();
     super.dispose();
+  }
+
+  Future<void> _enterRoom() async {
+    try {
+      await FriendApi.enterRoom(widget.roomId);
+    } catch (_) {
+      // Continue loading room details; a later heartbeat can retry presence.
+    }
+    if (_roomClosing) {
+      await _exitRoomQuietly();
+      return;
+    }
+    if (mounted) await _load();
+  }
+
+  Future<void> _exitRoomQuietly() async {
+    try {
+      await FriendApi.exitRoom(widget.roomId);
+    } catch (_) {}
   }
 
   Future<void> _load() async {
@@ -966,6 +997,14 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
       if (!mounted || data is! Map) return;
       setState(() => _room = Map<String, dynamic>.from(data));
     } catch (_) {}
+  }
+
+  Future<void> _heartbeatAndRefresh() async {
+    if (_roomClosing || !mounted) return;
+    try {
+      await FriendApi.heartbeatRoom(widget.roomId);
+    } catch (_) {}
+    if (mounted && !_roomClosing) await _refreshRoomPresence();
   }
 
   Future<void> _joinRoom() async {
@@ -1040,12 +1079,19 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
         .toList();
   }
 
+  List<Map<String, dynamic>> get _visitors {
+    return (_room?['visitors'] as List? ?? [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
   void _showMembers() {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => _RoomMembersPage(
-          members: _crewMembers,
+          members: _visitors,
           onMemberTap: widget.onMemberTap,
         ),
       ),
@@ -1120,10 +1166,11 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
   Widget build(BuildContext context) {
     if (_room == null) return Scaffold(backgroundColor: const Color(0xFF050A45), appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded))]), body: const Center(child: Text('Could not load the room. Check your connection and refresh.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white))));
 
-    final members = _crewMembers;
-    final count = int.tryParse('${_room!['player_count'] ?? members.length}') ?? members.length;
+    final crewMembers = _crewMembers;
+    final visitors = _visitors;
+    final count = int.tryParse('${_room!['online_count'] ?? visitors.length}') ?? visitors.length;
     Map<String, dynamic>? me;
-    for (final member in members) {
+    for (final member in crewMembers) {
       if (member['is_me'] == true || member['is_me'] == 1) { me = member; break; }
     }
     final roomName = (_room!['room_name'] ?? 'Room').toString();
@@ -1188,6 +1235,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
               )),
               _HeaderAction(icon: Icons.reply_rounded, flipHorizontal: true, onTap: () => _placeholder('Share')),
               _HeaderAction(icon: Icons.settings, onTap: _showSettings),
+              _HeaderCountAction(count: count, onTap: _showMembers),
               _HeaderAction(icon: Icons.power_settings_new_rounded, onTap: () => Navigator.pop(context)),
             ]),
             const SizedBox(height: 18),
@@ -1196,7 +1244,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  ...members.take(5).map((member) => Padding(
+                  ...visitors.take(5).map((member) => Padding(
                     padding: const EdgeInsets.only(right: 5),
                     child: GestureDetector(
                       onTap: widget.onMemberTap == null ? null : () => widget.onMemberTap!(member),
@@ -1443,7 +1491,7 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF91B6CE), fontSize: 13, fontWeight: FontWeight.w900)), const SizedBox(height: 10), Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900))])));
 
   Widget _countingPanel() {
-    final total = int.tryParse('${widget.room['joined_count'] ?? widget.room['player_count'] ?? 0}') ?? 0;
+    final total = int.tryParse('${widget.room['online_count'] ?? 0}') ?? 0;
     return _panel(child: Row(children: [
       const Text('TOTAL', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 15, fontWeight: FontWeight.w900)),
       const SizedBox(width: 12),
@@ -1451,7 +1499,7 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
       const SizedBox(width: 10),
       Expanded(child: Container(height: 2, decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF35C9E8), Color(0xFF3155A8)])))),
       const SizedBox(width: 8),
-      const Text('/ 1000', style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w800)),
+      const Text('in room now', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w800)),
       IconButton(tooltip: 'Counting settings', onPressed: () => _notice('Counting settings will be available later.'), icon: const Icon(Icons.settings_rounded, color: Color(0xFF35A9F5), size: 22)),
     ]));
   }
@@ -1483,12 +1531,16 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
                 ),
               ])),
             )),
-            PopupMenuButton<String>(
-              tooltip: 'More options', icon: const Icon(Icons.more_horiz_rounded, color: Colors.white70, size: 25),
-              color: const Color(0xFF17234F),
-              onSelected: (value) { if (value == 'report') _notice('Report feature is coming soon.'); },
-              itemBuilder: (_) => const [PopupMenuItem(value: 'report', child: Text('Report', style: TextStyle(color: Colors.white)))],
-            ),
+            if (widget.isOwner && !isLeader)
+              PopupMenuButton<String>(
+                tooltip: 'Crew options',
+                icon: const Icon(Icons.more_horiz_rounded, color: Colors.white70, size: 25),
+                color: const Color(0xFF17234F),
+                onSelected: (_) => _notice('Crew management options will be available later.'),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'manage', child: Text('Crew options', style: TextStyle(color: Colors.white))),
+                ],
+              ),
           ]),
         );
       },
@@ -1648,6 +1700,27 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
   }
 }
 
+class _HeaderCountAction extends StatelessWidget {
+  final int count;
+  final VoidCallback onTap;
+  const _HeaderCountAction({required this.count, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Users currently in room',
+    onPressed: onTap,
+    padding: const EdgeInsets.symmetric(horizontal: 2),
+    constraints: const BoxConstraints(minWidth: 36, minHeight: 44),
+    icon: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.people_alt_rounded, color: Colors.white, size: 21),
+        Text('$count', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+      ],
+    ),
+  );
+}
+
 class _HeaderAction extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
@@ -1683,7 +1756,7 @@ class _RoomMembersPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xFF080D48),
-    appBar: AppBar(backgroundColor: const Color(0xFF080D48), foregroundColor: Colors.white, title: const Text('Room Members')),
+    appBar: AppBar(backgroundColor: const Color(0xFF080D48), foregroundColor: Colors.white, title: const Text('In Room Now')),
     body: ListView.builder(
       itemCount: members.length,
       padding: const EdgeInsets.all(12),
@@ -1715,15 +1788,7 @@ class _RoomMembersPage extends StatelessWidget {
                 ]),
               ),
             )),
-            PopupMenuButton<String>(
-              tooltip: 'More options',
-              icon: const Icon(Icons.more_horiz_rounded, color: Colors.white70),
-              color: const Color(0xFF17234F),
-              onSelected: (value) {
-                if (value == 'report') ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report feature is coming soon.')));
-              },
-              itemBuilder: (_) => const [PopupMenuItem(value: 'report', child: Text('Report', style: TextStyle(color: Colors.white)))],
-            ),
+
           ]),
         );
       },
