@@ -226,8 +226,23 @@ class FriendApi {
     return _request('POST', '/rooms/join', body: {'roomId': roomId});
   }
 
+  // Entering and remaining in a room updates live presence only.
+  static Future<Map<String, dynamic>> enterRoom(String roomId) {
+    return _request('POST', '/rooms/enter', body: {'roomId': roomId});
+  }
+
+  static Future<Map<String, dynamic>> heartbeatRoom(String roomId) {
+    return _request('POST', '/rooms/heartbeat', body: {'roomId': roomId});
+  }
+
+  // Exiting removes live presence but deliberately keeps Crew membership.
+  static Future<Map<String, dynamic>> exitRoom(String roomId) {
+    return _request('POST', '/rooms/exit', body: {'roomId': roomId});
+  }
+
+  // Backwards-compatible alias for older call sites.
   static Future<Map<String, dynamic>> leaveRoom(String roomId) {
-    return _request('POST', '/rooms/leave', body: {'roomId': roomId});
+    return exitRoom(roomId);
   }
 
   static Future<Map<String, dynamic>> updateRoomDescription({
