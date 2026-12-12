@@ -1168,7 +1168,6 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
 
     final crewMembers = _crewMembers;
     final visitors = _visitors;
-    final count = int.tryParse('${_room!['online_count'] ?? visitors.length}') ?? visitors.length;
     Map<String, dynamic>? me;
     for (final member in crewMembers) {
       if (member['is_me'] == true || member['is_me'] == 1) { me = member; break; }
@@ -1235,7 +1234,6 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
               )),
               _HeaderAction(icon: Icons.reply_rounded, flipHorizontal: true, onTap: () => _placeholder('Share')),
               _HeaderAction(icon: Icons.settings, onTap: _showSettings),
-              _HeaderCountAction(count: count, onTap: _showMembers),
               _HeaderAction(icon: Icons.power_settings_new_rounded, onTap: () => Navigator.pop(context)),
             ]),
             const SizedBox(height: 18),
@@ -1367,11 +1365,13 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
   late String _clubName;
   String? _clubNameUpdatedAt;
   bool _saving = false;
+  late List<Map<String, dynamic>> _crew;
   final ImagePicker _imagePicker = ImagePicker();
 
   @override
   void initState() {
     super.initState();
+    _crew = widget.members.map((e) => Map<String, dynamic>.from(e)).toList();
     _roomName = widget.roomName;
     _description = (widget.room['description'] ?? '').toString();
     _roomPhoto = (widget.room['room_photo_url'] ?? widget.roomPhoto).toString();
@@ -1490,28 +1490,74 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
     decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF132E43), Color(0xFF174A70)]), borderRadius: BorderRadius.circular(5)),
     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF91B6CE), fontSize: 13, fontWeight: FontWeight.w900)), const SizedBox(height: 10), Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900))])));
 
-  Widget _countingPanel() {
-    final total = int.tryParse('${widget.room['online_count'] ?? 0}') ?? 0;
-    return _panel(child: Row(children: [
-      const Text('TOTAL', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 15, fontWeight: FontWeight.w900)),
-      const SizedBox(width: 12),
-      Text('$total', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
-      const SizedBox(width: 10),
-      Expanded(child: Container(height: 2, decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF35C9E8), Color(0xFF3155A8)])))),
-      const SizedBox(width: 8),
-      const Text('in room now', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w800)),
-      IconButton(tooltip: 'Counting settings', onPressed: () => _notice('Counting settings will be available later.'), icon: const Icon(Icons.settings_rounded, color: Color(0xFF35A9F5), size: 22)),
-    ]));
+  Future<void> _refreshCrew() async {
+    try {
+      final result = await FriendApi.getRoomDetails(widget.roomId);
+      final room = result['room'];
+      if (room is Map && room['crew'] is List && mounted) {
+        setState(() => _crew = (room['crew'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList());
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _handleCrewAction(Map<String, dynamic> member, String action) async {
+    final uid = (member['user_uid'] ?? '').toString();
+    if (uid.isEmpty) { _notice('Member information is unavailable.'); return; }
+    if (action == 'set_deputy' || action == 'set_incharge') {
+      final role = action == 'set_deputy' ? 'deputy' : 'incharge';
+      final selected = await Navigator.push<Map<String, dynamic>>(context, MaterialPageRoute(builder: (_) => _CrewRoleSelectionPage(members: _crew, role: role)));
+      if (selected == null || !mounted) return;
+      try {
+        await FriendApi.setRoomCrewRole(roomId: widget.roomId, userUid: selected['user_uid'].toString(), role: role);
+        await _refreshCrew();
+        if (mounted) _notice(role == 'deputy' ? 'Deputy assigned.' : 'Incharge assigned.');
+      } catch (error) { if (mounted) _notice(error.toString()); }
+    } else if (action == 'remove_deputy' || action == 'remove_incharge') {
+      final role = action == 'remove_deputy' ? 'deputy' : 'incharge';
+      final confirm = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => _CrewRoleRemovalPage(member: member, role: role)));
+      if (confirm != true || !mounted) return;
+      try {
+        await FriendApi.removeRoomCrewRole(roomId: widget.roomId, userUid: uid, role: role);
+        await _refreshCrew();
+        if (mounted) _notice(role == 'deputy' ? 'Deputy role removed.' : 'Incharge role removed.');
+      } catch (error) { if (mounted) _notice(error.toString()); }
+    } else if (action == 'remove_crew') {
+      final confirm = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF101B50), title: const Text('Remove Crew', style: TextStyle(color: Colors.white)),
+        content: Text('Remove ${(member['name'] ?? 'this member')} from Crew? They can join again later.', style: const TextStyle(color: Colors.white70)),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove'))],
+      ));
+      if (confirm != true || !mounted) return;
+      try {
+        await FriendApi.removeRoomCrewMember(roomId: widget.roomId, userUid: uid);
+        await _refreshCrew();
+        if (mounted) _notice('Crew membership removed. This user can join again.');
+      } catch (error) { if (mounted) _notice(error.toString()); }
+    }
+  }
+
+  Widget _roleBadge(String role) {
+    final deputy = role == 'deputy';
+    final colors = deputy
+      ? const [Color(0xFF390016), Color(0xFFB0003A), Color(0xFF4A001B)]
+      : const [Color(0xFF06133D), Color(0xFF0756A8), Color(0xFF06133D)];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors), borderRadius: BorderRadius.circular(8), border: Border.all(color: deputy ? const Color(0xFFFF8AAE) : const Color(0xFF75D5FF), width: 1.2), boxShadow: [BoxShadow(color: deputy ? const Color(0xCCFF174F) : const Color(0xCC168CFF), blurRadius: 10, spreadRadius: 1), const BoxShadow(color: Color(0xAA000000), blurRadius: 3, offset: Offset(1, 2))]),
+      child: Text(deputy ? 'DEPUTY' : 'INCHARGE', style: const TextStyle(color: Colors.white, fontSize: 10, letterSpacing: .8, fontWeight: FontWeight.w900)),
+    );
   }
 
   Widget _crewContent() {
-    if (widget.members.isEmpty) return const Center(child: Text('No crew members yet.', style: TextStyle(color: Colors.white70)));
+    if (_crew.isEmpty) return const Center(child: Text('No crew members yet.', style: TextStyle(color: Colors.white70)));
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
-      itemCount: widget.members.length,
+      itemCount: _crew.length,
       itemBuilder: (context, index) {
-        final member = widget.members[index];
+        final member = _crew[index];
         final isLeader = member['is_owner'] == true || member['is_owner'] == 1;
+        final isDeputy = member['is_deputy'] == 'deputy';
+        final isIncharge = member['is_incharge'] == 'incharge';
         final name = (member['name'] ?? 'Player').toString();
         return Container(
           margin: const EdgeInsets.only(bottom: 9),
@@ -1521,24 +1567,21 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
               onTap: widget.onMemberTap == null ? null : () => widget.onMemberTap!(member),
               borderRadius: BorderRadius.circular(13),
               child: Padding(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10), child: Row(children: [
-                _MemberAvatar(member: member, radius: 24),
-                const SizedBox(width: 11),
+                _MemberAvatar(member: member, radius: 24), const SizedBox(width: 11),
                 Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900))),
-                if (isLeader) Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                  decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF090711), Color(0xFF3A155B), Color(0xFF160D25)]), borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFB78AE8), width: 1), boxShadow: const [BoxShadow(color: Color(0x887D42B9), blurRadius: 8, offset: Offset(0, 2)), BoxShadow(color: Color(0xAA000000), blurRadius: 3, offset: Offset(1, 2))]),
-                  child: const Text('LEADER', style: TextStyle(color: Colors.white, fontSize: 10, letterSpacing: .8, fontWeight: FontWeight.w900)),
-                ),
+                if (isLeader) Container(padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF090711), Color(0xFF3A155B), Color(0xFF160D25)]), borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFB78AE8), width: 1), boxShadow: const [BoxShadow(color: Color(0x887D42B9), blurRadius: 8), BoxShadow(color: Color(0xAA000000), blurRadius: 3, offset: Offset(1, 2))]), child: const Text('LEADER', style: TextStyle(color: Colors.white, fontSize: 10, letterSpacing: .8, fontWeight: FontWeight.w900))),
+                if (!isLeader && isDeputy) _roleBadge('deputy'),
+                if (!isLeader && isIncharge) _roleBadge('incharge'),
               ])),
             )),
             if (widget.isOwner && !isLeader)
               PopupMenuButton<String>(
-                tooltip: 'Crew options',
-                icon: const Icon(Icons.more_horiz_rounded, color: Colors.white70, size: 25),
-                color: const Color(0xFF17234F),
-                onSelected: (_) => _notice('Crew management options will be available later.'),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'manage', child: Text('Crew options', style: TextStyle(color: Colors.white))),
+                tooltip: 'Crew options', icon: const Icon(Icons.more_horiz_rounded, color: Colors.white70, size: 25), color: const Color(0xFF17234F),
+                onSelected: (value) => _handleCrewAction(member, value),
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: isDeputy ? 'remove_deputy' : 'set_deputy', child: Text(isDeputy ? 'Remove dupty' : 'Set dupty', style: const TextStyle(color: Colors.white))),
+                  PopupMenuItem(value: isIncharge ? 'remove_incharge' : 'set_incharge', child: Text(isIncharge ? 'Remove incharge' : 'Set incharge', style: const TextStyle(color: Colors.white))),
+                  const PopupMenuItem(value: 'remove_crew', child: Text('Remove crew', style: TextStyle(color: Colors.white))),
                 ],
               ),
           ]),
@@ -1549,7 +1592,7 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
 
   Widget _aboutContent() {
     final ownerPublicId = (widget.room['owner_public_id'] ?? '').toString();
-    final crewCount = widget.members.length;
+    final crewCount = _crew.length;
     return ListView(
       padding: const EdgeInsets.only(top: 8, bottom: 18),
       children: [
@@ -1677,12 +1720,36 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
           ],
         ),
       ),
-      _countingPanel(),
       _panel(child: Row(children: [const Expanded(child: Text('Room Level', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900))), const SizedBox(width: 12), Expanded(flex: 2, child: Column(children: [const Text('Level —', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w800, fontSize: 12)), const SizedBox(height: 7), ClipRRect(borderRadius: BorderRadius.circular(10), child: const LinearProgressIndicator(value: 0, minHeight: 12, backgroundColor: Color(0xFF071A27), valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF45D64B))))]))])),
       _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [const Expanded(child: Text('Description', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900))), if (widget.isOwner) IconButton(onPressed: () => _editText(title: 'Description', initial: _description, maxLength: 300, onSave: _saveDescription), icon: const Icon(Icons.edit_rounded, color: Color(0xFF35A9F5), size: 18))]), const SizedBox(height: 8), Text(_description.isEmpty ? 'No description yet.' : _description, style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.45, fontWeight: FontWeight.w600))])),
-      _panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Text('Room Community', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 17, fontWeight: FontWeight.w900)), const SizedBox(height: 12),
-        Row(children: [_summaryCell('Crew', '$crewCount'), const SizedBox(width: 7), Expanded(child: Column(children: [Container(width: double.infinity, constraints: const BoxConstraints(minHeight: 76), alignment: Alignment.center, padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF132E43), Color(0xFF174A70)]), borderRadius: BorderRadius.circular(5)), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [const Text('Club', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 13, fontWeight: FontWeight.w900)), const SizedBox(height: 7), Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFFFFE6A3), Color(0xFFFFD166), Color(0xFFB8862B)]), borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFFFFF1C2))), child: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(_clubName.isEmpty ? '—' : _clubName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFB3261E), fontSize: 13, fontWeight: FontWeight.w900))), if (widget.isOwner) GestureDetector(onTap: _saving ? null : () => _editText(title: 'Club Name (30-day cooldown)', initial: _clubName, maxLength: 6, onSave: (value) => _saveRoomSettings(clubName: value)), child: const Padding(padding: EdgeInsets.only(left: 5), child: Icon(Icons.edit_rounded, color: Color(0xFF8A3B12), size: 15))) ]))]))]))]),
-        if (_clubNameUpdatedAt != null && _clubNameUpdatedAt!.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 6), child: Text('Club name changes are limited to once every 30 days.', style: TextStyle(color: Colors.white54, fontSize: 10))),
+      _panel(child: Row(children: [
+        Expanded(child: Container(
+          constraints: const BoxConstraints(minHeight: 82),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF132E43), Color(0xFF174A70)]), borderRadius: BorderRadius.circular(7), border: Border.all(color: const Color(0xFF2B739B))),
+          child: Row(children: [
+            Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const Text('TOTAL', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 11, fontWeight: FontWeight.w900)),
+              Text('$crewCount', style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 3),
+              _MemberAvatar(member: _crew.firstWhere((m) => m['is_owner'] == true || m['is_owner'] == 1, orElse: () => <String, dynamic>{}), radius: 22),
+              const SizedBox(height: 2),
+              const Text('Crew', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
+            ])),
+            if (widget.isOwner) IconButton(tooltip: 'Crew settings', onPressed: () => setState(() => _selectedTab = 1), icon: const Icon(Icons.settings_rounded, color: Color(0xFFFFD166), size: 25)),
+          ]),
+        )),
+        const SizedBox(width: 8),
+        Expanded(child: Container(
+          constraints: const BoxConstraints(minHeight: 82), alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF132E43), Color(0xFF174A70)]), borderRadius: BorderRadius.circular(7), border: Border.all(color: const Color(0xFF2B739B))),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            const Text('Club', style: TextStyle(color: Color(0xFF91B6CE), fontSize: 13, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 7),
+            Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFFFFE6A3), Color(0xFFFFD166), Color(0xFFB8862B)]), borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0xFFFFF1C2))), child: Row(mainAxisSize: MainAxisSize.min, children: [Flexible(child: Text(_clubName.isEmpty ? '—' : _clubName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFB3261E), fontSize: 13, fontWeight: FontWeight.w900))), if (widget.isOwner) GestureDetector(onTap: _saving ? null : () => _editText(title: 'Club Name (30-day cooldown)', initial: _clubName, maxLength: 6, onSave: (value) => _saveRoomSettings(clubName: value)), child: const Padding(padding: EdgeInsets.only(left: 5), child: Icon(Icons.edit_rounded, color: Color(0xFF8A3B12), size: 15))) ])),
+          ]),
+        )),
       ])),
     ]);
   }
@@ -1700,25 +1767,48 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
   }
 }
 
-class _HeaderCountAction extends StatelessWidget {
-  final int count;
-  final VoidCallback onTap;
-  const _HeaderCountAction({required this.count, required this.onTap});
-
+class _CrewRoleSelectionPage extends StatefulWidget {
+  final List<Map<String, dynamic>> members;
+  final String role;
+  const _CrewRoleSelectionPage({required this.members, required this.role});
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: 'Users currently in room',
-    onPressed: onTap,
-    padding: const EdgeInsets.symmetric(horizontal: 2),
-    constraints: const BoxConstraints(minWidth: 36, minHeight: 44),
-    icon: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.people_alt_rounded, color: Colors.white, size: 21),
-        Text('$count', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
-      ],
-    ),
-  );
+  State<_CrewRoleSelectionPage> createState() => _CrewRoleSelectionPageState();
+}
+
+class _CrewRoleSelectionPageState extends State<_CrewRoleSelectionPage> {
+  String? _selectedUid;
+  @override
+  Widget build(BuildContext context) {
+    final deputy = widget.role == 'deputy';
+    final candidates = widget.members.where((m) => m['is_owner'] != true && m['is_owner'] != 1).toList();
+    final glow = deputy ? const Color(0xFFFF245F) : const Color(0xFF168CFF);
+    return Scaffold(backgroundColor: const Color(0xFF050A35), appBar: AppBar(backgroundColor: const Color(0xFF080F42), foregroundColor: Colors.white, title: Text(deputy ? 'Set Dupty' : 'Set Incharge', style: const TextStyle(fontWeight: FontWeight.w900))),
+      body: Column(children: [
+        const SizedBox(height: 20),
+        Container(width: 150, height: 120, decoration: BoxDecoration(gradient: LinearGradient(colors: deputy ? const [Color(0xFF3A0017), Color(0xFFB0003A), Color(0xFF4A001B)] : const [Color(0xFF06133D), Color(0xFF0756A8), Color(0xFF06133D)]), borderRadius: BorderRadius.circular(22), border: Border.all(color: glow, width: 2), boxShadow: [BoxShadow(color: glow.withOpacity(.65), blurRadius: 24, spreadRadius: 3)]), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.workspace_premium_rounded, color: Colors.amber.shade200, size: 54), Text(deputy ? 'DEPUTY' : 'INCHARGE', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, letterSpacing: 1.4))])),
+        const SizedBox(height: 16), Text(deputy ? 'Select a Crew Member to make them Deputy' : 'Select a Crew Member to make them Incharge', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+        Expanded(child: candidates.isEmpty ? const Center(child: Text('No Crew members available.', style: TextStyle(color: Colors.white70))) : ListView.builder(padding: const EdgeInsets.all(14), itemCount: candidates.length, itemBuilder: (_, i) { final m = candidates[i]; final uid = (m['user_uid'] ?? '').toString(); final selected = _selectedUid == uid; return Container(margin: const EdgeInsets.only(bottom: 9), decoration: BoxDecoration(color: const Color(0xCC10184D), borderRadius: BorderRadius.circular(13), border: Border.all(color: selected ? glow : const Color(0xFF5367B8), width: selected ? 2 : 1)), child: ListTile(onTap: () => setState(() => _selectedUid = uid), leading: _MemberAvatar(member: m, radius: 23), title: Text((m['name'] ?? 'Player').toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)), trailing: Icon(selected ? Icons.radio_button_checked : Icons.radio_button_off, color: selected ? glow : Colors.white70))); })),
+        Padding(padding: const EdgeInsets.fromLTRB(18, 8, 18, 22), child: SizedBox(width: double.infinity, height: 52, child: ElevatedButton(onPressed: _selectedUid == null ? null : () { final chosen = candidates.firstWhere((m) => (m['user_uid'] ?? '').toString() == _selectedUid); Navigator.pop(context, chosen); }, style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFFD166), foregroundColor: const Color(0xFF291500), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))), child: Text(deputy ? 'Set Dupty' : 'Set Incharge', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900))))),
+      ]));
+  }
+}
+
+class _CrewRoleRemovalPage extends StatelessWidget {
+  final Map<String, dynamic> member;
+  final String role;
+  const _CrewRoleRemovalPage({required this.member, required this.role});
+  @override
+  Widget build(BuildContext context) {
+    final deputy = role == 'deputy';
+    final glow = deputy ? const Color(0xFFFF245F) : const Color(0xFF168CFF);
+    return Scaffold(backgroundColor: const Color(0xFF050A35), appBar: AppBar(backgroundColor: const Color(0xFF080F42), foregroundColor: Colors.white, title: Text(deputy ? 'Remove Deputy' : 'Remove Incharge')),
+      body: Padding(padding: const EdgeInsets.all(22), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Container(width: 160, height: 145, decoration: BoxDecoration(gradient: LinearGradient(colors: deputy ? const [Color(0xFF3A0017), Color(0xFFB0003A), Color(0xFF4A001B)] : const [Color(0xFF06133D), Color(0xFF0756A8), Color(0xFF06133D)]), borderRadius: BorderRadius.circular(24), border: Border.all(color: glow, width: 2), boxShadow: [BoxShadow(color: glow.withOpacity(.7), blurRadius: 26, spreadRadius: 3)]), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.workspace_premium_rounded, color: Colors.amber.shade200, size: 62), Text(deputy ? 'DEPUTY' : 'INCHARGE', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900))])),
+        const SizedBox(height: 22), Text('Remove this member from ${deputy ? 'Deputy' : 'Incharge'} role?', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 20), Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xCC10184D), borderRadius: BorderRadius.circular(14), border: Border.all(color: glow)), child: Row(children: [_MemberAvatar(member: member, radius: 23), const SizedBox(width: 12), Expanded(child: Text((member['name'] ?? 'Player').toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)))])),
+        const SizedBox(height: 24), Row(children: [Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel'))), const SizedBox(width: 12), Expanded(child: ElevatedButton(onPressed: () => Navigator.pop(context, true), style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFFD166), foregroundColor: Colors.black), child: const Text('Remove', style: TextStyle(fontWeight: FontWeight.w900))))]),
+      ])));
+  }
 }
 
 class _HeaderAction extends StatelessWidget {
