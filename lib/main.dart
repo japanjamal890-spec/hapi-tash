@@ -4125,12 +4125,14 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
   late Map<String, dynamic> profile;
   bool isSavingNickname = false;
   bool isSendingFriendRequest = false;
+  bool isOwnProfile = false;
   String friendStatus = 'checking';
 
   @override
   void initState() {
     super.initState();
     profile = Map<String, dynamic>.from(widget.friend);
+    isOwnProfile = widget.friend['is_me'] == true || widget.friend['is_me'] == 1;
     _loadProfile();
     _loadFriendStatus();
   }
@@ -4158,6 +4160,9 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
         setState(() {
           profile = Map<String, dynamic>.from(data);
           profile['nickname'] = widget.friend['nickname'];
+          isOwnProfile = result['status'] == 'self' ||
+              widget.friend['is_me'] == true ||
+              widget.friend['is_me'] == 1;
         });
       }
     } catch (error) {
@@ -4371,26 +4376,27 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
                                 ],
                               ),
                             ),
-                            PopupMenuButton<String>(
-                              tooltip: 'More options',
-                              icon: const Icon(Icons.more_vert_rounded, color: Colors.white, size: 27),
-                              onSelected: (value) async {
-                                if (value == 'rename') {
-                                  await _renameFriend();
-                                } else {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('$value feature is coming soon.')),
-                                  );
-                                }
-                              },
-                              itemBuilder: (_) => widget.reportOnly
-                                  ? const [PopupMenuItem(value: 'report', child: Text('Report'))]
-                                  : const [
-                                      PopupMenuItem(value: 'block', child: Text('Block')),
-                                      PopupMenuItem(value: 'report', child: Text('Report')),
-                                      PopupMenuItem(value: 'rename', child: Text('Rename')),
-                                    ],
-                            ),
+                            if (!isOwnProfile)
+                              PopupMenuButton<String>(
+                                tooltip: 'More options',
+                                icon: const Icon(Icons.more_vert_rounded, color: Colors.white, size: 27),
+                                onSelected: (value) async {
+                                  if (value == 'rename') {
+                                    await _renameFriend();
+                                  } else {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('$value feature is coming soon.')),
+                                    );
+                                  }
+                                },
+                                itemBuilder: (_) => widget.reportOnly
+                                    ? const [PopupMenuItem(value: 'report', child: Text('Report'))]
+                                    : const [
+                                        PopupMenuItem(value: 'block', child: Text('Block')),
+                                        PopupMenuItem(value: 'report', child: Text('Report')),
+                                        PopupMenuItem(value: 'rename', child: Text('Rename')),
+                                      ],
+                              ),
                           ],
                         ),
                         if (bio.isNotEmpty) ...[
