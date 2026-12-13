@@ -1159,22 +1159,24 @@ Future<void> _loadFriendRequestCount() async {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: selectedIndex == 0
-          ? const HapiHomePage()
-          : selectedIndex == 5
-              ? const HapiProfilePage()
-              : selectedIndex == 4
-                  ? FriendPage(
-                      onUnreadCountChanged: (count) {
-                        if (!mounted) return;
-                        setState(() => friendRequestCount = count);
-                      },
-                    )
-                  : selectedIndex == 1
-    ? RoomPage(onMemberTap: (member) {
-        Navigator.push(context, MaterialPageRoute(builder: (_) => FriendProfilePage(friend: member, showAddFriendAction: true, reportOnly: true)));
-      })
-    : const EmptyBluePage(),
+      body: IndexedStack(
+        index: selectedIndex,
+        children: [
+          const HapiHomePage(),
+          RoomPage(onMemberTap: (member) {
+            Navigator.push(context, MaterialPageRoute(builder: (_) => FriendProfilePage(friend: member, showAddFriendAction: true, reportOnly: true)));
+          }),
+          const EmptyBluePage(),
+          const EmptyBluePage(),
+          FriendPage(
+            onUnreadCountChanged: (count) {
+              if (!mounted) return;
+              setState(() => friendRequestCount = count);
+            },
+          ),
+          const HapiProfilePage(),
+        ],
+      ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
