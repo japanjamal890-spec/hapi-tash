@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
@@ -1127,7 +1128,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
     final optimistic = <String, dynamic>{
       'id': pendingId,
       '_pending': true,
-      'sender_uid': FriendApi.currentUserUid,
+      'sender_uid': FirebaseAuth.instance.currentUser?.uid ?? '',
       'sender_name': me['name'] ?? 'You',
       'sender_photo_url': me['photo_url'] ?? '',
       'message': text,
