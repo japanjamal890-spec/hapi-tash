@@ -16,6 +16,7 @@ const Color _roomInk = Color(0xFF173653);
 const Color _roomAqua = Color(0xFF20B9D2);
 
 bool _isGoldenRoomId(String id) => id == '111123' || id == '111124';
+OverlayEntry? _activeKeptRoomOverlay;
 
 Widget _roomPublicIdLabel(String id, {String prefix = 'ID: ', double fontSize = 12, Color normalColor = Colors.white}) {
   final golden = _isGoldenRoomId(id);
@@ -241,6 +242,10 @@ class _RoomPageState extends State<RoomPage> {
   }
 
   Future<void> _openRoom(String roomId, {Map<String, dynamic>? initialRoom}) async {
+    if (_activeKeptRoomOverlay?.mounted == true) {
+      _activeKeptRoomOverlay!.remove();
+    }
+    _activeKeptRoomOverlay = null;
     await Navigator.push<void>(
       context,
       MaterialPageRoute(builder: (_) => RoomInsidePage(
@@ -906,6 +911,11 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   bool _roomClosing = false;
   Timer? _presenceTimer;
   Timer? _chatTimer;
+  Timer? _typingTimer;
+  bool _chatRequestInProgress = false;
+  bool _typingLoadInProgress = false;
+  bool _typingRequestInProgress = false;
+  List<String> _typingNames = [];
   final _descriptionController = TextEditingController();
   final _chatController = TextEditingController();
   final List<Map<String, dynamic>> _chatMessages = [];
@@ -923,8 +933,13 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
     WidgetsBinding.instance.addObserver(this);
     unawaited(_enterRoom());
     _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) => _heartbeatAndRefresh());
-    _chatTimer = Timer.periodic(const Duration(seconds: 2), (_) => _loadRoomChat());
+    _chatTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      unawaited(_loadRoomChat());
+      unawaited(_loadRoomTyping());
+    });
+    _chatController.addListener(_handleChatTextChanged);
     unawaited(_loadRoomChat());
+    unawaited(_loadRoomTyping());
   }
 
   @override
@@ -940,6 +955,9 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
     WidgetsBinding.instance.removeObserver(this);
     _presenceTimer?.cancel();
     _chatTimer?.cancel();
+    _typingTimer?.cancel();
+    _chatController.removeListener(_handleChatTextChanged);
+    unawaited(FriendApi.updateRoomChatTyping(roomId: widget.roomId, isTyping: false));
     unawaited(_exitRoomQuietly());
     _descriptionController.dispose();
     _chatController.dispose();
@@ -1060,30 +1078,99 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
     } finally { if (mounted) setState(() => _joining = false); }
   }
 
+  void _handleChatTextChanged() {
+    if (_roomClosing) return;
+    final isTyping = _chatController.text.trim().isNotEmpty;
+    _typingTimer?.cancel();
+    if (isTyping) {
+      unawaited(_sendTypingStatus(true));
+      _typingTimer = Timer(const Duration(seconds: 2), () => unawaited(_sendTypingStatus(false)));
+    } else {
+      unawaited(_sendTypingStatus(false));
+    }
+  }
+
+  Future<void> _sendTypingStatus(bool isTyping) async {
+    if (_typingRequestInProgress || _roomClosing) return;
+    _typingRequestInProgress = true;
+    try {
+      await FriendApi.updateRoomChatTyping(roomId: widget.roomId, isTyping: isTyping);
+    } catch (_) {
+    } finally {
+      _typingRequestInProgress = false;
+    }
+  }
+
+  Future<void> _loadRoomTyping() async {
+    if (_roomClosing || !mounted || _typingLoadInProgress) return;
+    _typingLoadInProgress = true;
+    try {
+      final result = await FriendApi.getRoomChatTyping(widget.roomId);
+      final raw = result['names'];
+      final names = raw is List ? raw.map((value) => value.toString()).toList() : <String>[];
+      if (!mounted || names.join('|') == _typingNames.join('|')) return;
+      setState(() => _typingNames = names);
+    } catch (_) {
+    } finally {
+      _typingLoadInProgress = false;
+    }
+  }
+
   Future<void> _loadRoomChat() async {
-    if (_roomClosing || !mounted) return;
+    if (_roomClosing || !mounted || _chatRequestInProgress) return;
+    _chatRequestInProgress = true;
     try {
       final result = await FriendApi.getRoomChat(widget.roomId);
       final raw = result['messages'];
       if (!mounted || raw is! List) return;
       final messages = raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
-      if (messages.length != _chatMessages.length ||
-          (messages.isNotEmpty && _chatMessages.isNotEmpty && messages.last['id'] != _chatMessages.last['id'])) {
+      final pending = _chatMessages.where((item) => item['_pending'] == true &&
+        !messages.any((serverItem) =>
+          serverItem['message'] == item['message'] &&
+          serverItem['sender_name'] == item['sender_name'])).toList();
+      final merged = <Map<String, dynamic>>[...messages, ...pending];
+      if (merged.length != _chatMessages.length ||
+          merged.asMap().entries.any((entry) => entry.value['id'] != _chatMessages[entry.key]['id'])) {
         setState(() {
           _chatMessages
             ..clear()
-            ..addAll(messages);
+            ..addAll(merged);
         });
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _chatRequestInProgress = false;
+    }
   }
 
   Future<void> _sendRoomMessage() async {
     final text = _chatController.text.trim();
     if (text.isEmpty || _sendingChat) return;
-    setState(() => _sendingChat = true);
+    if (text.length > 500) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Message must be 500 characters or less.')));
+      return;
+    }
+    final reply = _replyTo == null ? null : Map<String, dynamic>.from(_replyTo!);
+    final temporaryId = 'pending-${DateTime.now().microsecondsSinceEpoch}';
+    final myName = (_myProfile?['name'] ?? _myProfile?['display_name'] ?? 'You').toString();
+    final myPhoto = (_myProfile?['photo_url'] ?? '').toString();
+    final optimistic = <String, dynamic>{
+      'id': temporaryId,
+      '_pending': true,
+      'sender_name': myName,
+      'sender_photo_url': myPhoto,
+      'message': text,
+      'reply_sender_name': reply?['sender_name'] ?? '',
+      'reply_message': reply?['message'] ?? '',
+    };
+    setState(() {
+      _sendingChat = true;
+      _chatMessages.add(optimistic);
+      _replyTo = null;
+      _chatController.clear();
+    });
     try {
-      final replyId = int.tryParse((_replyTo?['id'] ?? '').toString());
+      final replyId = int.tryParse((reply?['id'] ?? '').toString());
       final result = await FriendApi.sendRoomChatMessage(
         roomId: widget.roomId,
         message: text,
@@ -1091,17 +1178,21 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
       );
       final sent = result['message'];
       if (mounted && sent is Map) {
+        final sentMessage = Map<String, dynamic>.from(sent);
         setState(() {
-          final sentMessage = Map<String, dynamic>.from(sent);
-          if (!_chatMessages.any((item) => item['id'] == sentMessage['id'])) {
+          final index = _chatMessages.indexWhere((item) => item['id'] == temporaryId);
+          if (index >= 0) {
+            _chatMessages[index] = sentMessage;
+          } else if (!_chatMessages.any((item) => item['id'] == sentMessage['id'])) {
             _chatMessages.add(sentMessage);
           }
-          _replyTo = null;
-          _chatController.clear();
         });
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      if (mounted) {
+        setState(() => _chatMessages.removeWhere((item) => item['id'] == temporaryId));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message could not be sent: $error')));
+      }
     } finally {
       if (mounted) setState(() => _sendingChat = false);
     }
@@ -1167,17 +1258,31 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   Future<void> _keepRoomAndBrowse() async {
     final navigator = Navigator.of(context);
     final overlay = Overlay.of(context);
+    if (_activeKeptRoomOverlay?.mounted == true) {
+      _activeKeptRoomOverlay!.remove();
+    }
+    _activeKeptRoomOverlay = null;
     final roomName = (_room?['room_name'] ?? 'Room').toString();
     final roomPhoto = (_room?['room_photo_url'] ?? _room?['owner_photo_url'] ?? '').toString();
+    double miniTop = MediaQuery.of(context).padding.top + 105;
     late OverlayEntry miniRoomEntry;
     miniRoomEntry = OverlayEntry(builder: (overlayContext) => Positioned(
       right: 10,
-      top: MediaQuery.of(overlayContext).padding.top + 105,
-      child: Material(
+      top: miniTop,
+      child: GestureDetector(
+        onVerticalDragUpdate: (details) {
+          final screenHeight = MediaQuery.of(overlayContext).size.height;
+          miniTop = (miniTop + details.delta.dy).clamp(12.0, screenHeight - 100.0).toDouble();
+          miniRoomEntry.markNeedsBuild();
+        },
+        child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: () {
             if (miniRoomEntry.mounted) miniRoomEntry.remove();
+            if (identical(_activeKeptRoomOverlay, miniRoomEntry)) {
+              _activeKeptRoomOverlay = null;
+            }
             if (navigator.canPop()) navigator.pop();
           },
           borderRadius: BorderRadius.circular(18),
@@ -1208,14 +1313,21 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
           ),
         ),
       ),
+      ),
     ));
 
     final routeFuture = navigator.push<void>(MaterialPageRoute(builder: (_) => RoomPage(onMemberTap: widget.onMemberTap)));
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (overlay.mounted) overlay.insert(miniRoomEntry);
+      if (overlay.mounted && !miniRoomEntry.mounted) {
+        overlay.insert(miniRoomEntry);
+        _activeKeptRoomOverlay = miniRoomEntry;
+      }
     });
     await routeFuture;
     if (miniRoomEntry.mounted) miniRoomEntry.remove();
+    if (identical(_activeKeptRoomOverlay, miniRoomEntry)) {
+      _activeKeptRoomOverlay = null;
+    }
   }
 
   Future<void> _editDescriptionDialog() async {
@@ -1377,6 +1489,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
         (myId.isNotEmpty && ownerId.isNotEmpty && ownerId == myId);
 
     return Scaffold(
+      resizeToAvoidBottomInset: true,
       backgroundColor: const Color(0xFF050A45),
       body: Stack(children: [
         const Positioned.fill(child: CustomPaint(painter: _RoomStarPainter())),
@@ -1529,6 +1642,15 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
             Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Text((_room!['description'] ?? '').toString(),
                 style: const TextStyle(color: Colors.white70, height: 1.5, fontSize: 13))),
+            if (_typingNames.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 2),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('${_typingNames.take(2).join(', ')} ${_typingNames.length == 1 ? 'is' : 'are'} typing...',
+                    style: const TextStyle(color: Color(0xFF35C9E8), fontSize: 12, fontWeight: FontWeight.w800)),
+                ),
+              ),
             if (_chatMessages.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
@@ -2297,17 +2419,24 @@ class _RoomComposer extends StatelessWidget {
         ),
       Row(children: [
         Expanded(child: Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 15),
+          constraints: const BoxConstraints(minHeight: 48, maxHeight: 132),
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 7),
           decoration: BoxDecoration(color: const Color(0xCC10165C), border: Border.all(color: const Color(0xFF168BFF), width: 1.2), borderRadius: BorderRadius.circular(28)),
           child: TextField(
             controller: controller,
             minLines: 1,
-            maxLines: 3,
-            textInputAction: TextInputAction.send,
-            onSubmitted: (_) => onSend(),
+            maxLines: 5,
+            maxLength: 500,
+            textInputAction: TextInputAction.newline,
+            scrollPadding: EdgeInsets.zero,
             style: const TextStyle(color: Colors.white, fontSize: 14),
-            decoration: const InputDecoration(border: InputBorder.none, hintText: 'Message...', hintStyle: TextStyle(color: Colors.white70, fontSize: 14), contentPadding: EdgeInsets.only(bottom: 9)),
+            decoration: const InputDecoration(
+              counterText: '',
+              border: InputBorder.none,
+              hintText: 'Message...',
+              hintStyle: TextStyle(color: Colors.white70, fontSize: 14),
+              contentPadding: EdgeInsets.symmetric(vertical: 5),
+            ),
           ),
         )),
         _ComposerIcon(icon: Icons.emoji_emotions_rounded, color: Colors.white, label: 'Emoji', onTap: onAction),
