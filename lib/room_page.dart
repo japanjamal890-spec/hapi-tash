@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -904,7 +905,12 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   bool _joining = false;
   bool _roomClosing = false;
   Timer? _presenceTimer;
+  Timer? _chatTimer;
   final _descriptionController = TextEditingController();
+  final _chatController = TextEditingController();
+  final List<Map<String, dynamic>> _chatMessages = [];
+  Map<String, dynamic>? _replyTo;
+  bool _sendingChat = false;
 
   @override
   void initState() {
@@ -917,6 +923,8 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
     WidgetsBinding.instance.addObserver(this);
     unawaited(_enterRoom());
     _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) => _heartbeatAndRefresh());
+    _chatTimer = Timer.periodic(const Duration(seconds: 2), (_) => _loadRoomChat());
+    unawaited(_loadRoomChat());
   }
 
   @override
@@ -931,8 +939,10 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
     _roomClosing = true;
     WidgetsBinding.instance.removeObserver(this);
     _presenceTimer?.cancel();
+    _chatTimer?.cancel();
     unawaited(_exitRoomQuietly());
     _descriptionController.dispose();
+    _chatController.dispose();
     super.dispose();
   }
 
@@ -951,6 +961,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
           _room = Map<String, dynamic>.from(data);
           _descriptionController.text = (_room?['description'] ?? '').toString();
         });
+        unawaited(_loadRoomChat());
       }
     } catch (_) {
       // If presence entry fails, still fetch the room so it remains accessible.
@@ -1047,6 +1058,164 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     } finally { if (mounted) setState(() => _joining = false); }
+  }
+
+  Future<void> _loadRoomChat() async {
+    if (_roomClosing || !mounted) return;
+    try {
+      final result = await FriendApi.getRoomChat(widget.roomId);
+      final raw = result['messages'];
+      if (!mounted || raw is! List) return;
+      final messages = raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+      if (messages.length != _chatMessages.length ||
+          (messages.isNotEmpty && _chatMessages.isNotEmpty && messages.last['id'] != _chatMessages.last['id'])) {
+        setState(() {
+          _chatMessages
+            ..clear()
+            ..addAll(messages);
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _sendRoomMessage() async {
+    final text = _chatController.text.trim();
+    if (text.isEmpty || _sendingChat) return;
+    setState(() => _sendingChat = true);
+    try {
+      final replyId = int.tryParse((_replyTo?['id'] ?? '').toString());
+      final result = await FriendApi.sendRoomChatMessage(
+        roomId: widget.roomId,
+        message: text,
+        replyToId: replyId,
+      );
+      final sent = result['message'];
+      if (mounted && sent is Map) {
+        setState(() {
+          final sentMessage = Map<String, dynamic>.from(sent);
+          if (!_chatMessages.any((item) => item['id'] == sentMessage['id'])) {
+            _chatMessages.add(sentMessage);
+          }
+          _replyTo = null;
+          _chatController.clear();
+        });
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    } finally {
+      if (mounted) setState(() => _sendingChat = false);
+    }
+  }
+
+  void _messageActions(Map<String, dynamic> message) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF10134D),
+      builder: (sheetContext) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.reply_rounded, color: Color(0xFF35C9E8)),
+            title: const Text('Reply', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+            onTap: () {
+              Navigator.pop(sheetContext);
+              setState(() => _replyTo = message);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.copy_rounded, color: Color(0xFFFFD166)),
+            title: const Text('Copy', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+            onTap: () {
+              Clipboard.setData(ClipboardData(text: (message['message'] ?? '').toString()));
+              Navigator.pop(sheetContext);
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _showPowerOptions() async {
+    final action = await showDialog<String>(
+      context: context,
+      barrierColor: const Color(0xAA02072C),
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          _RoomPowerOption(
+            icon: Icons.vertical_align_top_rounded,
+            label: 'KEEP',
+            onTap: () => Navigator.pop(dialogContext, 'keep'),
+          ),
+          const SizedBox(height: 28),
+          _RoomPowerOption(
+            icon: Icons.power_settings_new_rounded,
+            label: 'EXIT',
+            onTap: () => Navigator.pop(dialogContext, 'exit'),
+          ),
+        ]),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'exit') {
+      Navigator.of(context).pop();
+    } else {
+      await _keepRoomAndBrowse();
+    }
+  }
+
+  Future<void> _keepRoomAndBrowse() async {
+    final navigator = Navigator.of(context);
+    final overlay = Overlay.of(context);
+    final roomName = (_room?['room_name'] ?? 'Room').toString();
+    final roomPhoto = (_room?['room_photo_url'] ?? _room?['owner_photo_url'] ?? '').toString();
+    late OverlayEntry miniRoomEntry;
+    miniRoomEntry = OverlayEntry(builder: (overlayContext) => Positioned(
+      right: 10,
+      top: MediaQuery.of(overlayContext).padding.top + 105,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            if (miniRoomEntry.mounted) miniRoomEntry.remove();
+            if (navigator.canPop()) navigator.pop();
+          },
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            width: 118,
+            height: 76,
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: const Color(0xEE07164B),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFF35C9E8), width: 1.5),
+              boxShadow: const [BoxShadow(color: Color(0xAA20CFFF), blurRadius: 14)],
+            ),
+            child: Row(children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: roomPhoto.isEmpty
+                    ? const SizedBox(width: 48, height: 48, child: ColoredBox(color: Color(0xFF173B91), child: Icon(Icons.home_rounded, color: Colors.white)))
+                    : Image.network(roomPhoto, width: 48, height: 48, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 48, height: 48, child: Icon(Icons.home_rounded, color: Colors.white))),
+              ),
+              const SizedBox(width: 7),
+              Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(roomName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 7),
+                const _RoomSoundWave(),
+              ])),
+            ]),
+          ),
+        ),
+      ),
+    ));
+
+    final routeFuture = navigator.push<void>(MaterialPageRoute(builder: (_) => RoomPage(onMemberTap: widget.onMemberTap)));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (overlay.mounted) overlay.insert(miniRoomEntry);
+    });
+    await routeFuture;
+    if (miniRoomEntry.mounted) miniRoomEntry.remove();
   }
 
   Future<void> _editDescriptionDialog() async {
@@ -1272,7 +1441,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
               )),
               _HeaderAction(icon: Icons.reply_rounded, flipHorizontal: true, onTap: () => _placeholder('Share')),
               _HeaderAction(icon: Icons.settings, onTap: _showSettings),
-              _HeaderAction(icon: Icons.power_settings_new_rounded, onTap: () => Navigator.pop(context)),
+              _HeaderAction(icon: Icons.power_settings_new_rounded, onTap: _showPowerOptions),
             ]),
             const SizedBox(height: 18),
             Padding(
@@ -1360,8 +1529,23 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
             Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Text((_room!['description'] ?? '').toString(),
                 style: const TextStyle(color: Colors.white70, height: 1.5, fontSize: 13))),
+            if (_chatMessages.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                child: Column(children: _chatMessages.map((message) => _RoomChatMessage(
+                  message: message,
+                  onTap: () => _messageActions(message),
+                )).toList()),
+              ),
           ])),
-          _RoomComposer(onAction: _placeholder),
+          _RoomComposer(
+            controller: _chatController,
+            sending: _sendingChat,
+            replyTo: _replyTo,
+            onSend: _sendRoomMessage,
+            onCancelReply: () => setState(() => _replyTo = null),
+            onAction: _placeholder,
+          ),
         ])),
       ]),
     );
@@ -2078,19 +2262,148 @@ class _MemberAvatar extends StatelessWidget {
 }
 
 class _RoomComposer extends StatelessWidget {
+  final TextEditingController controller;
+  final bool sending;
+  final Map<String, dynamic>? replyTo;
+  final VoidCallback onSend;
+  final VoidCallback onCancelReply;
   final ValueChanged<String> onAction;
-  const _RoomComposer({required this.onAction});
+  const _RoomComposer({
+    required this.controller,
+    required this.sending,
+    required this.replyTo,
+    required this.onSend,
+    required this.onCancelReply,
+    required this.onAction,
+  });
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+    padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
     decoration: const BoxDecoration(color: Color(0xFF080B3E), border: Border(top: BorderSide(color: Color(0xFF2639B8)))),
-    child: SafeArea(top: false, child: Row(children: [
-      Expanded(child: Container(height: 48, padding: const EdgeInsets.symmetric(horizontal: 15), decoration: BoxDecoration(color: const Color(0xCC10165C), border: Border.all(color: const Color(0xFF168BFF), width: 1.2), borderRadius: BorderRadius.circular(28)), alignment: Alignment.centerLeft, child: const Text('Message...', style: TextStyle(color: Colors.white70, fontSize: 14)))),
-      _ComposerIcon(icon: Icons.emoji_emotions_rounded, color: Colors.white, label: 'Emoji', onTap: onAction),
-      _ComposerIcon(icon: Icons.card_giftcard_rounded, color: Colors.white, label: 'Gift', onTap: onAction),
-      _ComposerIcon(icon: Icons.music_note_rounded, color: Colors.white, label: 'Music', onTap: onAction),
-      _ComposerIcon(icon: Icons.more_horiz_rounded, color: Colors.white, label: 'More', onTap: onAction),
+    child: SafeArea(top: false, child: Column(mainAxisSize: MainAxisSize.min, children: [
+      if (replyTo != null)
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(color: const Color(0xAA10165C), border: const Border(left: BorderSide(color: Color(0xFF35C9E8), width: 3)), borderRadius: BorderRadius.circular(9)),
+          child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text((replyTo!['sender_name'] ?? 'User').toString(), style: const TextStyle(color: Color(0xFF35C9E8), fontWeight: FontWeight.w900, fontSize: 11)),
+              Text((replyTo!['message'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+            ])),
+            IconButton(onPressed: onCancelReply, icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 18)),
+          ]),
+        ),
+      Row(children: [
+        Expanded(child: Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 15),
+          decoration: BoxDecoration(color: const Color(0xCC10165C), border: Border.all(color: const Color(0xFF168BFF), width: 1.2), borderRadius: BorderRadius.circular(28)),
+          child: TextField(
+            controller: controller,
+            minLines: 1,
+            maxLines: 3,
+            textInputAction: TextInputAction.send,
+            onSubmitted: (_) => onSend(),
+            style: const TextStyle(color: Colors.white, fontSize: 14),
+            decoration: const InputDecoration(border: InputBorder.none, hintText: 'Message...', hintStyle: TextStyle(color: Colors.white70, fontSize: 14), contentPadding: EdgeInsets.only(bottom: 9)),
+          ),
+        )),
+        _ComposerIcon(icon: Icons.emoji_emotions_rounded, color: Colors.white, label: 'Emoji', onTap: onAction),
+        _ComposerIcon(icon: Icons.card_giftcard_rounded, color: Colors.white, label: 'Gift', onTap: onAction),
+        _ComposerIcon(icon: Icons.music_note_rounded, color: Colors.white, label: 'Music', onTap: onAction),
+        _ComposerIcon(icon: Icons.more_horiz_rounded, color: Colors.white, label: 'More', onTap: onAction),
+        IconButton(onPressed: sending ? null : onSend, icon: Icon(sending ? Icons.hourglass_top_rounded : Icons.send_rounded, color: const Color(0xFF35C9E8), size: 25)),
+      ]),
     ])),
+  );
+}
+
+class _RoomChatMessage extends StatelessWidget {
+  final Map<String, dynamic> message;
+  final VoidCallback onTap;
+  const _RoomChatMessage({required this.message, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final photo = (message['sender_photo_url'] ?? '').toString();
+    final name = (message['sender_name'] ?? 'User').toString();
+    final replyName = (message['reply_sender_name'] ?? '').toString();
+    final replyText = (message['reply_message'] ?? '').toString();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        CircleAvatar(radius: 18, backgroundColor: const Color(0xFF243A88), backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null, child: photo.isEmpty ? const Icon(Icons.person_rounded, color: Colors.white, size: 18) : null),
+        const SizedBox(width: 8),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(name, style: const TextStyle(color: Color(0xFF35C9E8), fontSize: 12, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 4),
+          GestureDetector(
+            onTap: onTap,
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 310),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(color: const Color(0x88101755), border: Border.all(color: const Color(0x5535C9E8), width: 1), borderRadius: BorderRadius.circular(13)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (replyText.isNotEmpty) Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
+                  decoration: BoxDecoration(color: const Color(0x661B2B79), border: const Border(left: BorderSide(color: Color(0xFF35C9E8), width: 3)), borderRadius: BorderRadius.circular(6)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(replyName, style: const TextStyle(color: Color(0xFF35C9E8), fontWeight: FontWeight.w900, fontSize: 10)),
+                    Text(replyText, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                  ]),
+                ),
+                Text((message['message'] ?? '').toString(), style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.3)),
+              ]),
+            ),
+          ),
+        ])),
+      ]),
+    );
+  }
+}
+
+class _RoomPowerOption extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _RoomPowerOption({required this.icon, required this.label, required this.onTap});
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onTap,
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Container(
+        width: 112,
+        height: 112,
+        decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF8FFFF8), Color(0xFF19D9D0), Color(0xFF008CBA)]), border: Border.all(color: const Color(0xFF8FFFF8), width: 2), boxShadow: const [BoxShadow(color: Color(0xCC20E6F2), blurRadius: 22), BoxShadow(color: Color(0xAA001A5A), blurRadius: 8, offset: Offset(0, 5))]),
+        child: Icon(icon, color: Colors.white, size: 54),
+      ),
+      const SizedBox(height: 7),
+      Text(label, style: const TextStyle(color: Color(0xFF35E8F0), fontSize: 23, fontWeight: FontWeight.w900, shadows: [Shadow(color: Color(0xFF00DFFF), blurRadius: 12)])),
+    ]),
+  );
+}
+
+class _RoomSoundWave extends StatefulWidget {
+  const _RoomSoundWave();
+  @override
+  State<_RoomSoundWave> createState() => _RoomSoundWaveState();
+}
+
+class _RoomSoundWaveState extends State<_RoomSoundWave> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 650))..repeat();
+  @override
+  void dispose() { _controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    builder: (context, child) => SizedBox(height: 18, child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: List.generate(7, (index) {
+      final phase = (_controller.value * math.pi * 2) + (index * .78);
+      final barHeight = 4.0 + ((math.sin(phase) + 1) * 5.5);
+      return Container(width: 2.5, height: barHeight, margin: const EdgeInsets.symmetric(horizontal: 1), decoration: BoxDecoration(color: const Color(0xFF35E8F0), borderRadius: BorderRadius.circular(3), boxShadow: const [BoxShadow(color: Color(0xFF20DFFF), blurRadius: 4)]));
+    }))),
   );
 }
 
