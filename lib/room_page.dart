@@ -1236,15 +1236,28 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
                       child: const Icon(Icons.person_rounded, color: Colors.white, size: 23),
                     )
                   else if (isMember)
-                    Column(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.check_circle_rounded, color: Color(0xFF39E6A3), size: 29),
-                      const SizedBox(height: 3),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-                        decoration: BoxDecoration(color: const Color(0xFF0878F9), borderRadius: BorderRadius.circular(7), border: Border.all(color: const Color(0xFF8DEBFF), width: 1), boxShadow: const [BoxShadow(color: Color(0xAA020A48), blurRadius: 3, offset: Offset(2, 2)), BoxShadow(color: Color(0x6635C9E8), blurRadius: 4, offset: Offset(-1, -1))]),
-                        child: Text('1', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900)),
+                    Container(
+                      width: 39,
+                      height: 34,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFFFFF0B8), Color(0xFFFFD166), Color(0xFFB8862B)],
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFFFF4CC), width: 1.4),
+                        boxShadow: const [
+                          BoxShadow(color: Color(0x99FFD166), blurRadius: 9),
+                          BoxShadow(color: Color(0xAA020A48), blurRadius: 3, offset: Offset(2, 2)),
+                        ],
                       ),
-                    ])
+                      child: const Text(
+                        '1',
+                        style: TextStyle(color: Color(0xFF593600), fontSize: 15, fontWeight: FontWeight.w900),
+                      ),
+                    )
                   else
                     InkWell(
                       onTap: _joining ? null : _joinRoom,
