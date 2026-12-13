@@ -257,6 +257,21 @@ class FriendApi {
     });
   }
 
+  static Future<Map<String, dynamic>> updateRoomChatTyping({
+    required String roomId,
+    required bool isTyping,
+  }) {
+    return _request('POST', '/rooms/chat/typing', body: {
+      'roomId': roomId,
+      'isTyping': isTyping,
+    });
+  }
+
+  static Future<Map<String, dynamic>> getRoomChatTyping(String roomId) {
+    final encodedId = Uri.encodeQueryComponent(roomId);
+    return _request('GET', '/rooms/chat/typing?roomId=$encodedId');
+  }
+
   // Backwards-compatible alias for older call sites.
   static Future<Map<String, dynamic>> leaveRoom(String roomId) {
     return exitRoom(roomId);
