@@ -240,6 +240,23 @@ class FriendApi {
     return _request('POST', '/rooms/exit', body: {'roomId': roomId});
   }
 
+  static Future<Map<String, dynamic>> getRoomChat(String roomId) {
+    final encodedId = Uri.encodeQueryComponent(roomId);
+    return _request('GET', '/rooms/chat?roomId=$encodedId');
+  }
+
+  static Future<Map<String, dynamic>> sendRoomChatMessage({
+    required String roomId,
+    required String message,
+    int? replyToId,
+  }) {
+    return _request('POST', '/rooms/chat/send', body: {
+      'roomId': roomId,
+      'message': message,
+      if (replyToId != null) 'replyToId': replyToId,
+    });
+  }
+
   // Backwards-compatible alias for older call sites.
   static Future<Map<String, dynamic>> leaveRoom(String roomId) {
     return exitRoom(roomId);
