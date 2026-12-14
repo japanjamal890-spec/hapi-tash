@@ -1032,11 +1032,15 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
       _room = snapshot;
       _descriptionController.text = (_room?['description'] ?? '').toString();
     });
-    for (final visitor in newlyJoined) {
+    // Warm every online avatar immediately so the DP row beside the count
+    // does not wait for a later rebuild or a second refresh.
+    for (final visitor in visitors) {
       final photo = (visitor['photo_url'] ?? '').toString();
       if (photo.isNotEmpty) {
         unawaited(precacheImage(NetworkImage(photo), context).catchError((_) {}));
       }
+    }
+    for (final visitor in newlyJoined) {
       _showMemberJoinedToast(visitor);
     }
   }
@@ -1603,6 +1607,32 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
                 const SizedBox(height: 4), Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
               ]),
             )),
+            if (_activeJoinedVisitor != null) ...[
+              const SizedBox(height: 5),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: Container(
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: const Color(0xE610174A),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: const Color(0xFF287CCB), width: 1.1),
+                  ),
+                  child: Row(children: [
+                    _MemberAvatar(member: _activeJoinedVisitor!, radius: 19),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(
+                      '${(_activeJoinedVisitor!['name'] ?? 'A user').toString()} is coming',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
+                    )),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 9),
+            ],
             const SizedBox(height: 20),
             Align(alignment: Alignment.centerLeft, child: Container(
               margin: const EdgeInsets.only(left: 14, right: 54), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -1610,12 +1640,19 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
               child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.campaign_rounded, color: Color(0xFFFFD34F), size: 24), SizedBox(width: 9), Flexible(child: Text('Welcome to Hapi Tash! Be respectful, enjoy the game and make every room friendly for everyone.', style: TextStyle(color: Color(0xFF20E6F2), fontWeight: FontWeight.w800, fontSize: 13)))]),
             )),
             const SizedBox(height: 14),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.description_rounded, color: Colors.white, size: 23), const SizedBox(width: 8),
-              const Text('Description', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900)),
-              if (isOwner) IconButton(visualDensity: VisualDensity.compact, padding: const EdgeInsets.only(left: 5), constraints: const BoxConstraints(), onPressed: _editDescriptionDialog, icon: const Icon(Icons.edit_rounded, color: Colors.white, size: 19)),
-            ])),
-            Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 6), child: Text((_room!['description'] ?? '').toString(), style: const TextStyle(color: Colors.white70, height: 1.5, fontSize: 13))),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Align(
+              alignment: Alignment.centerLeft,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.description_rounded, color: Colors.white, size: 25), const SizedBox(width: 9),
+                const Text('Description', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
+                if (isOwner) IconButton(visualDensity: VisualDensity.compact, padding: const EdgeInsets.only(left: 5), constraints: const BoxConstraints(), onPressed: _editDescriptionDialog, icon: const Icon(Icons.edit_rounded, color: Colors.white, size: 21)),
+              ]),
+            )),
+            Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text((_room!['description'] ?? '').toString(), textAlign: TextAlign.left,
+                style: const TextStyle(color: Colors.white70, height: 1.5, fontSize: 16, fontWeight: FontWeight.w500)),
+            )),
             // Only the messages list scrolls. Header, DP, counter, seats and description do not move.
             Expanded(child: ListView.builder(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
@@ -1633,41 +1670,6 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
           )),
         ]);
       })),
-        if (_activeJoinedVisitor != null)
-          Positioned(
-            top: 8,
-            left: 18,
-            right: 18,
-            child: IgnorePointer(
-              child: AnimatedSlide(
-                offset: Offset.zero,
-                duration: const Duration(milliseconds: 220),
-                child: AnimatedOpacity(
-                  opacity: 1,
-                  duration: const Duration(milliseconds: 180),
-                  child: Container(
-                    height: 54,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: const Color(0xF210174A),
-                      borderRadius: BorderRadius.circular(28),
-                      border: Border.all(color: const Color(0xFF287CCB), width: 1),
-                    ),
-                    child: Row(children: [
-                      _MemberAvatar(member: _activeJoinedVisitor!, radius: 21),
-                      const SizedBox(width: 10),
-                      Expanded(child: Text(
-                        '${(_activeJoinedVisitor!['name'] ?? 'A user').toString()} is coming',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
-                      )),
-                    ]),
-                  ),
-                ),
-              ),
-            ),
-          ),
       ]),
     );
   }
