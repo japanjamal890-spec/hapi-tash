@@ -1607,32 +1607,6 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
                 const SizedBox(height: 4), Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
               ]),
             )),
-            if (_activeJoinedVisitor != null) ...[
-              const SizedBox(height: 5),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Container(
-                  height: 48,
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: const Color(0xE610174A),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFF287CCB), width: 1.1),
-                  ),
-                  child: Row(children: [
-                    _MemberAvatar(member: _activeJoinedVisitor!, radius: 19),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(
-                      '${(_activeJoinedVisitor!['name'] ?? 'A user').toString()} is coming',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800),
-                    )),
-                  ]),
-                ),
-              ),
-              const SizedBox(height: 9),
-            ],
             const SizedBox(height: 20),
             Align(alignment: Alignment.centerLeft, child: Container(
               margin: const EdgeInsets.only(left: 14, right: 54), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -1664,6 +1638,44 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
               },
             )),
           ]),
+          // Arrival notice is a transparent overlay above the mic seats.
+          // It never occupies layout space, so the seats, notice strip and
+          // description remain at exactly the same positions when it appears.
+          if (_activeJoinedVisitor != null)
+            Positioned(
+              top: 138,
+              left: 22,
+              right: 22,
+              child: IgnorePointer(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 120),
+                  child: Row(
+                    key: ValueKey<String>((_activeJoinedVisitor!['user_uid'] ?? _activeJoinedVisitor!['public_id'] ?? _activeJoinedVisitor!['name'] ?? '').toString()),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _MemberAvatar(member: _activeJoinedVisitor!, radius: 17),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          '${(_activeJoinedVisitor!['name'] ?? 'A user').toString()} is coming',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                            shadows: [
+                              Shadow(color: Color(0xFF050A45), blurRadius: 5, offset: Offset(1, 1)),
+                              Shadow(color: Color(0xFF050A45), blurRadius: 8, offset: Offset(-1, -1)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           Positioned(left: 0, right: 0, bottom: keyboardInset, child: _RoomComposer(
             controller: _chatController, replyTo: _replyTo, onSend: _sendRoomMessage,
             onCancelReply: () => setState(() => _replyTo = null), onAction: _placeholder,
