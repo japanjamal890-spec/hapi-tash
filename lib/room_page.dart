@@ -1021,8 +1021,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
     for (final visitor in visitors) {
       final uid = (visitor['user_uid'] ?? '').toString();
       if (uid.isEmpty) continue;
-      if (notifyNewVisitors && uid != FirebaseAuth.instance.currentUser?.uid &&
-          _knownVisitorUids.add(uid)) {
+      if (notifyNewVisitors && _knownVisitorUids.add(uid)) {
         newlyJoined.add(visitor);
       } else {
         _knownVisitorUids.add(uid);
@@ -1525,181 +1524,115 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
     final roomPublicId = (_room!['owner_public_id'] ?? '').toString();
     final myId = (_myProfile?['public_id'] ?? _myProfile?['publicId'] ?? me?['public_id'] ?? '').toString();
     final ownerId = (_room!['owner_public_id'] ?? '').toString();
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final roomOwnerUid = (_room!['owner_uid'] ?? '').toString();
     final isMember = _room!['is_member'] == true || _room!['is_member'] == 1 || me != null;
-    final isOwner = me?['is_owner'] == true ||
+    // Determine ownership from the authenticated UID immediately; profile loading
+    // must never briefly show the ordinary Join/member badge to the room owner.
+    final isOwner = (currentUid.isNotEmpty && roomOwnerUid.isNotEmpty && currentUid == roomOwnerUid) ||
+        me?['is_owner'] == true ||
         me?['is_owner'] == 1 ||
-        (myId.isNotEmpty && ownerId.isNotEmpty && ownerId == myId);
+        (myId.isNotEmpty && ownerId.isNotEmpty && ownerId == myId) ||
+        _room!['is_owner'] == true || _room!['is_owner'] == 1;
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: const Color(0xFF050A45),
       body: Stack(children: [
         const Positioned.fill(child: CustomPaint(painter: _RoomStarPainter())),
-        SafeArea(child: Column(children: [
-          Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(0, 8, 0, 12), children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-              Expanded(child: Container(
-                margin: const EdgeInsets.only(left: 0, right: 12), padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
-                decoration: BoxDecoration(color: const Color(0xB5090D3D), border: Border.all(color: const Color(0xFF12BFFF), width: 3), borderRadius: const BorderRadius.only(topRight: Radius.circular(48), bottomRight: Radius.circular(48)), boxShadow: const [BoxShadow(color: Color(0x8820BFFF), blurRadius: 13)]),
-                child: Row(children: [
-                  _roomDpGrid(roomPhoto),
-                  const SizedBox(width: 10),
-                  Expanded(child: InkWell(
-                    onTap: _openRoomProfile,
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                      Text(roomName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
-                      const SizedBox(height: 4),
-                      _roomPublicIdLabel(roomPublicId, fontSize: 12),
-                    ]),
-                  )),
-                  const SizedBox(width: 8),
-                  if (isOwner)
-                    Container(
-                      width: 43, height: 43,
-                      decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(colors: [Color(0xFF21D9FF), Color(0xFF0878F9)]), border: Border.all(color: Colors.white70, width: 1.2), boxShadow: const [BoxShadow(color: Color(0x8835C9E8), blurRadius: 9)]),
-                      child: const Icon(Icons.person_rounded, color: Colors.white, size: 23),
-                    )
-                  else if (isMember)
-                    Container(
-                      width: 39,
-                      height: 34,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [Color(0xFFFFF0B8), Color(0xFFFFD166), Color(0xFFB8862B)],
-                        ),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFFFF4CC), width: 1.4),
-                        boxShadow: const [
-                          BoxShadow(color: Color(0x99FFD166), blurRadius: 9),
-                          BoxShadow(color: Color(0xAA020A48), blurRadius: 3, offset: Offset(2, 2)),
-                        ],
-                      ),
-                      child: const Text(
-                        '1',
-                        style: TextStyle(color: Color(0xFF593600), fontSize: 15, fontWeight: FontWeight.w900),
-                      ),
-                    )
-                  else
-                    InkWell(
-                      onTap: _joining ? null : _joinRoom,
-                      borderRadius: BorderRadius.circular(28),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-                        decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF21D9FF), Color(0xFF0878F9)]), borderRadius: BorderRadius.circular(28), border: Border.all(color: Colors.white70)),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.person_add_alt_1, color: Colors.white, size: 18), const SizedBox(width: 5), Text(_joining ? '...' : 'Join', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12))]),
-                      ),
-                    ),
-                ]),
-              )),
-              _HeaderAction(icon: Icons.reply_rounded, flipHorizontal: true, onTap: () => _placeholder('Share')),
-              _HeaderAction(icon: Icons.settings, onTap: _showSettings),
-              _HeaderAction(icon: Icons.power_settings_new_rounded, onTap: _showPowerOptions),
-            ]),
-            const SizedBox(height: 18),
+        SafeArea(child: LayoutBuilder(builder: (context, constraints) {
+        final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+        return Stack(children: [
+          Column(children: [
+            // Room identity, live users, seats and room information stay fixed.
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  ...visitors.take(5).map((member) => Padding(
-                    padding: const EdgeInsets.only(right: 5),
-                    child: GestureDetector(
-                      onTap: widget.onMemberTap == null ? null : () => widget.onMemberTap!(member),
-                      child: _MemberAvatar(member: member, radius: 21),
-                    ),
-                  )),
-                  InkWell(
-                    onTap: _showMembers,
-                    borderRadius: BorderRadius.circular(30),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                      decoration: BoxDecoration(color: const Color(0xCC10134F), border: Border.all(color: const Color(0xFF647BFF)), borderRadius: BorderRadius.circular(28)),
-                      child: Row(children: [
-                        const Icon(Icons.people_alt_rounded, color: Colors.white, size: 22),
-                        const SizedBox(width: 5),
-                        Text('${visitors.length}', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900)),
+              padding: const EdgeInsets.fromLTRB(0, 8, 0, 0),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                Expanded(child: Container(
+                  margin: const EdgeInsets.only(left: 0, right: 12), padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+                  decoration: BoxDecoration(color: const Color(0xB5090D3D), border: Border.all(color: const Color(0xFF12BFFF), width: 3), borderRadius: const BorderRadius.only(topRight: Radius.circular(48), bottomRight: Radius.circular(48)), boxShadow: const [BoxShadow(color: Color(0x8820BFFF), blurRadius: 13)]),
+                  child: Row(children: [
+                    _roomDpGrid(roomPhoto),
+                    const SizedBox(width: 10),
+                    Expanded(child: InkWell(
+                      onTap: _openRoomProfile,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                        Text(roomName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
+                        const SizedBox(height: 4),
+                        _roomPublicIdLabel(roomPublicId, fontSize: 12),
                       ]),
-                    ),
-                  ),
-                ],
-              ),
+                    )),
+                    const SizedBox(width: 8),
+                    if (isOwner)
+                      Container(width: 43, height: 43,
+                        decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(colors: [Color(0xFF21D9FF), Color(0xFF0878F9)]), border: Border.all(color: Colors.white70, width: 1.2), boxShadow: const [BoxShadow(color: Color(0x8835C9E8), blurRadius: 9)]),
+                        child: const Icon(Icons.person_rounded, color: Colors.white, size: 23))
+                    else if (isMember)
+                      Container(width: 39, height: 34, alignment: Alignment.center,
+                        decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFFF0B8), Color(0xFFFFD166), Color(0xFFB8862B)]), borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFFFF4CC), width: 1.4), boxShadow: const [BoxShadow(color: Color(0x99FFD166), blurRadius: 9), BoxShadow(color: Color(0xAA020A48), blurRadius: 3, offset: Offset(2, 2))]),
+                        child: const Text('1', style: TextStyle(color: Color(0xFF593600), fontSize: 15, fontWeight: FontWeight.w900)))
+                    else
+                      InkWell(onTap: _joining ? null : _joinRoom, borderRadius: BorderRadius.circular(28),
+                        child: Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                          decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF21D9FF), Color(0xFF0878F9)]), borderRadius: BorderRadius.circular(28), border: Border.all(color: Colors.white70)),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.person_add_alt_1, color: Colors.white, size: 18), const SizedBox(width: 5), Text(_joining ? '...' : 'Join', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12))]))),
+                  ]),
+                )),
+                _HeaderAction(icon: Icons.reply_rounded, flipHorizontal: true, onTap: () => _placeholder('Share')),
+                _HeaderAction(icon: Icons.settings, onTap: _showSettings),
+                _HeaderAction(icon: Icons.power_settings_new_rounded, onTap: _showPowerOptions),
+              ]),
             ),
+            const SizedBox(height: 18),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              ...visitors.take(5).map((member) => Padding(padding: const EdgeInsets.only(right: 5), child: GestureDetector(
+                onTap: widget.onMemberTap == null ? null : () => widget.onMemberTap!(member),
+                child: _MemberAvatar(member: member, radius: 21),
+              ))),
+              InkWell(onTap: _showMembers, borderRadius: BorderRadius.circular(30),
+                child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(color: const Color(0xCC10134F), border: Border.all(color: const Color(0xFF647BFF)), borderRadius: BorderRadius.circular(28)),
+                  child: Row(children: [const Icon(Icons.people_alt_rounded, color: Colors.white, size: 22), const SizedBox(width: 5), Text('${visitors.length}', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900))]))),
+            ])),
             const SizedBox(height: 20),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: GridView.builder(
               shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: 15,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 5, crossAxisSpacing: 5, mainAxisSpacing: 14, childAspectRatio: .76),
               itemBuilder: (context, index) => Column(mainAxisSize: MainAxisSize.min, children: [
-                Container(
-                  width: 70, height: 70,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const RadialGradient(colors: [Color(0xFF8B8BFF), Color(0xFF252A9A), Color(0xFF10164E)]),
-                    border: Border.all(color: const Color(0xFF9AAEFF), width: 1.4),
-                    boxShadow: const [BoxShadow(color: Color(0x883A6CFF), blurRadius: 12)],
-                  ),
-                  child: const Icon(Icons.mic_rounded, color: Colors.white, size: 35),
-                ),
-                const SizedBox(height: 4),
-                Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+                Container(width: 70, height: 70, decoration: BoxDecoration(shape: BoxShape.circle, gradient: const RadialGradient(colors: [Color(0xFF8B8BFF), Color(0xFF252A9A), Color(0xFF10164E)]), border: Border.all(color: const Color(0xFF9AAEFF), width: 1.4), boxShadow: const [BoxShadow(color: Color(0x883A6CFF), blurRadius: 12)]), child: const Icon(Icons.mic_rounded, color: Colors.white, size: 35)),
+                const SizedBox(height: 4), Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
               ]),
             )),
             const SizedBox(height: 20),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Container(
-                margin: const EdgeInsets.only(left: 14, right: 54),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: const Color(0x99101655),
-                  border: Border.all(color: const Color(0xFF283CFF), width: 1.1),
-                  borderRadius: BorderRadius.circular(22),
-                  boxShadow: const [BoxShadow(color: Color(0x443A3CFF), blurRadius: 10)],
-                ),
-                child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.campaign_rounded, color: Color(0xFFFFD34F), size: 24),
-                  SizedBox(width: 9),
-                  Flexible(child: Text(
-                    'Welcome to Hapi Tash! Be respectful, enjoy the game and make every room friendly for everyone.',
-                    style: TextStyle(color: Color(0xFF20E6F2), fontWeight: FontWeight.w800, fontSize: 13),
-                  )),
-                ]),
-              ),
-            ),
-            const SizedBox(height: 18),
+            Align(alignment: Alignment.centerLeft, child: Container(
+              margin: const EdgeInsets.only(left: 14, right: 54), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(color: const Color(0x99101655), border: Border.all(color: const Color(0xFF283CFF), width: 1.1), borderRadius: BorderRadius.circular(22), boxShadow: const [BoxShadow(color: Color(0x443A3CFF), blurRadius: 10)]),
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.campaign_rounded, color: Color(0xFFFFD34F), size: 24), SizedBox(width: 9), Flexible(child: Text('Welcome to Hapi Tash! Be respectful, enjoy the game and make every room friendly for everyone.', style: TextStyle(color: Color(0xFF20E6F2), fontWeight: FontWeight.w800, fontSize: 13)))]),
+            )),
+            const SizedBox(height: 14),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.description_rounded, color: Colors.white, size: 23),
-              const SizedBox(width: 8),
+              const Icon(Icons.description_rounded, color: Colors.white, size: 23), const SizedBox(width: 8),
               const Text('Description', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900)),
-              if (isOwner) IconButton(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.only(left: 5),
-                constraints: const BoxConstraints(),
-                onPressed: _editDescriptionDialog,
-                icon: const Icon(Icons.edit_rounded, color: Colors.white, size: 19),
-              ),
+              if (isOwner) IconButton(visualDensity: VisualDensity.compact, padding: const EdgeInsets.only(left: 5), constraints: const BoxConstraints(), onPressed: _editDescriptionDialog, icon: const Icon(Icons.edit_rounded, color: Colors.white, size: 19)),
             ])),
-            Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text((_room!['description'] ?? '').toString(),
-                style: const TextStyle(color: Colors.white70, height: 1.5, fontSize: 13))),
-            if (_chatMessages.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-                child: Column(children: _chatMessages.map((message) => _RoomChatMessage(
-                  message: message,
-                  onTap: () => _messageActions(message),
-                )).toList()),
-              ),
-          ])),
-          _RoomComposer(
-            controller: _chatController,
-            replyTo: _replyTo,
-            onSend: _sendRoomMessage,
-            onCancelReply: () => setState(() => _replyTo = null),
-            onAction: _placeholder,
-          ),
-        ])),
+            Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 6), child: Text((_room!['description'] ?? '').toString(), style: const TextStyle(color: Colors.white70, height: 1.5, fontSize: 13))),
+            // Only the messages list scrolls. Header, DP, counter, seats and description do not move.
+            Expanded(child: ListView.builder(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 100),
+              itemCount: _chatMessages.length,
+              itemBuilder: (context, index) {
+                final message = _chatMessages[index];
+                return _RoomChatMessage(message: message, onTap: () => _messageActions(message));
+              },
+            )),
+          ]),
+          Positioned(left: 0, right: 0, bottom: keyboardInset, child: _RoomComposer(
+            controller: _chatController, replyTo: _replyTo, onSend: _sendRoomMessage,
+            onCancelReply: () => setState(() => _replyTo = null), onAction: _placeholder,
+          )),
+        ]);
+      })),
         if (_activeJoinedVisitor != null)
           Positioned(
             top: 8,
