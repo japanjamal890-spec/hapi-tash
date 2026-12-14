@@ -943,6 +943,10 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   final List<Map<String, dynamic>> _chatMessages = [];
   Map<String, dynamic>? _replyTo;
   bool _loadingChat = false;
+  WebSocket? _liveSocket;
+  StreamSubscription<dynamic>? _liveSubscription;
+  Timer? _liveReconnectTimer;
+  bool _liveConnecting = false;
 
   @override
   void initState() {
@@ -960,17 +964,18 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
     WidgetsBinding.instance.addObserver(this);
     unawaited(_enterRoom());
     // Refresh active occupants frequently so new arrivals appear almost immediately.
-    _presenceTimer = Timer.periodic(const Duration(seconds: 1), (_) => _heartbeatAndRefresh());
+    _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) => _heartbeatAndRefresh());
     _chatTimer = Timer.periodic(const Duration(seconds: 2), (_) => _loadRoomChat());
     unawaited(_loadRoomChat());
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      unawaited(_heartbeatAndRefresh());
-    }
+@override
+void didChangeAppLifecycleState(AppLifecycleState state) {
+  if (state == AppLifecycleState.resumed) {
+    unawaited(_heartbeatAndRefresh());
+    unawaited(_connectRoomLive());
   }
+}
 
   @override
   void dispose() {
@@ -979,6 +984,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
     _presenceTimer?.cancel();
     _chatTimer?.cancel();
     _joinBannerTimer?.cancel();
+    unawaited(_closeRoomLive());
     if (!_keepPresenceOnDispose) unawaited(_exitRoomQuietly());
     _descriptionController.dispose();
     _chatController.dispose();
@@ -997,6 +1003,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
       final data = result['room'];
       if (mounted && data is Map) {
         _applyRoomSnapshot(Map<String, dynamic>.from(data), notifyNewVisitors: true);
+        unawaited(_connectRoomLive());
         unawaited(_loadRoomChat());
       }
     } catch (_) {
@@ -1006,6 +1013,123 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
     if (mounted && !_roomClosing) unawaited(_loadMyProfile());
   }
 
+Future<void> _connectRoomLive() async {
+  if (_roomClosing ||
+      !mounted ||
+      _liveConnecting ||
+      _liveSocket?.readyState == WebSocket.open) {
+    return;
+  }
+
+  _liveConnecting = true;
+  _liveReconnectTimer?.cancel();
+
+  try {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw Exception('User not signed in');
+
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw Exception('Authentication token unavailable');
+    }
+
+    final uri = Uri.https(
+      'hapi-tash-api.hamzajarar67.workers.dev',
+      '/rooms/live',
+      {'roomId': widget.roomId},
+    );
+
+    final socket = await WebSocket.connect(
+      uri.toString(),
+      headers: {'Authorization': 'Bearer $token'},
+    ).timeout(const Duration(seconds: 12));
+
+    if (_roomClosing || !mounted) {
+      await socket.close();
+      return;
+    }
+
+    _liveSocket = socket;
+
+    _liveSubscription = socket.listen(
+      (dynamic raw) {
+        try {
+          final decoded = jsonDecode(raw.toString());
+          if (decoded is! Map) return;
+
+          final snapshot = decoded['snapshot'];
+          if (snapshot is! Map) return;
+
+          final currentRoom =
+              Map<String, dynamic>.from(_room ?? {});
+
+          final roomData = snapshot['room'];
+          if (roomData is Map) {
+            currentRoom.addAll(
+              Map<String, dynamic>.from(roomData),
+            );
+          }
+
+          final usersData = snapshot['users'];
+          final visitors = usersData is List
+              ? usersData
+                  .whereType<Map>()
+                  .map((user) => Map<String, dynamic>.from(user))
+                  .toList()
+              : <Map<String, dynamic>>[];
+
+          currentRoom['visitors'] = visitors;
+
+          if (mounted && !_roomClosing) {
+            _applyRoomSnapshot(
+              currentRoom,
+              notifyNewVisitors: true,
+            );
+          }
+        } catch (_) {}
+      },
+      onDone: _scheduleLiveReconnect,
+      onError: (_) => _scheduleLiveReconnect(),
+      cancelOnError: true,
+    );
+  } catch (_) {
+    _scheduleLiveReconnect();
+  } finally {
+    _liveConnecting = false;
+  }
+}
+
+void _scheduleLiveReconnect() {
+  if (_roomClosing || !mounted) return;
+
+  _liveSocket = null;
+  _liveSubscription = null;
+  _liveReconnectTimer?.cancel();
+
+  _liveReconnectTimer = Timer(
+    const Duration(seconds: 4),
+    () {
+      if (!_roomClosing && mounted) {
+        unawaited(_connectRoomLive());
+      }
+    },
+  );
+}
+
+Future<void> _closeRoomLive() async {
+  _liveReconnectTimer?.cancel();
+
+  await _liveSubscription?.cancel();
+  _liveSubscription = null;
+
+  final socket = _liveSocket;
+  _liveSocket = null;
+
+  try {
+    await socket?.close();
+  } catch (_) {}
+}
+  
   void _applyRoomSnapshot(Map<String, dynamic> snapshot, {bool notifyNewVisitors = false}) {
     final visitors = (snapshot['visitors'] as List? ?? const [])
         .whereType<Map>()
@@ -1126,24 +1250,25 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   }
 
   Future<void> _heartbeatAndRefresh() async {
-    if (_roomClosing || !mounted || _refreshingPresence) return;
-    _refreshingPresence = true;
-    try {
-      // Heartbeat and occupant refresh run together; the latest visitor list
-      // updates the DP row and emits a short join notification for new users.
-      final results = await Future.wait([
-        FriendApi.heartbeatRoom(widget.roomId),
-        FriendApi.getRoomDetails(widget.roomId),
-      ]);
-      final data = results[1]['room'];
-      if (mounted && !_roomClosing && data is Map) {
-        _applyRoomSnapshot(Map<String, dynamic>.from(data), notifyNewVisitors: true);
-      }
-    } catch (_) {
-    } finally {
-      _refreshingPresence = false;
+  if (_roomClosing || !mounted || _refreshingPresence) return;
+
+  _refreshingPresence = true;
+
+  try {
+    await FriendApi.heartbeatRoom(widget.roomId);
+
+    if (_liveSocket?.readyState != WebSocket.open) {
+      await _refreshRoomPresence();
+      unawaited(_connectRoomLive());
     }
+  } catch (_) {
+    if (_liveSocket?.readyState != WebSocket.open) {
+      await _refreshRoomPresence();
+    }
+  } finally {
+    _refreshingPresence = false;
   }
+}
 
   Future<void> _joinRoom() async {
     if (_joining) return;
