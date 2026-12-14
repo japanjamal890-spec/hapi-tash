@@ -933,11 +933,15 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   bool _keepPresenceOnDispose = false;
   Timer? _presenceTimer;
   Timer? _chatTimer;
+  Timer? _joinBannerTimer;
+  final List<Map<String, dynamic>> _joinBannerQueue = <Map<String, dynamic>>[];
+  Map<String, dynamic>? _activeJoinedVisitor;
+  bool _refreshingPresence = false;
+  final Set<String> _knownVisitorUids = <String>{};
   final _descriptionController = TextEditingController();
   final _chatController = TextEditingController();
   final List<Map<String, dynamic>> _chatMessages = [];
   Map<String, dynamic>? _replyTo;
-  bool _sendingChat = false;
   bool _loadingChat = false;
 
   @override
@@ -946,11 +950,17 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
     if (widget.initialRoom != null) {
       _room = Map<String, dynamic>.from(widget.initialRoom!);
       _room!['members'] ??= <Map<String, dynamic>>[];
+      for (final visitor in (_room!['visitors'] as List? ?? const [])) {
+        if (visitor is Map && (visitor['user_uid'] ?? '').toString().isNotEmpty) {
+          _knownVisitorUids.add(visitor['user_uid'].toString());
+        }
+      }
       _descriptionController.text = (_room?['description'] ?? '').toString();
     }
     WidgetsBinding.instance.addObserver(this);
     unawaited(_enterRoom());
-    _presenceTimer = Timer.periodic(const Duration(seconds: 10), (_) => _heartbeatAndRefresh());
+    // Refresh active occupants frequently so new arrivals appear almost immediately.
+    _presenceTimer = Timer.periodic(const Duration(seconds: 1), (_) => _heartbeatAndRefresh());
     _chatTimer = Timer.periodic(const Duration(seconds: 2), (_) => _loadRoomChat());
     unawaited(_loadRoomChat());
   }
@@ -968,6 +978,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
     WidgetsBinding.instance.removeObserver(this);
     _presenceTimer?.cancel();
     _chatTimer?.cancel();
+    _joinBannerTimer?.cancel();
     if (!_keepPresenceOnDispose) unawaited(_exitRoomQuietly());
     _descriptionController.dispose();
     _chatController.dispose();
@@ -985,10 +996,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
       }
       final data = result['room'];
       if (mounted && data is Map) {
-        setState(() {
-          _room = Map<String, dynamic>.from(data);
-          _descriptionController.text = (_room?['description'] ?? '').toString();
-        });
+        _applyRoomSnapshot(Map<String, dynamic>.from(data), notifyNewVisitors: true);
         unawaited(_loadRoomChat());
       }
     } catch (_) {
@@ -996,6 +1004,64 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
       if (!_roomClosing && mounted) await _load();
     }
     if (mounted && !_roomClosing) unawaited(_loadMyProfile());
+  }
+
+  void _applyRoomSnapshot(Map<String, dynamic> snapshot, {bool notifyNewVisitors = false}) {
+    final visitors = (snapshot['visitors'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    final currentVisitorIds = visitors
+        .map((visitor) => (visitor['user_uid'] ?? '').toString())
+        .where((uid) => uid.isNotEmpty)
+        .toSet();
+    // If someone leaves and later returns, treat that as a fresh arrival.
+    _knownVisitorUids.removeWhere((uid) => !currentVisitorIds.contains(uid));
+    final newlyJoined = <Map<String, dynamic>>[];
+    for (final visitor in visitors) {
+      final uid = (visitor['user_uid'] ?? '').toString();
+      if (uid.isEmpty) continue;
+      if (notifyNewVisitors && uid != FirebaseAuth.instance.currentUser?.uid &&
+          _knownVisitorUids.add(uid)) {
+        newlyJoined.add(visitor);
+      } else {
+        _knownVisitorUids.add(uid);
+      }
+    }
+    if (!mounted || _roomClosing) return;
+    setState(() {
+      _room = snapshot;
+      _descriptionController.text = (_room?['description'] ?? '').toString();
+    });
+    for (final visitor in newlyJoined) {
+      final photo = (visitor['photo_url'] ?? '').toString();
+      if (photo.isNotEmpty) {
+        unawaited(precacheImage(NetworkImage(photo), context).catchError((_) {}));
+      }
+      _showMemberJoinedToast(visitor);
+    }
+  }
+
+  void _showMemberJoinedToast(Map<String, dynamic> visitor) {
+    if (!mounted) return;
+    _joinBannerQueue.add(Map<String, dynamic>.from(visitor));
+    if (_activeJoinedVisitor == null) _showNextJoinBanner();
+  }
+
+  void _showNextJoinBanner() {
+    if (!mounted) return;
+    _joinBannerTimer?.cancel();
+    if (_joinBannerQueue.isEmpty) {
+      setState(() => _activeJoinedVisitor = null);
+      return;
+    }
+    final next = _joinBannerQueue.removeAt(0);
+    final photo = (next['photo_url'] ?? next['sender_photo_url'] ?? '').toString();
+    if (photo.isNotEmpty) {
+      unawaited(precacheImage(NetworkImage(photo), context).catchError((_) {}));
+    }
+    setState(() => _activeJoinedVisitor = next);
+    _joinBannerTimer = Timer(const Duration(seconds: 2), _showNextJoinBanner);
   }
 
   Future<void> _loadMyProfile() async {
@@ -1052,23 +1118,28 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
       final result = await FriendApi.getRoomDetails(widget.roomId);
       final data = result['room'];
       if (!mounted || data is! Map) return;
-      setState(() => _room = Map<String, dynamic>.from(data));
+      _applyRoomSnapshot(Map<String, dynamic>.from(data), notifyNewVisitors: true);
     } catch (_) {}
   }
 
   Future<void> _heartbeatAndRefresh() async {
-    if (_roomClosing || !mounted) return;
+    if (_roomClosing || !mounted || _refreshingPresence) return;
+    _refreshingPresence = true;
     try {
-      // Keep presence and room data fresh concurrently, not one after another.
+      // Heartbeat and occupant refresh run together; the latest visitor list
+      // updates the DP row and emits a short join notification for new users.
       final results = await Future.wait([
         FriendApi.heartbeatRoom(widget.roomId),
         FriendApi.getRoomDetails(widget.roomId),
       ]);
       final data = results[1]['room'];
       if (mounted && !_roomClosing && data is Map) {
-        setState(() => _room = Map<String, dynamic>.from(data));
+        _applyRoomSnapshot(Map<String, dynamic>.from(data), notifyNewVisitors: true);
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _refreshingPresence = false;
+    }
   }
 
   Future<void> _joinRoom() async {
@@ -1119,7 +1190,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
 
   Future<void> _sendRoomMessage() async {
     final text = _chatController.text.trim();
-    if (text.isEmpty || _sendingChat) return;
+    if (text.isEmpty) return;
     if (text.length > 500) return;
     final reply = _replyTo == null ? null : Map<String, dynamic>.from(_replyTo!);
     final replyId = int.tryParse((reply?['id'] ?? '').toString());
@@ -1138,7 +1209,6 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
       'created_at': DateTime.now().millisecondsSinceEpoch,
     };
     setState(() {
-      _sendingChat = true;
       _chatMessages.add(optimistic);
       _replyTo = null;
       _chatController.clear();
@@ -1167,7 +1237,8 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message could not be sent. Please try again.')));
       }
     } finally {
-      if (mounted) setState(() => _sendingChat = false);
+      // Each message request is independent; a slower request must not block
+      // the next Send tap or change the permanent paper-plane icon.
     }
   }
 
@@ -1623,13 +1694,47 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
           ])),
           _RoomComposer(
             controller: _chatController,
-            sending: _sendingChat,
             replyTo: _replyTo,
             onSend: _sendRoomMessage,
             onCancelReply: () => setState(() => _replyTo = null),
             onAction: _placeholder,
           ),
         ])),
+        if (_activeJoinedVisitor != null)
+          Positioned(
+            top: 8,
+            left: 18,
+            right: 18,
+            child: IgnorePointer(
+              child: AnimatedSlide(
+                offset: Offset.zero,
+                duration: const Duration(milliseconds: 220),
+                child: AnimatedOpacity(
+                  opacity: 1,
+                  duration: const Duration(milliseconds: 180),
+                  child: Container(
+                    height: 54,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xF210174A),
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(color: const Color(0xFF287CCB), width: 1),
+                    ),
+                    child: Row(children: [
+                      _MemberAvatar(member: _activeJoinedVisitor!, radius: 21),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(
+                        '${(_activeJoinedVisitor!['name'] ?? 'A user').toString()} is coming',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+                      )),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ]),
     );
   }
@@ -2359,14 +2464,12 @@ class _MemberAvatar extends StatelessWidget {
 
 class _RoomComposer extends StatelessWidget {
   final TextEditingController controller;
-  final bool sending;
   final Map<String, dynamic>? replyTo;
   final VoidCallback onSend;
   final VoidCallback onCancelReply;
   final ValueChanged<String> onAction;
   const _RoomComposer({
     required this.controller,
-    required this.sending,
     required this.replyTo,
     required this.onSend,
     required this.onCancelReply,
@@ -2423,7 +2526,7 @@ class _RoomComposer extends StatelessWidget {
         _ComposerIcon(icon: Icons.card_giftcard_rounded, color: Colors.white, label: 'Gift', onTap: onAction),
         _ComposerIcon(icon: Icons.music_note_rounded, color: Colors.white, label: 'Music', onTap: onAction),
         _ComposerIcon(icon: Icons.more_horiz_rounded, color: Colors.white, label: 'More', onTap: onAction),
-        IconButton(onPressed: sending ? null : onSend, icon: const Icon(Icons.send_rounded, color: Color(0xFF35C9E8), size: 25)),
+        IconButton(onPressed: onSend, icon: const Icon(Icons.send_rounded, color: Color(0xFF35C9E8), size: 25)),
       ]),
     ])),
   );
