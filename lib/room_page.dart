@@ -1295,16 +1295,7 @@ Future<void> _closeRoomLive() async {
     });
   }
 
-  int? get _myMicSeatNo {
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-    if (uid.isEmpty) return null;
-    for (final seat in _micSeats) {
-      if ((seat['user_uid'] ?? '').toString() == uid) {
-        return int.tryParse(seat['seat_no']?.toString() ?? '');
-      }
-    }
-    return null;
-  }
+
 
   void _onMicSeatTap(int index) {
     if (_roomClosing || !mounted) return;
