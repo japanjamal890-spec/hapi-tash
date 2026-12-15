@@ -78,7 +78,7 @@ jobs:
 
           a, sdk_count = re.subn(
               r'compileSdk\s*=\s*flutter\.compileSdkVersion',
-              'compileSdk = 35',
+              'compileSdk = 36',
               a,
               count=1
           )
