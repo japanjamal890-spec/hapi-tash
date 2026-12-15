@@ -9,6 +9,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
+import 'package:zego_express_engine/zego_express_engine.dart';
 import 'friend_api.dart';
 import 'package:zego_express_engine/zego_express_engine.dart';
 
