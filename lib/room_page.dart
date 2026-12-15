@@ -1079,6 +1079,16 @@ Future<void> _connectRoomLive() async {
               : <Map<String, dynamic>>[];
 
           currentRoom['visitors'] = visitors;
+          currentRoom['online_count'] = snapshot['count'] is num
+              ? (snapshot['count'] as num).toInt()
+              : visitors.length;
+          final micSeatsData = snapshot['mic_seats'];
+          if (micSeatsData is List) {
+            currentRoom['mic_seats'] = micSeatsData
+                .whereType<Map>()
+                .map((seat) => Map<String, dynamic>.from(seat))
+                .toList();
+          }
 
           if (mounted && !_roomClosing) {
             _applyRoomSnapshot(
@@ -1269,6 +1279,134 @@ Future<void> _closeRoomLive() async {
     _refreshingPresence = false;
   }
 }
+
+
+  List<Map<String, dynamic>> get _micSeats {
+    final raw = _room?['mic_seats'];
+    final existing = raw is List
+        ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+        : <Map<String, dynamic>>[];
+    return List<Map<String, dynamic>>.generate(15, (index) {
+      for (final seat in existing) {
+        if (seat['seat_no'] == index + 1) return seat;
+      }
+      return <String, dynamic>{'seat_no': index + 1, 'empty': true};
+    });
+  }
+
+  int? get _myMicSeatNo {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty) return null;
+    for (final seat in _micSeats) {
+      if ((seat['user_uid'] ?? '').toString() == uid) {
+        return int.tryParse(seat['seat_no']?.toString() ?? '');
+      }
+    }
+    return null;
+  }
+
+  Future<bool> _confirmMicAction(String action) async {
+    final isLeave = action == 'leave';
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF10164E),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          isLeave ? 'Leave the mic?' : 'Take the mic?',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: TextButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(
+                  isLeave ? 'Leave the mic' : 'Take the mic',
+                  style: const TextStyle(color: Color(0xFF35D9F5), fontWeight: FontWeight.w900),
+                ),
+              ),
+            ),
+            SizedBox(
+              width: double.infinity,
+              child: TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancel', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return result == true;
+  }
+
+  Future<void> _onMicSeatTap(int index) async {
+    if (_roomClosing || !mounted) return;
+    final seat = _micSeats[index];
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final occupantUid = (seat['user_uid'] ?? '').toString();
+    final occupied = occupantUid.isNotEmpty && seat['empty'] != true;
+
+    if (occupied && occupantUid == currentUid) {
+      if (await _confirmMicAction('leave')) {
+        await _sendMicAction('leave');
+      }
+      return;
+    }
+    if (occupied) return;
+
+    // If the user already has a mic, tapping another empty mic moves them
+    // directly without showing a confirmation popup.
+    if (_myMicSeatNo != null) {
+      await _sendMicAction('take', seatNo: index + 1);
+      return;
+    }
+    if (await _confirmMicAction('take')) {
+      await _sendMicAction('take', seatNo: index + 1);
+    }
+  }
+
+  Future<void> _sendMicAction(String action, {int? seatNo}) async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) throw Exception('Please sign in again.');
+      final token = await user.getIdToken();
+      if (token == null || token.isEmpty) throw Exception('Authentication token unavailable.');
+
+      final response = await http.post(
+        Uri.https('hapi-tash-api.hamzajarar67.workers.dev', '/rooms/mic'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'roomId': widget.roomId,
+          'action': action,
+          if (seatNo != null) 'seatNo': seatNo,
+        }),
+      ).timeout(const Duration(seconds: 12));
+
+      final decoded = jsonDecode(response.body);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final message = decoded is Map ? decoded['error']?.toString() : null;
+        throw Exception(message?.isNotEmpty == true ? message : 'Could not update microphone.');
+      }
+      if (decoded is! Map) throw Exception('Invalid microphone response.');
+      final roomData = decoded['room'];
+      if (mounted && roomData is Map && !_roomClosing) {
+        _applyRoomSnapshot(Map<String, dynamic>.from(roomData));
+      }
+    } catch (error) {
+      if (mounted && !_roomClosing) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
 
   Future<void> _joinRoom() async {
     if (_joining) return;
@@ -1556,9 +1694,14 @@ Future<void> _closeRoomLive() async {
   }
 
   List<Map<String, dynamic>> get _visitors {
+    final seatedUids = _micSeats
+        .map((seat) => (seat['user_uid'] ?? '').toString())
+        .where((uid) => uid.isNotEmpty)
+        .toSet();
     return (_room?['visitors'] as List? ?? [])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
+        .where((visitor) => !seatedUids.contains((visitor['user_uid'] ?? '').toString()))
         .toList();
   }
 
@@ -1644,6 +1787,9 @@ Future<void> _closeRoomLive() async {
 
     final crewMembers = _crewMembers;
     final visitors = _visitors;
+    final onlineCount = _room!['online_count'] is num
+        ? (_room!['online_count'] as num).toInt()
+        : (_room!['visitors'] as List? ?? const []).length;
     Map<String, dynamic>? me;
     for (final member in crewMembers) {
       if (member['is_me'] == true || member['is_me'] == 1) { me = member; break; }
@@ -1721,16 +1867,55 @@ Future<void> _closeRoomLive() async {
               InkWell(onTap: _showMembers, borderRadius: BorderRadius.circular(30),
                 child: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                   decoration: BoxDecoration(color: const Color(0xCC10134F), border: Border.all(color: const Color(0xFF647BFF)), borderRadius: BorderRadius.circular(28)),
-                  child: Row(children: [const Icon(Icons.people_alt_rounded, color: Colors.white, size: 22), const SizedBox(width: 5), Text('${visitors.length}', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900))]))),
+                  child: Row(children: [const Icon(Icons.people_alt_rounded, color: Colors.white, size: 22), const SizedBox(width: 5), Text('$onlineCount', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900))]))),
             ])),
             const SizedBox(height: 20),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: GridView.builder(
               shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: 15,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 5, crossAxisSpacing: 5, mainAxisSpacing: 14, childAspectRatio: .76),
-              itemBuilder: (context, index) => Column(mainAxisSize: MainAxisSize.min, children: [
-                Container(width: 70, height: 70, decoration: BoxDecoration(shape: BoxShape.circle, gradient: const RadialGradient(colors: [Color(0xFF8B8BFF), Color(0xFF252A9A), Color(0xFF10164E)]), border: Border.all(color: const Color(0xFF9AAEFF), width: 1.4), boxShadow: const [BoxShadow(color: Color(0x883A6CFF), blurRadius: 12)]), child: const Icon(Icons.mic_rounded, color: Colors.white, size: 35)),
-                const SizedBox(height: 4), Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
-              ]),
+              itemBuilder: (context, index) {
+                final seat = _micSeats[index];
+                final occupantUid = (seat['user_uid'] ?? '').toString();
+                final occupied = occupantUid.isNotEmpty && seat['empty'] != true;
+                final photoUrl = (seat['photo_url'] ?? '').toString();
+                final displayName = (seat['name'] ?? '').toString().trim();
+                return Column(mainAxisSize: MainAxisSize.min, children: [
+                  GestureDetector(
+                    onTap: () => _onMicSeatTap(index),
+                    child: Container(
+                      width: 70,
+                      height: 70,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const RadialGradient(colors: [Color(0xFF8B8BFF), Color(0xFF252A9A), Color(0xFF10164E)]),
+                        border: Border.all(color: const Color(0xFF9AAEFF), width: 1.4),
+                        boxShadow: const [BoxShadow(color: Color(0x883A6CFF), blurRadius: 12)],
+                      ),
+                      child: ClipOval(
+                        child: occupied && photoUrl.isNotEmpty
+                            ? Image.network(
+                                photoUrl,
+                                width: 70,
+                                height: 70,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const Icon(Icons.mic_rounded, color: Colors.white, size: 35),
+                              )
+                            : occupied
+                                ? const Icon(Icons.person_rounded, color: Colors.white, size: 35)
+                                : const Icon(Icons.mic_rounded, color: Colors.white, size: 35),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    occupied && displayName.isNotEmpty ? displayName : '${index + 1}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900),
+                  ),
+                ]);
+              },
             )),
             const SizedBox(height: 20),
             Align(alignment: Alignment.centerLeft, child: Container(
