@@ -1186,7 +1186,7 @@ Future<void> _closeRoomLive() async {
     if (_activeJoinedVisitor == null) _showNextJoinBanner();
   }
 
-  void _showNextJoinBanner() {
+  Future<void> _showNextJoinBanner() async {
     if (!mounted) return;
     _joinBannerTimer?.cancel();
     if (_joinBannerQueue.isEmpty) {
@@ -1194,12 +1194,18 @@ Future<void> _closeRoomLive() async {
       return;
     }
     final next = _joinBannerQueue.removeAt(0);
-    final photo = (next['photo_url'] ?? next['sender_photo_url'] ?? '').toString();
+    final photo = (next['photo_url'] ?? next['sender_photo_url'] ?? '').toString().trim();
+    // Decode the visitor DP before showing the banner so the avatar and text
+    // appear together instead of showing a blank avatar for several seconds.
     if (photo.isNotEmpty) {
-      unawaited(precacheImage(NetworkImage(photo), context).catchError((_) {}));
+      try {
+        await precacheImage(NetworkImage(photo), context);
+      } catch (_) {}
     }
+    if (!mounted || _roomClosing) return;
     setState(() => _activeJoinedVisitor = next);
-    _joinBannerTimer = Timer(const Duration(milliseconds: 2900), _showNextJoinBanner);
+    // 1.2s travel in, 2.5s visible pause, 1.2s travel out.
+    _joinBannerTimer = Timer(const Duration(milliseconds: 4900), _showNextJoinBanner);
   }
 
   Future<void> _loadMyProfile() async {
@@ -1297,6 +1303,44 @@ Future<void> _closeRoomLive() async {
 
 
 
+  Future<bool> _confirmMicAction({required bool leave}) async {
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF10183B),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0x886FE8FF)),
+        ),
+        title: Text(
+          leave ? 'Leave the Mic?' : 'Take the Mic?',
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900),
+        ),
+        content: Text(
+          leave ? 'Do you want to leave your microphone?' : 'Do you want to sit on this microphone?',
+          style: const TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0878F9),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(leave ? 'Leave Mic' : 'Take Mic'),
+          ),
+        ],
+      ),
+    );
+    return result == true;
+  }
+
   void _onMicSeatTap(int index) {
     if (_roomClosing || !mounted) return;
     final seat = _micSeats[index];
@@ -1304,15 +1348,32 @@ Future<void> _closeRoomLive() async {
     final occupantUid = (seat['user_uid'] ?? '').toString();
     final occupied = occupantUid.isNotEmpty && seat['empty'] != true;
 
-    // Another player's microphone cannot be taken.
+    // Never allow taking another user's occupied microphone.
     if (occupied && occupantUid != currentUid) return;
 
-    // Tapping your own microphone leaves immediately. Tapping an empty
-    // microphone takes it or transfers the current microphone immediately.
-    unawaited(_sendMicAction(
-      occupied ? 'leave' : 'take',
-      seatNo: occupied ? null : index + 1,
-    ));
+    if (occupied && occupantUid == currentUid) {
+      unawaited(() async {
+        if (await _confirmMicAction(leave: true) && mounted && !_roomClosing) {
+          await _sendMicAction('leave');
+        }
+      }());
+      return;
+    }
+
+    // Moving from an occupied mic to another empty mic is a direct transfer.
+    final alreadyOnMic = _micSeats.any((item) =>
+        (item['user_uid'] ?? '').toString() == currentUid && item['empty'] != true);
+    if (alreadyOnMic) {
+      unawaited(_sendMicAction('take', seatNo: index + 1));
+      return;
+    }
+
+    // First-time take requires an explicit Take Mic / Cancel popup.
+    unawaited(() async {
+      if (await _confirmMicAction(leave: false) && mounted && !_roomClosing) {
+        await _sendMicAction('take', seatNo: index + 1);
+      }
+    }());
   }
 
   Future<void> _sendMicAction(String action, {int? seatNo}) async {
@@ -1958,8 +2019,12 @@ Future<void> _closeRoomLive() async {
                               '')
                           .toString(),
                     ),
-                    tween: Tween<double>(begin: 1.15, end: -1.15),
-                    duration: const Duration(milliseconds: 2800),
+                    tween: TweenSequence<double>([
+                      TweenSequenceItem(tween: Tween(begin: 1.15, end: 0.0), weight: 24),
+                      TweenSequenceItem(tween: ConstantTween(0.0), weight: 52),
+                      TweenSequenceItem(tween: Tween(begin: 0.0, end: -1.15), weight: 24),
+                    ]),
+                    duration: const Duration(milliseconds: 4900),
                     curve: Curves.linear,
                     builder: (context, value, child) => Transform.translate(
                       offset: Offset(
