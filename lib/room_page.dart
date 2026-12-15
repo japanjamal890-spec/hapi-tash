@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
 import 'friend_api.dart';
+import 'package:zego_express_engine/zego_express_engine.dart';
 
 const Color _roomBlue = Color(0xFF075B9F);
 const Color _roomNavy = Color(0xFF064A96);
