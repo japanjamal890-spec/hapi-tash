@@ -1,3 +1,4 @@
+
 name: Build Hapi Tash APK
 
 on:
@@ -92,7 +93,7 @@ jobs:
           print("Android compileSdk: 36")
           PY
 
-      - name: Configure Facebook Android SDK
+      - name: Configure Facebook and ZEGO Android permissions
         env:
           FACEBOOK_CLIENT_TOKEN: ${{ secrets.FACEBOOK_CLIENT_TOKEN }}
         run: |
@@ -123,13 +124,20 @@ jobs:
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           content = manifest.read_text()
 
-          if "android.permission.INTERNET" not in content:
-              content = content.replace(
-                  "<application",
-                  '<uses-permission android:name="android.permission.INTERNET" />\n'
-                  '    <application',
-                  1
-              )
+          permissions = [
+              "android.permission.INTERNET",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.MODIFY_AUDIO_SETTINGS",
+          ]
+
+          for permission in permissions:
+              if permission not in content:
+                  content = content.replace(
+                      "<application",
+                      f'    <uses-permission android:name="{permission}" />\n'
+                      '    <application',
+                      1
+                  )
 
           if "com.facebook.katana.provider.PlatformProvider" not in content:
               content = content.replace(
@@ -156,6 +164,8 @@ jobs:
           print("Facebook App ID configured")
           print("Facebook Client Token configured securely")
           print("Facebook Android Manifest configured")
+          print("ZEGO RECORD_AUDIO permission configured")
+          print("ZEGO MODIFY_AUDIO_SETTINGS permission configured")
           PY
 
       - name: Install dependencies
