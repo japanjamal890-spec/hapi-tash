@@ -913,6 +913,10 @@ class _RoomCard extends StatelessWidget {
   }
 }
 
+bool _zegoEngineReady = false;
+
+
+
 class RoomInsidePage extends StatefulWidget {
   final String roomId;
   final Map<String, dynamic>? initialRoom;
@@ -950,6 +954,180 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   Timer? _liveReconnectTimer;
   bool _liveConnecting = false;
   int _micActionVersion = 0;
+  // ZEGO live audio
+bool _zegoConnecting = false;
+bool _zegoLoggedIn = false;
+bool _zegoPublishing = false;
+String _zegoUserId = '';
+String _zegoStreamId = '';
+String _zegoToken = '';
+
+
+Future<Map<String, dynamic>> _fetchZegoRoomToken() async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) {
+    throw Exception('Please sign in again.');
+  }
+
+  final firebaseToken = await user.getIdToken();
+  if (firebaseToken == null || firebaseToken.isEmpty) {
+    throw Exception('Authentication token unavailable.');
+  }
+
+  final response = await http.post(
+    Uri.https(
+      'hapi-tash-api.hamzajarar67.workers.dev',
+      '/zego/room-token',
+    ),
+    headers: {
+      'Authorization': 'Bearer $firebaseToken',
+      'Content-Type': 'application/json',
+    },
+    body: jsonEncode({'roomId': widget.roomId}),
+  ).timeout(const Duration(seconds: 15));
+
+  final decoded = jsonDecode(response.body);
+
+  if (response.statusCode < 200 ||
+      response.statusCode >= 300 ||
+      decoded is! Map) {
+    final message =
+        decoded is Map ? decoded['error']?.toString() : null;
+    throw Exception(message ?? 'ZEGO token request failed.');
+  }
+
+  return Map<String, dynamic>.from(decoded);
+}
+
+Future<void> _connectZegoAudio() async {
+  if (_zegoConnecting ||
+      _zegoLoggedIn ||
+      _roomClosing ||
+      !mounted) {
+    return;
+  }
+
+  _zegoConnecting = true;
+
+  try {
+    final data = await _fetchZegoRoomToken();
+
+    final appId = (data['appId'] as num).toInt();
+    _zegoUserId = (data['userId'] ?? '').toString();
+    _zegoToken = (data['token'] ?? '').toString();
+
+    if (_zegoUserId.isEmpty || _zegoToken.isEmpty) {
+      throw Exception('Invalid ZEGO token response.');
+    }
+
+    if (!_zegoEngineReady) {
+      await ZegoExpressEngine.createEngineWithProfile(
+        ZegoEngineProfile(
+          appId,
+          ZegoScenario.StandardChatroom,
+        ),
+      );
+      _zegoEngineReady = true;
+    }
+
+    final engine = ZegoExpressEngine.instance;
+
+    _zegoStreamId =
+        'ht_${widget.roomId.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_')}_${_zegoUserId.substring(0, 12)}';
+
+    ZegoExpressEngine.onRoomStreamUpdate =
+        (roomID, updateType, streamList, extendedData) {
+      if (roomID != widget.roomId ||
+          !mounted ||
+          _roomClosing) {
+        return;
+      }
+
+      for (final stream in streamList) {
+        if (updateType == ZegoUpdateType.Add) {
+          unawaited(engine.startPlayingStream(stream.streamID));
+        } else if (updateType == ZegoUpdateType.Delete) {
+          unawaited(engine.stopPlayingStream(stream.streamID));
+        }
+      }
+    };
+
+    final loginResult = await engine.loginRoom(
+      widget.roomId,
+      ZegoUser.id(_zegoUserId),
+      config: ZegoRoomConfig(0, true, _zegoToken),
+    );
+
+    if (loginResult.errorCode != 0) {
+      throw Exception(
+        'ZEGO room login failed: ${loginResult.errorCode}',
+      );
+    }
+
+    _zegoLoggedIn = true;
+
+    if (data['canPublish'] == true) {
+      await engine.startPublishingStream(_zegoStreamId);
+      _zegoPublishing = true;
+    }
+  } catch (error) {
+    if (mounted && !_roomClosing) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Voice connection failed: ${error.toString().replaceFirst('Exception: ', '')}',
+          ),
+        ),
+      );
+    }
+  } finally {
+    _zegoConnecting = false;
+  }
+}
+
+Future<void> _syncZegoMic() async {
+  if (_roomClosing || !mounted) return;
+
+  try {
+    if (!_zegoLoggedIn) {
+      await _connectZegoAudio();
+      return;
+    }
+
+    final data = await _fetchZegoRoomToken();
+    final newToken = (data['token'] ?? '').toString();
+
+    if (newToken.isEmpty) {
+      throw Exception('New ZEGO token is missing.');
+    }
+
+    await ZegoExpressEngine.instance.renewToken(
+      widget.roomId,
+      newToken,
+    );
+
+    _zegoToken = newToken;
+
+    if (data['canPublish'] == true && !_zegoPublishing) {
+      await ZegoExpressEngine.instance.startPublishingStream(
+        _zegoStreamId,
+      );
+      _zegoPublishing = true;
+    } else if (data['canPublish'] != true && _zegoPublishing) {
+      await ZegoExpressEngine.instance.stopPublishingStream();
+      _zegoPublishing = false;
+    }
+  } catch (error) {
+    if (mounted && !_roomClosing) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Microphone audio error: $error')),
+      );
+    }
+  }
+}
+
+
+  
 
   @override
   void initState() {
@@ -977,6 +1155,7 @@ void didChangeAppLifecycleState(AppLifecycleState state) {
   if (state == AppLifecycleState.resumed) {
     unawaited(_heartbeatAndRefresh());
     unawaited(_connectRoomLive());
+    unawaited(_connectZegoAudio());
   }
 }
 
@@ -1006,6 +1185,7 @@ void didChangeAppLifecycleState(AppLifecycleState state) {
       final data = result['room'];
       if (mounted && data is Map) {
         _applyRoomSnapshot(Map<String, dynamic>.from(data), notifyNewVisitors: true);
+        unawaited(_syncZegoMic());
         unawaited(_connectRoomLive());
         unawaited(_loadRoomChat());
       }
@@ -1694,6 +1874,7 @@ Future<void> _closeRoomLive() async {
     navigator.pop();
   }
 
+  
   Future<void> _editDescriptionDialog() async {
     _descriptionController.text = (_room?['description'] ?? '').toString();
     final save = await showDialog<bool>(
