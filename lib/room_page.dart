@@ -2019,20 +2019,24 @@ Future<void> _closeRoomLive() async {
                               '')
                           .toString(),
                     ),
-                    tween: TweenSequence<double>([
-                      TweenSequenceItem(tween: Tween(begin: 1.15, end: 0.0), weight: 24),
-                      TweenSequenceItem(tween: ConstantTween(0.0), weight: 52),
-                      TweenSequenceItem(tween: Tween(begin: 0.0, end: -1.15), weight: 24),
-                    ]),
-                    duration: const Duration(milliseconds: 4900),
-                    curve: Curves.linear,
-                    builder: (context, value, child) => Transform.translate(
-                      offset: Offset(
-                        value * MediaQuery.of(context).size.width * 0.43,
-                        0,
-                      ),
-                      child: child,
-                    ),
+                    tween: Tween<double>(begin: 0.0, end: 1.0),
+duration: const Duration(milliseconds: 4900),
+curve: Curves.linear,
+builder: (context, value, child) {
+  final slide = value < 0.24
+      ? 1.15 - (value / 0.24) * 1.15
+      : value < 0.76
+          ? 0.0
+          : -((value - 0.76) / 0.24) * 1.15;
+
+  return Transform.translate(
+    offset: Offset(
+      slide * MediaQuery.of(context).size.width * 0.43,
+      0,
+    ),
+    child: child,
+  );
+},
                     child: Center(
                       child: Container(
                         constraints: const BoxConstraints(maxWidth: 285),
