@@ -947,6 +947,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   StreamSubscription<dynamic>? _liveSubscription;
   Timer? _liveReconnectTimer;
   bool _liveConnecting = false;
+  int _micActionVersion = 0;
 
   @override
   void initState() {
@@ -1198,7 +1199,7 @@ Future<void> _closeRoomLive() async {
       unawaited(precacheImage(NetworkImage(photo), context).catchError((_) {}));
     }
     setState(() => _activeJoinedVisitor = next);
-    _joinBannerTimer = Timer(const Duration(seconds: 2), _showNextJoinBanner);
+    _joinBannerTimer = Timer(const Duration(milliseconds: 2900), _showNextJoinBanner);
   }
 
   Future<void> _loadMyProfile() async {
@@ -1305,76 +1306,65 @@ Future<void> _closeRoomLive() async {
     return null;
   }
 
-  Future<bool> _confirmMicAction(String action) async {
-    final isLeave = action == 'leave';
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF10164E),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          isLeave ? 'Leave the mic?' : 'Take the mic?',
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: double.infinity,
-              child: TextButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(
-                  isLeave ? 'Leave the mic' : 'Take the mic',
-                  style: const TextStyle(color: Color(0xFF35D9F5), fontWeight: FontWeight.w900),
-                ),
-              ),
-            ),
-            SizedBox(
-              width: double.infinity,
-              child: TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Cancel', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w800)),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    return result == true;
-  }
-
-  Future<void> _onMicSeatTap(int index) async {
+  void _onMicSeatTap(int index) {
     if (_roomClosing || !mounted) return;
     final seat = _micSeats[index];
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     final occupantUid = (seat['user_uid'] ?? '').toString();
     final occupied = occupantUid.isNotEmpty && seat['empty'] != true;
 
-    if (occupied && occupantUid == currentUid) {
-      if (await _confirmMicAction('leave')) {
-        await _sendMicAction('leave');
-      }
-      return;
-    }
-    if (occupied) return;
+    // Another player's microphone cannot be taken.
+    if (occupied && occupantUid != currentUid) return;
 
-    // If the user already has a mic, tapping another empty mic moves them
-    // directly without showing a confirmation popup.
-    if (_myMicSeatNo != null) {
-      await _sendMicAction('take', seatNo: index + 1);
-      return;
-    }
-    if (await _confirmMicAction('take')) {
-      await _sendMicAction('take', seatNo: index + 1);
-    }
+    // Tapping your own microphone leaves immediately. Tapping an empty
+    // microphone takes it or transfers the current microphone immediately.
+    unawaited(_sendMicAction(
+      occupied ? 'leave' : 'take',
+      seatNo: occupied ? null : index + 1,
+    ));
   }
 
   Future<void> _sendMicAction(String action, {int? seatNo}) async {
+    final requestVersion = ++_micActionVersion;
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final me = _myProfile ?? <String, dynamic>{};
+
+    // Update this screen immediately; the server sync runs in the background.
+    final optimisticSeats = _micSeats
+        .map((seat) => Map<String, dynamic>.from(seat))
+        .toList();
+
+    for (var i = 0; i < optimisticSeats.length; i++) {
+      if ((optimisticSeats[i]['user_uid'] ?? '').toString() == currentUid) {
+        optimisticSeats[i] = <String, dynamic>{
+          'seat_no': i + 1,
+          'empty': true,
+        };
+      }
+    }
+
+    if (action == 'take' && seatNo != null) {
+      optimisticSeats[seatNo - 1] = <String, dynamic>{
+        'seat_no': seatNo,
+        'user_uid': currentUid,
+        'public_id': me['public_id'] ?? me['publicId'] ?? '',
+        'name': me['name'] ?? 'You',
+        'photo_url': me['photo_url'] ?? me['photoUrl'] ?? '',
+        'is_me': 1,
+      };
+    }
+
+    if (mounted && !_roomClosing && _room != null) {
+      setState(() => _room!['mic_seats'] = optimisticSeats);
+    }
+
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception('Please sign in again.');
       final token = await user.getIdToken();
-      if (token == null || token.isEmpty) throw Exception('Authentication token unavailable.');
+      if (token == null || token.isEmpty) {
+        throw Exception('Authentication token unavailable.');
+      }
 
       final response = await http.post(
         Uri.https('hapi-tash-api.hamzajarar67.workers.dev', '/rooms/mic'),
@@ -1387,23 +1377,35 @@ Future<void> _closeRoomLive() async {
           'action': action,
           if (seatNo != null) 'seatNo': seatNo,
         }),
-      ).timeout(const Duration(seconds: 12));
+      ).timeout(const Duration(seconds: 6));
 
       final decoded = jsonDecode(response.body);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final message = decoded is Map ? decoded['error']?.toString() : null;
-        throw Exception(message?.isNotEmpty == true ? message : 'Could not update microphone.');
+        throw Exception(message?.isNotEmpty == true
+            ? message
+            : 'Could not update microphone.');
       }
-      if (decoded is! Map) throw Exception('Invalid microphone response.');
-      final roomData = decoded['room'];
-      if (mounted && roomData is Map && !_roomClosing) {
-        _applyRoomSnapshot(Map<String, dynamic>.from(roomData));
+
+      // Ignore stale responses if the user has already made a newer tap.
+      if (requestVersion == _micActionVersion &&
+          mounted &&
+          !_roomClosing &&
+          decoded is Map &&
+          decoded['room'] is Map) {
+        _applyRoomSnapshot(Map<String, dynamic>.from(decoded['room']));
       }
     } catch (error) {
-      if (mounted && !_roomClosing) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
-        );
+      if (requestVersion == _micActionVersion && mounted && !_roomClosing) {
+        // Restore the authoritative state only after a real server failure.
+        await _refreshRoomPresence();
+        if (mounted && !_roomClosing) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(error.toString().replaceFirst('Exception: ', '')),
+            ),
+          );
+        }
       }
     }
   }
@@ -1948,40 +1950,101 @@ Future<void> _closeRoomLive() async {
               },
             )),
           ]),
-          // Arrival notice is a transparent overlay above the mic seats.
-          // It never occupies layout space, so the seats, notice strip and
-          // description remain at exactly the same positions when it appears.
+          // A floating arrival announcement travels from one screen edge
+          // to the other above the room notice and below the microphone seats.
           if (_activeJoinedVisitor != null)
             Positioned(
-              top: 138,
-              left: 22,
-              right: 22,
+              top: 365,
+              left: 0,
+              right: 0,
               child: IgnorePointer(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 120),
-                  child: Row(
-                    key: ValueKey<String>((_activeJoinedVisitor!['user_uid'] ?? _activeJoinedVisitor!['public_id'] ?? _activeJoinedVisitor!['name'] ?? '').toString()),
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _MemberAvatar(member: _activeJoinedVisitor!, radius: 17),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          '${(_activeJoinedVisitor!['name'] ?? 'A user').toString()} is coming',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                            shadows: [
-                              Shadow(color: Color(0xFF050A45), blurRadius: 5, offset: Offset(1, 1)),
-                              Shadow(color: Color(0xFF050A45), blurRadius: 8, offset: Offset(-1, -1)),
-                            ],
+                child: ClipRect(
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey<String>(
+                      (_activeJoinedVisitor!['user_uid'] ??
+                              _activeJoinedVisitor!['public_id'] ??
+                              _activeJoinedVisitor!['name'] ??
+                              '')
+                          .toString(),
+                    ),
+                    tween: Tween<double>(begin: 1.15, end: -1.15),
+                    duration: const Duration(milliseconds: 2800),
+                    curve: Curves.linear,
+                    builder: (context, value, child) => Transform.translate(
+                      offset: Offset(
+                        value * MediaQuery.of(context).size.width * 0.43,
+                        0,
+                      ),
+                      child: child,
+                    ),
+                    child: Center(
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 285),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 13,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xE610183B),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: const Color(0x886FE8FF),
+                            width: 1,
                           ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x5524BFEA),
+                              blurRadius: 12,
+                              spreadRadius: 1,
+                            ),
+                            BoxShadow(
+                              color: Color(0xAA02091F),
+                              blurRadius: 8,
+                              offset: Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _MemberAvatar(
+                              member: _activeJoinedVisitor!,
+                              radius: 16,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    (_activeJoinedVisitor!['name'] ?? 'A user')
+                                        .toString(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  Text(
+                                    'ID: ${(_activeJoinedVisitor!['public_id'] ?? '').toString()}  •  is coming',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Color(0xFF9BEAFF),
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
