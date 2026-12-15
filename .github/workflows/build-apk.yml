@@ -76,10 +76,21 @@ jobs:
           if count != 1:
               raise SystemExit("Could not set Android applicationId")
 
+          a, sdk_count = re.subn(
+              r'compileSdk\s*=\s*flutter\.compileSdkVersion',
+              'compileSdk = 35',
+              a,
+              count=1
+          )
+
+          if sdk_count != 1:
+              raise SystemExit("Could not set Android compileSdk")
+
           app.write_text(a)
 
           print("Firebase Gradle plugin configured")
           print("Application ID: com.hapitash.app")
+          print("Android compileSdk: 35")
           PY
 
       - name: Configure Facebook Android SDK
