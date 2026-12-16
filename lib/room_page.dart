@@ -917,7 +917,6 @@ bool _zegoEngineReady = false;
 String _zegoSessionRoomId = '';
 String _zegoSessionUserId = '';
 String _zegoSessionStreamId = '';
-String _zegoSessionToken = '';
 bool _zegoSessionLoggedIn = false;
 bool _zegoSessionPublishing = false;
 
@@ -967,7 +966,6 @@ String _zegoUserId = '';
 String _zegoStreamId = '';
 String _zegoToken = '';
 bool _zegoMuted = false;
-bool _zegoSpeakerMuted = false;
 bool _localSpeaking = false;
 final Set<String> _speakingUids = <String>{};
 
@@ -1140,7 +1138,6 @@ Future<void> _connectZegoAudio() async {
     _zegoSessionRoomId = widget.roomId;
     _zegoSessionUserId = _zegoUserId;
     _zegoSessionStreamId = _zegoStreamId;
-    _zegoSessionToken = _zegoToken;
     _zegoSessionLoggedIn = true;
 
     await engine.startSoundLevelMonitor(config: ZegoSoundLevelConfig(100, false));
@@ -1188,7 +1185,6 @@ Future<void> _closeZegoAudio() async {
   _zegoSessionRoomId = '';
   _zegoSessionUserId = '';
   _zegoSessionStreamId = '';
-  _zegoSessionToken = '';
   _zegoSessionLoggedIn = false;
   _zegoSessionPublishing = false;
   _zegoLoggedIn = false;
@@ -1209,7 +1205,6 @@ Future<void> _syncZegoMic() async {
     if (newToken.isEmpty) throw Exception('New ZEGO token is missing.');
     await ZegoExpressEngine.instance.renewToken(widget.roomId, newToken);
     _zegoToken = newToken;
-    _zegoSessionToken = newToken;
     await _applyZegoPublishState(data);
   } catch (error) {
     if (mounted && !_roomClosing) {
@@ -3333,12 +3328,12 @@ class _MicSpeakingGlowState extends State<_MicSpeakingGlow>
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: Colors.white.withOpacity(opacity - (index * 0.16)),
+                  color: Colors.white.withValues(alpha: opacity - (index * 0.16)),
                   width: index == 0 ? 2.0 : 1.25,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.white.withOpacity(0.24 - (index * 0.045)),
+                    color: Colors.white.withValues(alpha: 0.24 - (index * 0.045)),
                     blurRadius: 7 + (index * 3),
                     spreadRadius: 1,
                   ),
