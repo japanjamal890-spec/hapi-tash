@@ -914,7 +914,12 @@ class _RoomCard extends StatelessWidget {
 }
 
 bool _zegoEngineReady = false;
-
+String _zegoSessionRoomId = '';
+String _zegoSessionUserId = '';
+String _zegoSessionStreamId = '';
+String _zegoSessionToken = '';
+bool _zegoSessionLoggedIn = false;
+bool _zegoSessionPublishing = false;
 
 
 class RoomInsidePage extends StatefulWidget {
@@ -961,7 +966,57 @@ bool _zegoPublishing = false;
 String _zegoUserId = '';
 String _zegoStreamId = '';
 String _zegoToken = '';
+bool _zegoMuted = false;
+bool _zegoSpeakerMuted = false;
+bool _localSpeaking = false;
+final Set<String> _speakingUids = <String>{};
 
+bool _seatIsMuted(Map<String, dynamic> seat) {
+  final value = seat['is_muted'];
+  return value == true || value == 1 || value.toString() == '1';
+}
+
+bool _isSpeakingSeat(String uid) =>
+    uid.isNotEmpty && (_localSpeaking && uid == (FirebaseAuth.instance.currentUser?.uid ?? '') || _speakingUids.contains(uid));
+
+void _bindZegoSoundCallbacks() {
+  ZegoExpressEngine.onCapturedSoundLevelUpdate = (level) {
+    if (!mounted || _roomClosing) return;
+    final shouldSpeak = !_zegoMuted && _zegoPublishing && level >= 12;
+    final shouldStop = _zegoMuted || !_zegoPublishing || level <= 7;
+    if ((shouldSpeak && !_localSpeaking) || (shouldStop && _localSpeaking)) {
+      setState(() => _localSpeaking = shouldSpeak && !shouldStop);
+    }
+  };
+
+  ZegoExpressEngine.onRemoteSoundLevelUpdate = (levels) {
+    if (!mounted || _roomClosing) return;
+    final next = Set<String>.from(_speakingUids);
+    final seats = _micSeats;
+    for (final entry in levels.entries) {
+      for (final seat in seats) {
+        final uid = (seat['user_uid'] ?? '').toString();
+        final publicId = (seat['public_id'] ?? '').toString();
+        final streamId = entry.key;
+        final belongsToSeat = uid.isNotEmpty && publicId.isNotEmpty &&
+            (streamId.contains('_${publicId}_') || streamId.endsWith('_$publicId'));
+        if (!belongsToSeat) continue;
+        if (_seatIsMuted(seat) || entry.value <= 7) {
+          next.remove(uid);
+        } else if (entry.value >= 12) {
+          next.add(uid);
+        }
+      }
+    }
+    if (next.length != _speakingUids.length || !next.containsAll(_speakingUids)) {
+      setState(() {
+        _speakingUids
+          ..clear()
+          ..addAll(next);
+      });
+    }
+  };
+}
 
 Future<Map<String, dynamic>> _fetchZegoRoomToken() async {
   final user = FirebaseAuth.instance.currentUser;
@@ -1000,21 +1055,15 @@ Future<Map<String, dynamic>> _fetchZegoRoomToken() async {
 }
 
 Future<void> _connectZegoAudio() async {
-  if (_zegoConnecting ||
-      _zegoLoggedIn ||
-      _roomClosing ||
-      !mounted) {
-    return;
-  }
-
+  if (_zegoConnecting || _roomClosing || !mounted) return;
   _zegoConnecting = true;
 
   try {
     final data = await _fetchZegoRoomToken();
-
     final appId = (data['appId'] as num).toInt();
     _zegoUserId = (data['userId'] ?? '').toString();
     _zegoToken = (data['token'] ?? '').toString();
+    _zegoMuted = data['isMuted'] == true || data['isMuted'] == 1;
 
     if (_zegoUserId.isEmpty || _zegoToken.isEmpty) {
       throw Exception('Invalid ZEGO token response.');
@@ -1022,27 +1071,31 @@ Future<void> _connectZegoAudio() async {
 
     if (!_zegoEngineReady) {
       await ZegoExpressEngine.createEngineWithProfile(
-        ZegoEngineProfile(
-          appId,
-          ZegoScenario.StandardChatroom,
-        ),
+        ZegoEngineProfile(appId, ZegoScenario.StandardChatroom),
       );
       _zegoEngineReady = true;
     }
 
     final engine = ZegoExpressEngine.instance;
 
-    _zegoStreamId =
-        'ht_${widget.roomId.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_')}_${_zegoUserId.substring(0, 12)}';
+    // Use the public ID in the stream name so remote sound levels can be
+    // matched to the correct mic seat without exposing Firebase UIDs.
+    var publicId = (_myProfile?['public_id'] ?? _myProfile?['publicId'] ?? '').toString();
+    if (publicId.isEmpty) {
+      try {
+        final profileResult = await FriendApi.getMyProfile();
+        if (profileResult['profile'] is Map) {
+          _myProfile = Map<String, dynamic>.from(profileResult['profile'] as Map);
+          publicId = (_myProfile?['public_id'] ?? _myProfile?['publicId'] ?? '').toString();
+        }
+      } catch (_) {}
+    }
+    final safePublicId = publicId.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_');
+    _zegoStreamId = 'ht_${widget.roomId.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_')}_${safePublicId.isNotEmpty ? safePublicId : _zegoUserId.substring(0, 12)}';
 
     ZegoExpressEngine.onRoomStreamUpdate =
         (roomID, updateType, streamList, extendedData) {
-      if (roomID != widget.roomId ||
-          !mounted ||
-          _roomClosing) {
-        return;
-      }
-
+      if (roomID != widget.roomId || !mounted || _roomClosing) return;
       for (final stream in streamList) {
         if (updateType == ZegoUpdateType.Add) {
           unawaited(engine.startPlayingStream(stream.streamID));
@@ -1052,32 +1105,50 @@ Future<void> _connectZegoAudio() async {
       }
     };
 
+    if (_zegoSessionLoggedIn && _zegoSessionRoomId == widget.roomId &&
+        _zegoSessionUserId == _zegoUserId) {
+      _zegoLoggedIn = true;
+      _zegoPublishing = _zegoSessionPublishing;
+      _zegoStreamId = _zegoSessionStreamId;
+      _bindZegoSoundCallbacks();
+      await engine.renewToken(widget.roomId, _zegoToken);
+      await engine.startSoundLevelMonitor(config: ZegoSoundLevelConfig(100, false));
+      await _applyZegoPublishState(data);
+      return;
+    }
+
+    // A different room cannot reuse the previous room login.
+    if (_zegoSessionLoggedIn && _zegoSessionRoomId.isNotEmpty) {
+      try { await engine.stopSoundLevelMonitor(); } catch (_) {}
+      try { if (_zegoSessionPublishing) await engine.stopPublishingStream(); } catch (_) {}
+      try { await engine.logoutRoom(_zegoSessionRoomId); } catch (_) {}
+      _zegoSessionLoggedIn = false;
+      _zegoSessionPublishing = false;
+    }
+
+    _bindZegoSoundCallbacks();
     final loginResult = await engine.loginRoom(
       widget.roomId,
       ZegoUser.id(_zegoUserId),
       config: ZegoRoomConfig(0, true, _zegoToken),
     );
-
     if (loginResult.errorCode != 0) {
-      throw Exception(
-        'ZEGO room login failed: ${loginResult.errorCode}',
-      );
+      throw Exception('ZEGO room login failed: ${loginResult.errorCode}');
     }
 
     _zegoLoggedIn = true;
+    _zegoSessionRoomId = widget.roomId;
+    _zegoSessionUserId = _zegoUserId;
+    _zegoSessionStreamId = _zegoStreamId;
+    _zegoSessionToken = _zegoToken;
+    _zegoSessionLoggedIn = true;
 
-    if (data['canPublish'] == true) {
-      await engine.startPublishingStream(_zegoStreamId);
-      _zegoPublishing = true;
-    }
+    await engine.startSoundLevelMonitor(config: ZegoSoundLevelConfig(100, false));
+    await _applyZegoPublishState(data);
   } catch (error) {
     if (mounted && !_roomClosing) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Voice connection failed: ${error.toString().replaceFirst('Exception: ', '')}',
-          ),
-        ),
+        SnackBar(content: Text('Voice connection failed: ${error.toString().replaceFirst('Exception: ', '')}')),
       );
     }
   } finally {
@@ -1085,38 +1156,61 @@ Future<void> _connectZegoAudio() async {
   }
 }
 
+Future<void> _applyZegoPublishState(Map<String, dynamic> data) async {
+  final engine = ZegoExpressEngine.instance;
+  final canPublish = data['canPublish'] == true || data['canPublish'] == 1;
+  _zegoMuted = data['isMuted'] == true || data['isMuted'] == 1;
+  if (canPublish && !_zegoPublishing) {
+    await engine.startPublishingStream(_zegoStreamId);
+    _zegoPublishing = true;
+  } else if (!canPublish && _zegoPublishing) {
+    await engine.stopPublishingStream();
+    _zegoPublishing = false;
+  }
+  if (_zegoPublishing) {
+    await engine.mutePublishStreamAudio(_zegoMuted);
+  }
+  _zegoSessionPublishing = _zegoPublishing;
+  _localSpeaking = false;
+  if (mounted && !_roomClosing) setState(() {});
+}
+
+Future<void> _closeZegoAudio() async {
+  if (_keepPresenceOnDispose) return;
+  if (!_zegoSessionLoggedIn || _zegoSessionRoomId != widget.roomId) return;
+  final engine = ZegoExpressEngine.instance;
+  try { await engine.stopSoundLevelMonitor(); } catch (_) {}
+  try { if (_zegoSessionPublishing) await engine.stopPublishingStream(); } catch (_) {}
+  try { await engine.logoutRoom(widget.roomId); } catch (_) {}
+  ZegoExpressEngine.onCapturedSoundLevelUpdate = null;
+  ZegoExpressEngine.onRemoteSoundLevelUpdate = null;
+  ZegoExpressEngine.onRoomStreamUpdate = null;
+  _zegoSessionRoomId = '';
+  _zegoSessionUserId = '';
+  _zegoSessionStreamId = '';
+  _zegoSessionToken = '';
+  _zegoSessionLoggedIn = false;
+  _zegoSessionPublishing = false;
+  _zegoLoggedIn = false;
+  _zegoPublishing = false;
+  _localSpeaking = false;
+  _speakingUids.clear();
+}
+
 Future<void> _syncZegoMic() async {
   if (_roomClosing || !mounted) return;
-
   try {
-    if (!_zegoLoggedIn) {
+    if (!_zegoLoggedIn || !_zegoSessionLoggedIn || _zegoSessionRoomId != widget.roomId) {
       await _connectZegoAudio();
       return;
     }
-
     final data = await _fetchZegoRoomToken();
     final newToken = (data['token'] ?? '').toString();
-
-    if (newToken.isEmpty) {
-      throw Exception('New ZEGO token is missing.');
-    }
-
-    await ZegoExpressEngine.instance.renewToken(
-      widget.roomId,
-      newToken,
-    );
-
+    if (newToken.isEmpty) throw Exception('New ZEGO token is missing.');
+    await ZegoExpressEngine.instance.renewToken(widget.roomId, newToken);
     _zegoToken = newToken;
-
-    if (data['canPublish'] == true && !_zegoPublishing) {
-      await ZegoExpressEngine.instance.startPublishingStream(
-        _zegoStreamId,
-      );
-      _zegoPublishing = true;
-    } else if (data['canPublish'] != true && _zegoPublishing) {
-      await ZegoExpressEngine.instance.stopPublishingStream();
-      _zegoPublishing = false;
-    }
+    _zegoSessionToken = newToken;
+    await _applyZegoPublishState(data);
   } catch (error) {
     if (mounted && !_roomClosing) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1125,6 +1219,7 @@ Future<void> _syncZegoMic() async {
     }
   }
 }
+
 
 
   
@@ -1167,7 +1262,10 @@ void didChangeAppLifecycleState(AppLifecycleState state) {
     _chatTimer?.cancel();
     _joinBannerTimer?.cancel();
     unawaited(_closeRoomLive());
-    if (!_keepPresenceOnDispose) unawaited(_exitRoomQuietly());
+    if (!_keepPresenceOnDispose) {
+      unawaited(_closeZegoAudio());
+      unawaited(_exitRoomQuietly());
+    }
     _descriptionController.dispose();
     _chatController.dispose();
     super.dispose();
@@ -1348,6 +1446,15 @@ Future<void> _closeRoomLive() async {
     setState(() {
       _room = snapshot;
       _descriptionController.text = (_room?['description'] ?? '').toString();
+      final activeSeatUids = _micSeats
+          .where((seat) => seat['empty'] != true && !_seatIsMuted(seat))
+          .map((seat) => (seat['user_uid'] ?? '').toString())
+          .where((uid) => uid.isNotEmpty)
+          .toSet();
+      _speakingUids.removeWhere((uid) => !activeSeatUids.contains(uid));
+      if (!activeSeatUids.contains(FirebaseAuth.instance.currentUser?.uid ?? '')) {
+        _localSpeaking = false;
+      }
     });
     // Warm every online avatar immediately so the DP row beside the count
     // does not wait for a later rebuild or a second refresh.
@@ -1386,8 +1493,8 @@ Future<void> _closeRoomLive() async {
     }
     if (!mounted || _roomClosing) return;
     setState(() => _activeJoinedVisitor = next);
-    // 1.2s travel in, 2.5s visible pause, 1.2s travel out.
-    _joinBannerTimer = Timer(const Duration(milliseconds: 4900), _showNextJoinBanner);
+    // Quick entrance, 2.5 seconds visible above the mic seats, then exit right.
+    _joinBannerTimer = Timer(const Duration(milliseconds: 3300), _showNextJoinBanner);
   }
 
   Future<void> _loadMyProfile() async {
@@ -1558,34 +1665,51 @@ Future<void> _closeRoomLive() async {
     }());
   }
 
+  Future<void> _toggleMyMic() async {
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    Map<String, dynamic>? mySeat;
+    for (final seat in _micSeats) {
+      if ((seat['user_uid'] ?? '').toString() == currentUid && seat['empty'] != true) {
+        mySeat = seat;
+        break;
+      }
+    }
+    if (mySeat == null) return;
+    final muted = _seatIsMuted(mySeat);
+    await _sendMicAction(muted ? 'unmute' : 'mute');
+  }
+
+
   Future<void> _sendMicAction(String action, {int? seatNo}) async {
     final requestVersion = ++_micActionVersion;
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     final me = _myProfile ?? <String, dynamic>{};
+    final optimisticSeats = _micSeats.map((seat) => Map<String, dynamic>.from(seat)).toList();
 
-    // Update this screen immediately; the server sync runs in the background.
-    final optimisticSeats = _micSeats
-        .map((seat) => Map<String, dynamic>.from(seat))
-        .toList();
-
-    for (var i = 0; i < optimisticSeats.length; i++) {
-      if ((optimisticSeats[i]['user_uid'] ?? '').toString() == currentUid) {
-        optimisticSeats[i] = <String, dynamic>{
-          'seat_no': i + 1,
-          'empty': true,
+    if (action == 'mute' || action == 'unmute') {
+      final myIndex = optimisticSeats.indexWhere((seat) =>
+        (seat['user_uid'] ?? '').toString() == currentUid && seat['empty'] != true);
+      if (myIndex < 0) return;
+      optimisticSeats[myIndex]['is_muted'] = action == 'mute' ? 1 : 0;
+      _zegoMuted = action == 'mute';
+      _localSpeaking = false;
+    } else {
+      for (var i = 0; i < optimisticSeats.length; i++) {
+        if ((optimisticSeats[i]['user_uid'] ?? '').toString() == currentUid) {
+          optimisticSeats[i] = <String, dynamic>{'seat_no': i + 1, 'empty': true};
+        }
+      }
+      if (action == 'take' && seatNo != null) {
+        optimisticSeats[seatNo - 1] = <String, dynamic>{
+          'seat_no': seatNo,
+          'user_uid': currentUid,
+          'public_id': me['public_id'] ?? me['publicId'] ?? '',
+          'name': me['name'] ?? 'You',
+          'photo_url': me['photo_url'] ?? me['photoUrl'] ?? '',
+          'is_me': 1,
+          'is_muted': 0,
         };
       }
-    }
-
-    if (action == 'take' && seatNo != null) {
-      optimisticSeats[seatNo - 1] = <String, dynamic>{
-        'seat_no': seatNo,
-        'user_uid': currentUid,
-        'public_id': me['public_id'] ?? me['publicId'] ?? '',
-        'name': me['name'] ?? 'You',
-        'photo_url': me['photo_url'] ?? me['photoUrl'] ?? '',
-        'is_me': 1,
-      };
     }
 
     if (mounted && !_roomClosing && _room != null) {
@@ -1596,48 +1720,33 @@ Future<void> _closeRoomLive() async {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw Exception('Please sign in again.');
       final token = await user.getIdToken();
-      if (token == null || token.isEmpty) {
-        throw Exception('Authentication token unavailable.');
-      }
-
+      if (token == null || token.isEmpty) throw Exception('Authentication token unavailable.');
       final response = await http.post(
         Uri.https('hapi-tash-api.hamzajarar67.workers.dev', '/rooms/mic'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({
-          'roomId': widget.roomId,
-          'action': action,
-          if (seatNo != null) 'seatNo': seatNo,
-        }),
-      ).timeout(const Duration(seconds: 6));
-
+        headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+        body: jsonEncode({'roomId': widget.roomId, 'action': action, if (seatNo != null) 'seatNo': seatNo}),
+      ).timeout(const Duration(seconds: 8));
       final decoded = jsonDecode(response.body);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final message = decoded is Map ? decoded['error']?.toString() : null;
-        throw Exception(message?.isNotEmpty == true
-            ? message
-            : 'Could not update microphone.');
+        throw Exception(message?.isNotEmpty == true ? message : 'Could not update microphone.');
       }
-
-      // Ignore stale responses if the user has already made a newer tap.
-      if (requestVersion == _micActionVersion &&
-          mounted &&
-          !_roomClosing &&
-          decoded is Map &&
-          decoded['room'] is Map) {
-        _applyRoomSnapshot(Map<String, dynamic>.from(decoded['room']));
+      if (requestVersion == _micActionVersion && mounted && !_roomClosing) {
+        unawaited(_syncZegoMic());
+        // Worker broadcasts the authoritative mic seat state to everyone.
+        if (decoded is Map && decoded['room'] is Map) {
+          _applyRoomSnapshot(Map<String, dynamic>.from(decoded['room']));
+        } else {
+          unawaited(_refreshRoomPresence());
+        }
       }
     } catch (error) {
       if (requestVersion == _micActionVersion && mounted && !_roomClosing) {
-        // Restore the authoritative state only after a real server failure.
         await _refreshRoomPresence();
+        unawaited(_syncZegoMic());
         if (mounted && !_roomClosing) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(error.toString().replaceFirst('Exception: ', '')),
-            ),
+            SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
           );
         }
       }
@@ -2117,30 +2226,52 @@ Future<void> _closeRoomLive() async {
                 final photoUrl = (seat['photo_url'] ?? '').toString();
                 final displayName = (seat['name'] ?? '').toString().trim();
                 return Column(mainAxisSize: MainAxisSize.min, children: [
-                  GestureDetector(
-                    onTap: () => _onMicSeatTap(index),
-                    child: Container(
-                      width: 70,
-                      height: 70,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: const RadialGradient(colors: [Color(0xFF8B8BFF), Color(0xFF252A9A), Color(0xFF10164E)]),
-                        border: Border.all(color: const Color(0xFF9AAEFF), width: 1.4),
-                        boxShadow: const [BoxShadow(color: Color(0x883A6CFF), blurRadius: 12)],
-                      ),
-                      child: ClipOval(
-                        child: occupied && photoUrl.isNotEmpty
-                            ? Image.network(
-                                photoUrl,
-                                width: 70,
-                                height: 70,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Icon(Icons.mic_rounded, color: Colors.white, size: 35),
-                              )
-                            : occupied
-                                ? const Icon(Icons.person_rounded, color: Colors.white, size: 35)
-                                : const Icon(Icons.mic_rounded, color: Colors.white, size: 35),
-                      ),
+                  SizedBox(
+                    width: 78,
+                    height: 78,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        if (occupied && _isSpeakingSeat(occupantUid) && !_seatIsMuted(seat))
+                          const Positioned.fill(child: _MicSpeakingGlow()),
+                        GestureDetector(
+                          onTap: () => _onMicSeatTap(index),
+                          child: Container(
+                            width: 70,
+                            height: 70,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: const RadialGradient(colors: [Color(0xFF8B8BFF), Color(0xFF252A9A), Color(0xFF10164E)]),
+                              border: Border.all(color: const Color(0xFF9AAEFF), width: 1.4),
+                              boxShadow: const [BoxShadow(color: Color(0x883A6CFF), blurRadius: 12)],
+                            ),
+                            child: ClipOval(
+                              child: occupied && photoUrl.isNotEmpty
+                                  ? Image.network(photoUrl, width: 70, height: 70, fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => const Icon(Icons.mic_rounded, color: Colors.white, size: 35))
+                                  : occupied
+                                      ? const Icon(Icons.person_rounded, color: Colors.white, size: 35)
+                                      : const Icon(Icons.mic_rounded, color: Colors.white, size: 35),
+                            ),
+                          ),
+                        ),
+                        if (occupied && _seatIsMuted(seat))
+                          Positioned(right: 1, bottom: 1, child: Container(
+                            width: 23, height: 23,
+                            decoration: BoxDecoration(color: const Color(0xFF10131D), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.4), boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 5)]),
+                            child: const Icon(Icons.mic_off_rounded, color: Colors.white, size: 13),
+                          )),
+                        if (occupied && occupantUid == FirebaseAuth.instance.currentUser?.uid)
+                          Positioned(right: 0, top: 0, child: GestureDetector(
+                            onTap: _toggleMyMic,
+                            child: Container(
+                              width: 24, height: 24,
+                              decoration: BoxDecoration(color: _seatIsMuted(seat) ? const Color(0xFFB3261E) : const Color(0xFF087ACB), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.3), boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 5)]),
+                              child: Icon(_seatIsMuted(seat) ? Icons.mic_off_rounded : Icons.mic_rounded, color: Colors.white, size: 14),
+                            ),
+                          )),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -2189,7 +2320,7 @@ Future<void> _closeRoomLive() async {
           // to the other above the room notice and below the microphone seats.
           if (_activeJoinedVisitor != null)
             Positioned(
-              top: 365,
+              top: 150,
               left: 0,
               right: 0,
               child: IgnorePointer(
@@ -2203,21 +2334,25 @@ Future<void> _closeRoomLive() async {
                           .toString(),
                     ),
                     tween: Tween<double>(begin: 0.0, end: 1.0),
-duration: const Duration(milliseconds: 4900),
+duration: const Duration(milliseconds: 3300),
 curve: Curves.linear,
 builder: (context, value, child) {
-  final slide = value < 0.24
-      ? 1.15 - (value / 0.24) * 1.15
-      : value < 0.76
+  final slide = value < 0.10
+      ? -0.55 + (value / 0.10) * 0.55
+      : value < 0.82
           ? 0.0
-          : -((value - 0.76) / 0.24) * 1.15;
-
-  return Transform.translate(
-    offset: Offset(
-      slide * MediaQuery.of(context).size.width * 0.43,
-      0,
+          : ((value - 0.82) / 0.18) * 1.25;
+  final opacity = value < 0.10
+      ? (value / 0.10).clamp(0.0, 1.0)
+      : value < 0.82
+          ? 1.0
+          : (1.0 - ((value - 0.82) / 0.18)).clamp(0.0, 1.0);
+  return Opacity(
+    opacity: opacity,
+    child: Transform.translate(
+      offset: Offset(slide * MediaQuery.of(context).size.width * 0.72, 0),
+      child: child,
     ),
-    child: child,
   );
 },
                     child: Center(
@@ -3158,6 +3293,62 @@ class _RoomPowerOption extends StatelessWidget {
       const SizedBox(height: 7),
       Text(label, style: const TextStyle(color: Color(0xFF35E8F0), fontSize: 23, fontWeight: FontWeight.w900, shadows: [Shadow(color: Color(0xFF00DFFF), blurRadius: 12)])),
     ]),
+  );
+}
+
+class _MicSpeakingGlow extends StatefulWidget {
+  const _MicSpeakingGlow();
+  @override
+  State<_MicSpeakingGlow> createState() => _MicSpeakingGlowState();
+}
+
+class _MicSpeakingGlowState extends State<_MicSpeakingGlow>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 850),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _pulse,
+    builder: (context, child) {
+      final scale = 0.96 + (_pulse.value * 0.09);
+      final opacity = 0.55 + (_pulse.value * 0.40);
+      return Transform.scale(
+        scale: scale,
+        child: Stack(
+          alignment: Alignment.center,
+          children: List.generate(3, (index) {
+            final diameter = 70.0 + (index * 4.0);
+            return Container(
+              width: diameter,
+              height: diameter,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withOpacity(opacity - (index * 0.16)),
+                  width: index == 0 ? 2.0 : 1.25,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.white.withOpacity(0.24 - (index * 0.045)),
+                    blurRadius: 7 + (index * 3),
+                    spreadRadius: 1,
+                  ),
+                ],
+              ),
+            );
+          }),
+        ),
+      );
+    },
   );
 }
 
