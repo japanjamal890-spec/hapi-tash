@@ -296,6 +296,16 @@ jobs:
             -name "ZegoExpressEnginePlugin.java" \
             -type f -print
 
+          echo "========== ZEGO METHOD HANDLER =========="
+          find "$HOME/.pub-cache" \
+            -name "ZegoExpressEngineMethodHandler.java" \
+            -type f \
+            -exec grep -n -C 5 "getAndroidBuildVersionCode" {} \;
+
+          echo "========== ZEGO MAIN ACTIVITY =========="
+          find android/app/src/main -name "MainActivity.*" \
+            -type f -exec cat {} \;
+
           echo "========== ZEGO BUILD OUTPUT =========="
           find build/app -type f \
             \( -name "*.apk" -o -name "*.dex" \) \
