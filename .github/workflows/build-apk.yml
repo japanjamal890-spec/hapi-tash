@@ -38,6 +38,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
@@ -47,52 +48,81 @@ jobs:
               "compileSdk = 36"
           )
 
-          if "applicationId = " in s:
-              import re
-              s = re.sub(
-                  r'applicationId\s*=\s*"[^"]+"',
-                  'applicationId = "com.hapitash.app"',
-                  s
-              )
+          s = re.sub(
+              r'applicationId\s*=\s*"[^"]+"',
+              'applicationId = "com.hapitash.app"',
+              s
+          )
 
           p.write_text(s)
+          print("Android app configuration updated.")
           PY
 
-      - name: Configure Firebase and Facebook
-        shell: bash
-        env:
-          FACEBOOK_CLIENT_TOKEN: ${{ secrets.FACEBOOK_CLIENT_TOKEN }}
+      - name: Check Firebase configuration
         run: |
-          echo "Checking Android configuration..."
           test -f android/app/google-services.json
           echo "Firebase configuration found."
 
+      - name: Check Facebook secret
+        env:
+          FACEBOOK_CLIENT_TOKEN: ${{ secrets.FACEBOOK_CLIENT_TOKEN }}
+        run: |
           if [ -z "$FACEBOOK_CLIENT_TOKEN" ]; then
-            echo "FACEBOOK_CLIENT_TOKEN GitHub secret is missing."
+            echo "FACEBOOK_CLIENT_TOKEN secret is missing."
             exit 1
           fi
-
-          echo "Facebook client token secret is available."
+          echo "Facebook secret is available."
 
       - name: Install Flutter dependencies
         run: flutter pub get
 
-      - name: Patch ZEGO Android compile SDK
+      - name: Fix ZEGO Android compile SDK
         shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
-          p = Path.home() / ".pub-cache/hosted/pub.dev/zego_express_engine-3.25.0/android/build.gradle"
-          if not p.exists():
-              print("ZEGO Gradle file not found; checking dependency version.")
-              raise SystemExit(0)
+          root = Path.home() / ".pub-cache/hosted/pub.dev"
+          files = list(root.glob(
+              "zego_express_engine-3.25.0/android/build.gradle"
+          ))
 
+          if not files:
+              raise SystemExit("ERROR: ZEGO build.gradle not found")
+
+          p = files[0]
           s = p.read_text()
-          s = s.replace("compileSdkVersion 33", "compileSdkVersion 36")
-          s = s.replace("compileSdkVersion 34", "compileSdkVersion 36")
+
+          s, count1 = re.subn(
+              r'compileSdkVersion\s*=?\s*\d+',
+              'compileSdkVersion 36',
+              s
+          )
+
+          s, count2 = re.subn(
+              r'compileSdk\s*=?\s*\d+',
+              'compileSdk 36',
+              s
+          )
+
           p.write_text(s)
-          print("ZEGO Android compile SDK patch checked.")
+
+          print("ZEGO Gradle file:", p)
+          print("compileSdkVersion changes:", count1)
+          print("compileSdk changes:", count2)
+
+          for line in s.splitlines():
+              if "compileSdk" in line:
+                  print(line)
+
+          if not re.search(
+              r'compileSdkVersion\s+36|compileSdk\s+36',
+              s
+          ):
+              raise SystemExit(
+                  "ERROR: Could not set ZEGO compileSdk to 36"
+              )
           PY
 
       - name: Configure ZEGO R8 keep rules
@@ -101,7 +131,7 @@ jobs:
           mkdir -p android/app
 
           cat > android/app/proguard-rules.pro <<'EOF'
-          # Keep ZEGO classes and reflection-invoked methods.
+          # Preserve ZEGO reflection-based method handlers.
           -keep class im.zego.** { *; }
           EOF
 
@@ -115,8 +145,10 @@ jobs:
               depth = 0
               in_string = False
               escaped = False
+
               for i in range(start, len(text)):
                   c = text[i]
+
                   if in_string:
                       if escaped:
                           escaped = False
@@ -125,6 +157,7 @@ jobs:
                       elif c == '"':
                           in_string = False
                       continue
+
                   if c == '"':
                       in_string = True
                   elif c == '{':
@@ -133,16 +166,20 @@ jobs:
                       depth -= 1
                       if depth == 0:
                           return i
-              raise RuntimeError("Could not locate matching Gradle brace")
+
+              raise RuntimeError("Gradle braces could not be matched")
 
           android_pos = s.find("android {")
+
           if android_pos < 0:
-              raise RuntimeError("android { block not found")
+              raise SystemExit("android block not found")
 
           android_open = s.find("{", android_pos)
           android_close = matching_brace(s, android_open)
 
-          build_pos = s.find("buildTypes {", android_open, android_close)
+          build_pos = s.find(
+              "buildTypes {", android_open, android_close
+          )
 
           if build_pos < 0:
               addition = '''
@@ -156,11 +193,14 @@ jobs:
               }
               '''
               s = s[:android_close] + addition + s[android_close:]
+
           else:
               build_open = s.find("{", build_pos)
               build_close = matching_brace(s, build_open)
 
-              release_pos = s.find("release {", build_open, build_close)
+              release_pos = s.find(
+                  "release {", build_open, build_close
+              )
 
               if release_pos < 0:
                   addition = '''
@@ -172,49 +212,51 @@ jobs:
                   }
                   '''
                   s = s[:build_close] + addition + s[build_close:]
+
               else:
                   release_open = s.find("{", release_pos)
                   release_close = matching_brace(s, release_open)
-                  release_block = s[release_open + 1:release_close]
 
-                  if "proguard-rules.pro" not in release_block:
-                      if "proguardFiles(" in release_block:
-                          release_block = release_block.replace(
+                  block = s[release_open + 1:release_close]
+
+                  if "proguard-rules.pro" not in block:
+                      if "proguardFiles(" in block:
+                          block = block.replace(
                               "proguardFiles(",
                               'proguardFiles("proguard-rules.pro", ',
                               1
                           )
                       else:
-                          release_block += '''
+                          block += '''
                               proguardFiles(
                                   getDefaultProguardFile("proguard-android-optimize.txt"),
                                   "proguard-rules.pro"
                               )
                           '''
+
                       s = (
                           s[:release_open + 1]
-                          + release_block
+                          + block
                           + s[release_close:]
                       )
 
           p.write_text(s)
-          print("ZEGO R8 keep rules connected to release build.")
+          print("ZEGO R8 rules configured.")
           PY
 
-          echo "---- ZEGO keep rules ----"
+          echo "---- ProGuard rules ----"
           cat android/app/proguard-rules.pro
-
-          echo "---- Release Gradle configuration ----"
-          grep -n -A18 "release {" android/app/build.gradle.kts
 
       - name: Restore Android signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           mkdir -p android/app
+
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
-            echo "Upload keystore restored."
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode \
+              > android/app/upload-keystore.jks
+            echo "Existing signing key restored."
           else
             keytool -genkeypair \
               -v \
@@ -231,15 +273,13 @@ jobs:
 
       - name: Check Facebook key hash
         run: |
-          if [ -f android/app/upload-keystore.jks ]; then
-            keytool -exportcert \
-              -alias upload \
-              -keystore android/app/upload-keystore.jks \
-              -storepass android \
-              2>/dev/null | openssl sha1 -binary | openssl base64
-          fi
+          keytool -exportcert \
+            -alias upload \
+            -keystore android/app/upload-keystore.jks \
+            -storepass android \
+            2>/dev/null | openssl sha1 -binary | openssl base64
 
-      - name: Check Android signing report
+      - name: Android signing report
         run: |
           cd android
           ./gradlew signingReport
@@ -262,14 +302,14 @@ jobs:
       - name: Verify ZEGO R8 mapping
         if: always()
         run: |
-          echo "---- ZEGO mapping verification ----"
           MAP="build/app/outputs/mapping/release/mapping.txt"
 
           if [ -f "$MAP" ]; then
-            grep -A25 "ZegoExpressEngineMethodHandler" "$MAP" || true
+            echo "---- ZEGO method handler mapping ----"
+            grep -A30 "ZegoExpressEngineMethodHandler" "$MAP" || true
             grep -n "getAndroidBuildVersionCode" "$MAP" || true
           else
-            echo "R8 mapping file not found."
+            echo "R8 mapping not found."
           fi
 
       - name: Diagnose ZEGO plugin
@@ -279,15 +319,17 @@ jobs:
           grep -A4 -B2 "zego_express_engine:" pubspec.lock || true
 
           echo "---- Plugin registration ----"
-          grep -R "ZegoExpressEnginePlugin" android/app/src/main \
-            build/app/generated 2>/dev/null || true
+          grep -R "ZegoExpressEnginePlugin" \
+            android/app/src/main build/app/generated \
+            2>/dev/null || true
 
-          echo "---- ZEGO method handler ----"
+          echo "---- ZEGO source ----"
           find "$HOME/.pub-cache/hosted/pub.dev" \
             -name "ZegoExpressEngineMethodHandler.java" -print
 
-          echo "---- Android MainActivity ----"
-          find android/app/src/main -name "MainActivity.*" -exec cat {} \;
+          echo "---- MainActivity ----"
+          find android/app/src/main \
+            -name "MainActivity.*" -exec cat {} \;
 
           echo "---- APK output ----"
           ls -lh build/app/outputs/flutter-apk/ || true
