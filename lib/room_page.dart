@@ -3155,12 +3155,14 @@ class _MemberAvatar extends StatelessWidget {
   }
 }
 
+
 class _RoomComposer extends StatelessWidget {
   final TextEditingController controller;
   final Map<String, dynamic>? replyTo;
   final VoidCallback onSend;
   final VoidCallback onCancelReply;
   final ValueChanged<String> onAction;
+
   const _RoomComposer({
     required this.controller,
     required this.replyTo,
@@ -3168,61 +3170,214 @@ class _RoomComposer extends StatelessWidget {
     required this.onCancelReply,
     required this.onAction,
   });
+
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
-    decoration: const BoxDecoration(color: Color(0xFF080B3E), border: Border(top: BorderSide(color: Color(0xFF2639B8)))),
-    child: SafeArea(top: false, child: Column(mainAxisSize: MainAxisSize.min, children: [
-      if (replyTo != null)
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(bottom: 7),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          decoration: BoxDecoration(color: const Color(0xAA10165C), border: const Border(left: BorderSide(color: Color(0xFF35C9E8), width: 3)), borderRadius: BorderRadius.circular(9)),
-          child: Row(children: [
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text((replyTo!['sender_name'] ?? 'User').toString(), style: const TextStyle(color: Color(0xFF35C9E8), fontWeight: FontWeight.w900, fontSize: 11)),
-              Text((replyTo!['message'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-            ])),
-            IconButton(onPressed: onCancelReply, icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 18)),
-          ]),
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+      decoration: const BoxDecoration(
+        color: Color(0xFF080B3E),
+        border: Border(
+          top: BorderSide(color: Color(0xFF2639B8)),
         ),
-      Row(children: [
-        Expanded(child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, maxHeight: 116),
-          child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
-          decoration: BoxDecoration(color: const Color(0xCC10165C), border: Border.all(color: const Color(0xFF168BFF), width: 1.2), borderRadius: BorderRadius.circular(28)),
-          child: TextField(
-            controller: controller,
-            minLines: 1,
-            maxLines: 4,
-            maxLength: 500,
-            buildCounter: (context, {required currentLength, required isFocused, maxLength}) => null,
-            textInputAction: TextInputAction.send,
-            onSubmitted: (_) => onSend(),
-            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
-            cursorColor: const Color(0xFF35C9E8),
-            decoration: const InputDecoration(
-              filled: true,
-              fillColor: Color(0xFF10165C),
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              hintText: 'Message...',
-              hintStyle: TextStyle(color: Colors.white70, fontSize: 14),
-              contentPadding: EdgeInsets.symmetric(vertical: 8),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (replyTo != null)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 7),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xAA10165C),
+                  border: const Border(
+                    left: BorderSide(
+                      color: Color(0xFF35C9E8),
+                      width: 3,
+                    ),
+                  ),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            (replyTo!['sender_name'] ?? 'User').toString(),
+                            style: const TextStyle(
+                              color: Color(0xFF35C9E8),
+                              fontWeight: FontWeight.w900,
+                              fontSize: 11,
+                            ),
+                          ),
+                          Text(
+                            (replyTo!['message'] ?? '').toString(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: onCancelReply,
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.white70,
+                        size: 18,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+            // MUSIC, MORE AND MESSAGE - VERTICAL CONTROLS
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ComposerIcon(
+                      icon: Icons.music_note_rounded,
+                      color: Colors.white,
+                      label: 'Music',
+                      onTap: onAction,
+                    ),
+                    _ComposerIcon(
+                      icon: Icons.more_horiz_rounded,
+                      color: Colors.white,
+                      label: 'More',
+                      onTap: onAction,
+                    ),
+                    _ComposerIcon(
+                      icon: Icons.message_rounded,
+                      color: Colors.white,
+                      label: 'Message',
+                      onTap: onAction,
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ),
-        ))),
-        _ComposerIcon(icon: Icons.emoji_emotions_rounded, color: Colors.white, label: 'Emoji', onTap: onAction),
-        _ComposerIcon(icon: Icons.card_giftcard_rounded, color: Colors.white, label: 'Gift', onTap: onAction),
-        _ComposerIcon(icon: Icons.music_note_rounded, color: Colors.white, label: 'Music', onTap: onAction),
-        _ComposerIcon(icon: Icons.more_horiz_rounded, color: Colors.white, label: 'More', onTap: onAction),
-        IconButton(onPressed: onSend, icon: const Icon(Icons.send_rounded, color: Color(0xFF35C9E8), size: 25)),
-      ]),
-    ])),
-  );
+
+            const SizedBox(height: 5),
+
+            // MESSAGE BAR WITH MIC, SPEAKER, EMOJI, GIFT AND SEND
+            Container(
+              constraints: const BoxConstraints(
+                minHeight: 48,
+                maxHeight: 116,
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 7,
+                vertical: 4,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xCC10165C),
+                border: Border.all(
+                  color: const Color(0xFF168BFF),
+                  width: 1.2,
+                ),
+                borderRadius: BorderRadius.circular(28),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: controller,
+                      minLines: 1,
+                      maxLines: 4,
+                      maxLength: 500,
+                      buildCounter: (
+                        context, {
+                        required currentLength,
+                        required isFocused,
+                        maxLength,
+                      }) => null,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => onSend(),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      cursorColor: const Color(0xFF35C9E8),
+                      decoration: const InputDecoration(
+                        filled: true,
+                        fillColor: Color(0xFF10165C),
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        hintText: 'Message...',
+                        hintStyle: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13,
+                        ),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 8,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  _ComposerIcon(
+                    icon: Icons.mic_rounded,
+                    color: Colors.white,
+                    label: 'Mic',
+                    onTap: onAction,
+                  ),
+                  _ComposerIcon(
+                    icon: Icons.volume_up_rounded,
+                    color: Colors.white,
+                    label: 'Speaker',
+                    onTap: onAction,
+                  ),
+                  _ComposerIcon(
+                    icon: Icons.emoji_emotions_rounded,
+                    color: Colors.white,
+                    label: 'Emoji',
+                    onTap: onAction,
+                  ),
+                  _ComposerIcon(
+                    icon: Icons.card_giftcard_rounded,
+                    color: Colors.white,
+                    label: 'Gift',
+                    onTap: onAction,
+                  ),
+                  IconButton(
+                    onPressed: onSend,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 38,
+                    ),
+                    icon: const Icon(
+                      Icons.send_rounded,
+                      color: Color(0xFF35C9E8),
+                      size: 22,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _RoomChatMessage extends StatelessWidget {
