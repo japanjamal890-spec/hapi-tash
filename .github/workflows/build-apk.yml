@@ -311,8 +311,17 @@ jobs:
             \( -name "*.apk" -o -name "*.dex" \) \
             | head -30
 
-      - name: Upload APK artifact
+      - name: Build debug APK for ZEGO test
+        run: flutter build apk --debug
+
+      - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: hapi-tash-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hapi-tash-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
