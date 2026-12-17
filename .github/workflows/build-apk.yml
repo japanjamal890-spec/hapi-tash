@@ -1,4 +1,3 @@
-
 name: Build Hapi Tash APK
 
 on:
@@ -279,49 +278,75 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
 
-      - name: Verify ZEGO Android plugin registration
+      - name: Diagnose ZEGO Method Channel
         run: |
-          echo "========== ZEGO LOCK VERSION =========="
-          grep -n -A8 '^  zego_express_engine:' pubspec.lock || true
-
-          echo "========== FLUTTER PLUGIN DEPENDENCY =========="
-          grep -n -i -C2 'zego_express_engine' .flutter-plugins-dependencies || true
-
-          echo "========== GENERATED ANDROID REGISTRANT =========="
-          find android build -name "GeneratedPluginRegistrant.java" \
-            -type f -print -exec grep -n -i -C3 "zego" {} \; 2>/dev/null || true
-
-          echo "========== ZEGO ANDROID PLUGIN SOURCE =========="
-          find "$HOME/.pub-cache" \
+          PLUGIN=$(find "$HOME/.pub-cache" \
             -name "ZegoExpressEnginePlugin.java" \
-            -type f -print
+            -type f | head -1)
 
-          echo "========== ZEGO METHOD HANDLER =========="
-          find "$HOME/.pub-cache" \
+          HANDLER=$(find "$HOME/.pub-cache" \
             -name "ZegoExpressEngineMethodHandler.java" \
+            -type f | head -1)
+
+          echo "========== ZEGO PLUGIN PATH =========="
+          echo "$PLUGIN"
+
+          echo "========== ZEGO HANDLER PATH =========="
+          echo "$HANDLER"
+
+          echo "========== PLUGIN REGISTRATION CODE =========="
+          if [ -n "$PLUGIN" ]; then
+            grep -n -A50 -B10 "onAttachedToEngine" "$PLUGIN" || true
+          else
+            echo "ZEGO plugin source not found"
+          fi
+
+          echo "========== METHOD CHANNEL HANDLER =========="
+          if [ -n "$PLUGIN" ]; then
+            grep -n -A50 -B10 "onMethodCall" "$PLUGIN" || true
+          fi
+
+          echo "========== ANDROID VERSION METHOD =========="
+          if [ -n "$HANDLER" ]; then
+            grep -n -A12 -B8 "getAndroidBuildVersionCode" "$HANDLER" || true
+          else
+            echo "ZEGO method handler not found"
+          fi
+
+          echo "========== METHOD DISPATCH =========="
+          if [ -n "$HANDLER" ]; then
+            grep -n -A15 -B10 "getAndroidBuildVersionCode" "$HANDLER" || true
+          fi
+
+          echo "========== GENERATED REGISTRANT =========="
+          find android build \
+            -name "GeneratedPluginRegistrant.java" \
             -type f \
-            -exec grep -n -C 5 "getAndroidBuildVersionCode" {} \;
+            -exec grep -n -i -C3 "zego" {} \; 2>/dev/null || true
 
-          echo "========== ZEGO MAIN ACTIVITY =========="
-          find android/app/src/main -name "MainActivity.*" \
-            -type f -exec cat {} \;
+          echo "========== MAIN ACTIVITY =========="
+          find android/app/src/main \
+            -name "MainActivity.*" \
+            -type f \
+            -exec cat {} \;
 
-          echo "========== ZEGO BUILD OUTPUT =========="
-          find build/app -type f \
-            \( -name "*.apk" -o -name "*.dex" \) \
-            | head -30
+          echo "========== R8 MAPPING =========="
+          find build/app/outputs/mapping \
+            -name "mapping.txt" \
+            -type f -print 2>/dev/null || true
 
-      - name: Build debug APK for ZEGO test
-        run: flutter build apk --debug
+          echo "========== PROGUARD RULES =========="
+          find android/app \
+            -iname "*proguard*" \
+            -type f \
+            -print \
+            -exec cat {} \;
 
-      - name: Upload release APK artifact
+          echo "========== APK =========="
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: hapi-tash-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-
-      - name: Upload debug APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: hapi-tash-debug-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
