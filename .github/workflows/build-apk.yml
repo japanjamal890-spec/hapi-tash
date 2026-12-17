@@ -330,10 +330,22 @@ jobs:
             -type f \
             -exec cat {} \;
 
-          echo "========== R8 MAPPING =========="
+          echo "========== R8 MAPPING FILE =========="
           find build/app/outputs/mapping \
             -name "mapping.txt" \
             -type f -print 2>/dev/null || true
+
+          echo "========== ZEGO R8 CLASS MAPPING =========="
+          grep -n -A30 -B3 "ZegoExpressEngineMethodHandler" \
+            build/app/outputs/mapping/release/mapping.txt || true
+
+          echo "========== ZEGO R8 PLUGIN MAPPING =========="
+          grep -n -A20 -B3 "ZegoExpressEnginePlugin" \
+            build/app/outputs/mapping/release/mapping.txt || true
+
+          echo "========== ZEGO METHOD NAME MAPPING =========="
+          grep -n "getAndroidBuildVersionCode" \
+            build/app/outputs/mapping/release/mapping.txt || true
 
           echo "========== PROGUARD RULES =========="
           find android/app \
