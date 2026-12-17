@@ -279,6 +279,28 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
 
+      - name: Verify ZEGO Android plugin registration
+        run: |
+          echo "========== ZEGO LOCK VERSION =========="
+          grep -n -A8 '^  zego_express_engine:' pubspec.lock || true
+
+          echo "========== FLUTTER PLUGIN DEPENDENCY =========="
+          grep -n -i -C2 'zego_express_engine' .flutter-plugins-dependencies || true
+
+          echo "========== GENERATED ANDROID REGISTRANT =========="
+          find android build -name "GeneratedPluginRegistrant.java" \
+            -type f -print -exec grep -n -i -C3 "zego" {} \; 2>/dev/null || true
+
+          echo "========== ZEGO ANDROID PLUGIN SOURCE =========="
+          find "$HOME/.pub-cache" \
+            -name "ZegoExpressEnginePlugin.java" \
+            -type f -print
+
+          echo "========== ZEGO BUILD OUTPUT =========="
+          find build/app -type f \
+            \( -name "*.apk" -o -name "*.dex" \) \
+            | head -30
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
