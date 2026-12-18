@@ -19,6 +19,7 @@ dependencies:
   cloud_firestore: ^6.10.2
   http: ^1.2.2
   url_launcher: ^6.3.2
+  firebase_crashlytics: ^5.0.4
 
   # Google Sign-In
   google_sign_in: ^6.2.2
