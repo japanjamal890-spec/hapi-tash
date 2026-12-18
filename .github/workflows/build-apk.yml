@@ -33,13 +33,14 @@ jobs:
             --org com.hapitash.app \
             --project-name hapi_tash .
 
-      - name: Configure Android app
+      - name: Configure Android app and Firebase
         shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
 
+          # Configure Android app
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
 
@@ -54,14 +55,91 @@ jobs:
               s
           )
 
+          # Add Google Services plugin version
+          settings = Path("android/settings.gradle.kts")
+          settings_text = settings.read_text()
+
+          if 'id("com.google.gms.google-services")' not in settings_text:
+              settings_text, count = re.subn(
+                  r'(plugins\s*\{)',
+                  r'\1\n    id("com.google.gms.google-services") version "4.4.4" apply false',
+                  settings_text,
+                  count=1
+              )
+
+              if count != 1:
+                  raise SystemExit(
+                      "ERROR: Settings plugins block not found"
+                  )
+
+          settings.write_text(settings_text)
+
+          # Apply Google Services plugin to app
+          if 'id("com.google.gms.google-services")' not in s:
+              s, count = re.subn(
+                  r'(plugins\s*\{)',
+                  r'\1\n    id("com.google.gms.google-services")',
+                  s,
+                  count=1
+              )
+
+              if count != 1:
+                  raise SystemExit(
+                      "ERROR: App plugins block not found"
+                  )
+
           p.write_text(s)
+
           print("Android app configuration updated.")
+          print("Google Services plugin configured.")
+
+          print("---- App plugins ----")
+          print(s.split("plugins {", 1)[1].split("}", 1)[0])
+
+          print("---- Settings plugins ----")
+          print(
+              settings_text.split("plugins {", 1)[1].split("}", 1)[0]
+          )
           PY
 
       - name: Check Firebase configuration
         run: |
           test -f android/app/google-services.json
           echo "Firebase configuration found."
+
+      - name: Check Firebase package and project
+        run: |
+          python3 - <<'PY'
+          import json
+
+          with open("android/app/google-services.json") as f:
+              data = json.load(f)
+
+          project = data.get("project_info", {})
+          clients = data.get("client", [])
+
+          if project.get("project_id") != "hapi-tash-5c13a":
+              raise SystemExit("ERROR: Wrong Firebase project ID")
+
+          found = False
+
+          for client in clients:
+              package = (
+                  client.get("client_info", {})
+                  .get("android_client_info", {})
+                  .get("package_name")
+              )
+
+              if package == "com.hapitash.app":
+                  found = True
+
+          if not found:
+              raise SystemExit(
+                  "ERROR: Firebase Android package not found"
+              )
+
+          print("Firebase project and Android package verified.")
+          PY
 
       - name: Check Facebook secret
         env:
