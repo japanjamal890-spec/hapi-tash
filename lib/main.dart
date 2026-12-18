@@ -45,6 +45,9 @@ class _HapiTashBootstrapState extends State<HapiTashBootstrap> {
 Future<void> _initializeFirebase() async {
   await Firebase.initializeApp();
 
+  await FirebaseCrashlytics.instance
+      .setCrashlyticsCollectionEnabled(true);
+
   FlutterError.onError =
       FirebaseCrashlytics.instance.recordFlutterFatalError;
 
