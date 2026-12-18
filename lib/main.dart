@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
@@ -37,12 +38,30 @@ class _HapiTashBootstrapState extends State<HapiTashBootstrap> {
   @override
   void initState() {
     super.initState();
-    _firebaseInit = Firebase.initializeApp();
+    _firebaseInit = _initializeFirebase();
   }
+
+
+Future<void> _initializeFirebase() async {
+  await Firebase.initializeApp();
+
+  FlutterError.onError =
+      FirebaseCrashlytics.instance.recordFlutterFatalError;
+
+  ui.PlatformDispatcher.instance.onError = (error, stack) {
+    FirebaseCrashlytics.instance.recordError(
+      error,
+      stack,
+      fatal: true,
+    );
+    return true;
+  };
+}
+  
 
   void _retryFirebase() {
     setState(() {
-      _firebaseInit = Firebase.initializeApp();
+      _firebaseInit = _initializeFirebase();
     });
   }
 
