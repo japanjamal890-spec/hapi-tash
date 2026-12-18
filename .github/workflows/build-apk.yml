@@ -40,7 +40,6 @@ jobs:
           from pathlib import Path
           import re
 
-          # Configure Android app
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
 
@@ -55,7 +54,6 @@ jobs:
               s
           )
 
-          # Add Google Services plugin version
           settings = Path("android/settings.gradle.kts")
           settings_text = settings.read_text()
 
@@ -66,15 +64,11 @@ jobs:
                   settings_text,
                   count=1
               )
-
               if count != 1:
-                  raise SystemExit(
-                      "ERROR: Settings plugins block not found"
-                  )
+                  raise SystemExit("ERROR: Settings plugins block not found")
 
           settings.write_text(settings_text)
 
-          # Apply Google Services plugin to app
           if 'id("com.google.gms.google-services")' not in s:
               s, count = re.subn(
                   r'(plugins\s*\{)',
@@ -82,24 +76,12 @@ jobs:
                   s,
                   count=1
               )
-
               if count != 1:
-                  raise SystemExit(
-                      "ERROR: App plugins block not found"
-                  )
+                  raise SystemExit("ERROR: App plugins block not found")
 
           p.write_text(s)
 
-          print("Android app configuration updated.")
-          print("Google Services plugin configured.")
-
-          print("---- App plugins ----")
-          print(s.split("plugins {", 1)[1].split("}", 1)[0])
-
-          print("---- Settings plugins ----")
-          print(
-              settings_text.split("plugins {", 1)[1].split("}", 1)[0]
-          )
+          print("Android app and Firebase plugins configured.")
           PY
 
       - name: Check Firebase configuration
@@ -129,14 +111,11 @@ jobs:
                   .get("android_client_info", {})
                   .get("package_name")
               )
-
               if package == "com.hapitash.app":
                   found = True
 
           if not found:
-              raise SystemExit(
-                  "ERROR: Firebase Android package not found"
-              )
+              raise SystemExit("ERROR: Firebase Android package not found")
 
           print("Firebase project and Android package verified.")
           PY
@@ -190,17 +169,11 @@ jobs:
           print("compileSdkVersion changes:", count1)
           print("compileSdk changes:", count2)
 
-          for line in s.splitlines():
-              if "compileSdk" in line:
-                  print(line)
-
           if not re.search(
               r'compileSdkVersion\s+36|compileSdk\s+36',
               s
           ):
-              raise SystemExit(
-                  "ERROR: Could not set ZEGO compileSdk to 36"
-              )
+              raise SystemExit("ERROR: Could not set ZEGO compileSdk to 36")
           PY
 
       - name: Configure ZEGO R8 keep rules
@@ -271,7 +244,6 @@ jobs:
               }
               '''
               s = s[:android_close] + addition + s[android_close:]
-
           else:
               build_open = s.find("{", build_pos)
               build_close = matching_brace(s, build_open)
@@ -290,7 +262,6 @@ jobs:
                   }
                   '''
                   s = s[:build_close] + addition + s[build_close:]
-
               else:
                   release_open = s.find("{", release_pos)
                   release_close = matching_brace(s, release_open)
@@ -312,49 +283,178 @@ jobs:
                               )
                           '''
 
-                      s = (
-                          s[:release_open + 1]
-                          + block
-                          + s[release_close:]
-                      )
+                      s = s[:release_open + 1] + block + s[release_close:]
 
           p.write_text(s)
           print("ZEGO R8 rules configured.")
           PY
 
-          echo "---- ProGuard rules ----"
-          cat android/app/proguard-rules.pro
-
-      - name: Restore Android signing key
+      - name: Restore permanent Android signing key
+        shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          mkdir -p android/app
+          set -euo pipefail
 
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode \
-              > android/app/upload-keystore.jks
-            echo "Existing signing key restored."
-          else
-            keytool -genkeypair \
-              -v \
-              -keystore android/app/upload-keystore.jks \
-              -storepass android \
-              -alias upload \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Hapi Tash, OU=App, O=Hapi Tash, L=Dubai, ST=Dubai, C=AE"
-            echo "Temporary signing key generated."
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || \
+             [ -z "$KEYSTORE_PASSWORD" ] || \
+             [ -z "$KEY_PASSWORD" ] || \
+             [ -z "$KEY_ALIAS" ]; then
+            echo "ERROR: Android signing secrets are missing."
+            exit 1
           fi
 
+          mkdir -p android/app
+
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode \
+            > android/app/upload-keystore.jks
+
+          test -s android/app/upload-keystore.jks
+
+          cat > android/key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+
+          echo "Permanent Android signing key restored."
+
+      - name: Configure release signing
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+
+          if "import java.util.Properties" not in s:
+              s = "import java.util.Properties\n" + s
+
+          if "import java.io.FileInputStream" not in s:
+              s = "import java.io.FileInputStream\n" + s
+
+          if "val keystoreProperties = Properties()" not in s:
+              config = '''
+          val keystoreProperties = Properties()
+          val keystorePropertiesFile = rootProject.file("key.properties")
+
+          if (!keystorePropertiesFile.exists()) {
+              throw GradleException("Android key.properties not found")
+          }
+
+          keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+
+          '''
+              android_pos = s.find("android {")
+
+              if android_pos < 0:
+                  raise SystemExit("ERROR: android block not found")
+
+              s = s[:android_pos] + config + s[android_pos:]
+
+          android_pos = s.find("android {")
+          android_open = s.find("{", android_pos)
+
+          def matching_brace(text, start):
+              depth = 0
+              in_string = False
+              escaped = False
+
+              for i in range(start, len(text)):
+                  c = text[i]
+
+                  if in_string:
+                      if escaped:
+                          escaped = False
+                      elif c == "\\":
+                          escaped = True
+                      elif c == '"':
+                          in_string = False
+                      continue
+
+                  if c == '"':
+                      in_string = True
+                  elif c == "{":
+                      depth += 1
+                  elif c == "}":
+                      depth -= 1
+                      if depth == 0:
+                          return i
+
+              raise RuntimeError("Could not match Gradle braces")
+
+          android_close = matching_brace(s, android_open)
+
+          if "create(\"release\")" not in s:
+              signing = '''
+              signingConfigs {
+                  create("release") {
+                      keyAlias = keystoreProperties["keyAlias"] as String
+                      keyPassword = keystoreProperties["keyPassword"] as String
+                      storeFile = file(keystoreProperties["storeFile"] as String)
+                      storePassword = keystoreProperties["storePassword"] as String
+                  }
+              }
+
+          '''
+              s = s[:android_open + 1] + "\n" + signing + s[android_open + 1:]
+
+          build_pos = s.find("buildTypes {", android_open)
+          if build_pos < 0:
+              raise SystemExit("ERROR: buildTypes block not found")
+
+          build_open = s.find("{", build_pos)
+          build_close = matching_brace(s, build_open)
+
+          release_pos = s.find("release {", build_open, build_close)
+          if release_pos < 0:
+              raise SystemExit("ERROR: release block not found")
+
+          release_open = s.find("{", release_pos)
+          release_close = matching_brace(s, release_open)
+
+          block = s[release_open + 1:release_close]
+
+          block = re.sub(
+              r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',
+              'signingConfig = signingConfigs.getByName("release")',
+              block
+          )
+
+          if 'signingConfig = signingConfigs.getByName("release")' not in block:
+              block = (
+                  '\n            signingConfig = signingConfigs.getByName("release")\n'
+                  + block
+              )
+
+          s = s[:release_open + 1] + block + s[release_close:]
+
+          p.write_text(s)
+
+          print("Permanent release signing configured.")
+          print("Release build will use the uploaded JKS key.")
+          PY
+
+          echo "---- Signing configuration check ----"
+          grep -n -E "signingConfigs|signingConfig|key.properties" \
+            android/app/build.gradle.kts
+
       - name: Check Facebook key hash
+        shell: bash
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           keytool -exportcert \
-            -alias upload \
+            -alias "$KEY_ALIAS" \
             -keystore android/app/upload-keystore.jks \
-            -storepass android \
+            -storepass "$KEYSTORE_PASSWORD" \
             2>/dev/null | openssl sha1 -binary | openssl base64
 
       - name: Android signing report
