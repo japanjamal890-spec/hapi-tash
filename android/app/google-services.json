@@ -14,6 +14,22 @@
       },
       "oauth_client": [
         {
+          "client_id": "579036574703-93pbihl02ia4520e4aaf1a8om9aq8af6.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hapitash.app",
+            "certificate_hash": "301d1c1c0907e09e60d2dd553ac5a38761c31e50"
+          }
+        },
+        {
+          "client_id": "579036574703-j1sj95om90jgms3ss54k14htd7sv3ido.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hapitash.app",
+            "certificate_hash": "6d99d1bfd6df555725104e6ad4220ee0ae9f2e92"
+          }
+        },
+        {
           "client_id": "579036574703-pn80db7r8u1ekc4gip08kk9rue7035iq.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
