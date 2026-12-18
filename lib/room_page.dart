@@ -960,6 +960,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   int _micActionVersion = 0;
   // ZEGO live audio
 bool _zegoConnecting = false;
+bool _zegoSyncing = false;
 bool _zegoLoggedIn = false;
 bool _zegoPublishing = false;
 String _zegoUserId = '';
@@ -1154,39 +1155,85 @@ Future<void> _connectZegoAudio() async {
 }
 
 Future<void> _applyZegoPublishState(Map<String, dynamic> data) async {
+  if (_roomClosing || !mounted) return;
+
   final engine = ZegoExpressEngine.instance;
-  final canPublish = data['canPublish'] == true || data['canPublish'] == 1;
-  _zegoMuted = data['isMuted'] == true || data['isMuted'] == 1;
+  final canPublish =
+      data['canPublish'] == true || data['canPublish'] == 1;
+  final newMuted =
+      data['isMuted'] == true || data['isMuted'] == 1;
+
+  _zegoMuted = newMuted;
+
+  if (_roomClosing || !mounted) return;
+
   if (canPublish && !_zegoPublishing) {
     await engine.startPublishingStream(_zegoStreamId);
+
+    if (_roomClosing || !mounted) return;
+
     _zegoPublishing = true;
   } else if (!canPublish && _zegoPublishing) {
     await engine.stopPublishingStream();
+
+    if (_roomClosing || !mounted) return;
+
     _zegoPublishing = false;
   }
+
+  if (_roomClosing || !mounted) return;
+
   if (_zegoPublishing) {
     await engine.mutePublishStreamAudio(_zegoMuted);
   }
+
+  if (_roomClosing || !mounted) return;
+
   _zegoSessionPublishing = _zegoPublishing;
   _localSpeaking = false;
-  if (mounted && !_roomClosing) setState(() {});
+
+  setState(() {});
 }
 
 Future<void> _closeZegoAudio() async {
   if (_keepPresenceOnDispose) return;
-  if (!_zegoSessionLoggedIn || _zegoSessionRoomId != widget.roomId) return;
+
+  // Wait for an active microphone sync to finish.
+  while (_zegoSyncing) {
+    await Future.delayed(const Duration(milliseconds: 50));
+  }
+
+  if (!_zegoSessionLoggedIn ||
+      _zegoSessionRoomId != widget.roomId) {
+    return;
+  }
+
   final engine = ZegoExpressEngine.instance;
-  try { await engine.stopSoundLevelMonitor(); } catch (_) {}
-  try { if (_zegoSessionPublishing) await engine.stopPublishingStream(); } catch (_) {}
-  try { await engine.logoutRoom(widget.roomId); } catch (_) {}
+
+  try {
+    await engine.stopSoundLevelMonitor();
+  } catch (_) {}
+
+  if (_zegoSessionPublishing) {
+    try {
+      await engine.stopPublishingStream();
+    } catch (_) {}
+  }
+
+  try {
+    await engine.logoutRoom(widget.roomId);
+  } catch (_) {}
+
   ZegoExpressEngine.onCapturedSoundLevelUpdate = null;
   ZegoExpressEngine.onRemoteSoundLevelUpdate = null;
   ZegoExpressEngine.onRoomStreamUpdate = null;
+
   _zegoSessionRoomId = '';
   _zegoSessionUserId = '';
   _zegoSessionStreamId = '';
   _zegoSessionLoggedIn = false;
   _zegoSessionPublishing = false;
+
   _zegoLoggedIn = false;
   _zegoPublishing = false;
   _localSpeaking = false;
@@ -1194,17 +1241,39 @@ Future<void> _closeZegoAudio() async {
 }
 
 Future<void> _syncZegoMic() async {
-  if (_roomClosing || !mounted) return;
+  if (_roomClosing || !mounted || _zegoSyncing) return;
+
+  _zegoSyncing = true;
+
   try {
-    if (!_zegoLoggedIn || !_zegoSessionLoggedIn || _zegoSessionRoomId != widget.roomId) {
+    if (_roomClosing || !mounted) return;
+
+    if (!_zegoLoggedIn ||
+        !_zegoSessionLoggedIn ||
+        _zegoSessionRoomId != widget.roomId) {
       await _connectZegoAudio();
       return;
     }
+
     final data = await _fetchZegoRoomToken();
+
+    if (_roomClosing || !mounted) return;
+
     final newToken = (data['token'] ?? '').toString();
-    if (newToken.isEmpty) throw Exception('New ZEGO token is missing.');
-    await ZegoExpressEngine.instance.renewToken(widget.roomId, newToken);
+
+    if (newToken.isEmpty) {
+      throw Exception('New ZEGO token is missing.');
+    }
+
+    await ZegoExpressEngine.instance.renewToken(
+      widget.roomId,
+      newToken,
+    );
+
+    if (_roomClosing || !mounted) return;
+
     _zegoToken = newToken;
+
     await _applyZegoPublishState(data);
   } catch (error) {
     if (mounted && !_roomClosing) {
@@ -1212,9 +1281,10 @@ Future<void> _syncZegoMic() async {
         SnackBar(content: Text('Microphone audio error: $error')),
       );
     }
+  } finally {
+    _zegoSyncing = false;
   }
 }
-
 
 
   
