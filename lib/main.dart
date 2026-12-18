@@ -18,11 +18,103 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
-  runApp(const HapiTashApp());
+  runApp(const HapiTashBootstrap());
 }
+
+class HapiTashBootstrap extends StatefulWidget {
+  const HapiTashBootstrap({super.key});
+
+  @override
+  State<HapiTashBootstrap> createState() => _HapiTashBootstrapState();
+}
+
+class _HapiTashBootstrapState extends State<HapiTashBootstrap> {
+  late Future<void> _firebaseInit;
+
+  @override
+  void initState() {
+    super.initState();
+    _firebaseInit = Firebase.initializeApp();
+  }
+
+  void _retryFirebase() {
+    setState(() {
+      _firebaseInit = Firebase.initializeApp();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<void>(
+      future: _firebaseInit,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: Scaffold(
+              backgroundColor: const Color(0xFF05070D),
+              body: const Center(
+                child: CircularProgressIndicator(
+                  color: Color(0xFFFFD166),
+                ),
+              ),
+            ),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: Scaffold(
+              backgroundColor: const Color(0xFF05070D),
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.error_outline,
+                        color: Colors.redAccent,
+                        size: 48,
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Firebase initialization failed',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        '${snapshot.error}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white70),
+                      ),
+                      const SizedBox(height: 20),
+                      ElevatedButton(
+                        onPressed: _retryFirebase,
+                        child: const Text('RETRY'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return const HapiTashApp();
+      },
+    );
+  }
+}
+
 
 // HAPI TASH COLORS
 const Color blueDark = Color(0xFF064A96);
