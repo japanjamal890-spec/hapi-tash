@@ -67,6 +67,16 @@ jobs:
               if count != 1:
                   raise SystemExit("ERROR: Settings plugins block not found")
 
+          if 'id("com.google.firebase.crashlytics")' not in settings_text:
+              settings_text, count = re.subn(
+                  r'(plugins\s*\{)',
+                  r'\1\n    id("com.google.firebase.crashlytics") version "3.0.8" apply false',
+                  settings_text,
+                  count=1
+              )
+              if count != 1:
+                  raise SystemExit("ERROR: Crashlytics Gradle plugin not added")
+
           settings.write_text(settings_text)
 
           if 'id("com.google.gms.google-services")' not in s:
@@ -79,9 +89,19 @@ jobs:
               if count != 1:
                   raise SystemExit("ERROR: App plugins block not found")
 
+          if 'id("com.google.firebase.crashlytics")' not in s:
+              s, count = re.subn(
+                  r'(plugins\s*\{)',
+                  r'\1\n    id("com.google.firebase.crashlytics")',
+                  s,
+                  count=1
+              )
+              if count != 1:
+                  raise SystemExit("ERROR: App Crashlytics plugin not added")
+
           p.write_text(s)
 
-          print("Android app and Firebase plugins configured.")
+          print("Android app, Google Services and Crashlytics plugins configured.")
           PY
 
       - name: Check Firebase configuration
