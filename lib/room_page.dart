@@ -1257,6 +1257,7 @@ void didChangeAppLifecycleState(AppLifecycleState state) {
     _chatTimer?.cancel();
     _joinBannerTimer?.cancel();
     unawaited(_closeRoomLive());
+    _liveReconnectTimer?.cancel();
     if (!_keepPresenceOnDispose) {
       unawaited(_closeZegoAudio());
       unawaited(_exitRoomQuietly());
