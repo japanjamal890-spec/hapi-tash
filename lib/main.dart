@@ -1405,7 +1405,7 @@ Widget build(BuildContext context) {
                               : FontWeight.w500,
                         ),
                       ),
-                      const SizedBox(height: 3),
+                                            const SizedBox(height: 3),
                       Container(
                         width: selected ? 18 : 0,
                         height: 3,
@@ -1424,9 +1424,9 @@ Widget build(BuildContext context) {
       ),
     ),
   );
-}
+} // build method close
 
-
+} // _HapiTashMainScreenState class close
 
 
 // HOME PAGE WITH SETTINGS
