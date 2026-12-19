@@ -1270,130 +1270,162 @@ Future<void> _loadFriendRequestCount() async {
     'Profile',
   ];
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      floatingActionButton: FloatingActionButton(
-  onPressed: () {
-    FirebaseCrashlytics.instance.crash();
-  },
-  child: const Icon(Icons.bug_report),
-),
-      body: IndexedStack(
-        index: selectedIndex,
-        children: [
-          const HapiHomePage(),
-          RoomPage(onMemberTap: (member) {
-            Navigator.push(context, MaterialPageRoute(builder: (_) => FriendProfilePage(friend: member, showAddFriendAction: true, reportOnly: true)));
-          }),
-          const EmptyBluePage(),
-          const EmptyBluePage(),
-          FriendPage(
-            onUnreadCountChanged: (count) {
-              if (!mounted) return;
-              setState(() => friendRequestCount = count);
-            },
-          ),
-          const HapiProfilePage(),
-        ],
+ 
+ 
+@override
+Widget build(BuildContext context) {
+  return Scaffold(
+    floatingActionButton: FloatingActionButton(
+      onPressed: () {
+        FirebaseCrashlytics.instance.log(
+          'Hapi Tash app is running',
+        );
+      },
+      backgroundColor: blueMid,
+      child: const Icon(
+        Icons.bug_report,
+        color: Colors.white,
       ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [blueDark, blueMid, blueLight],
-          ),
-          border: Border(
-            top: BorderSide(
-              color: Color(0x5589D9FF),
-              width: 1,
-            ),
-          ),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 68,
-            child: Row(
-              children: List.generate(labels.length, (index) {
-                final selected = selectedIndex == index;
-
-                return Expanded(
-                  child: InkWell(
-                    onTap: () {
-                      setState(() => selectedIndex = index);
-                      // Refresh unread count, but do not mark requests as read.
-                      if (index == 4) _loadFriendRequestCount();
-                    },
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-  Stack(
-  clipBehavior: Clip.none,
-  children: [
-    Icon(
-      icons[index],
-      size: 22,
-      color: selected
-          ? Colors.white
-          : const Color(0xFFB9DDF7),
     ),
-    if (index == 4 && friendRequestCount > 0)
-      Positioned(
-        right: -12,
-        top: -9,
-        child: Container(
-          constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-          decoration: BoxDecoration(
-            color: const Color(0xFFE53935),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white, width: 1.2),
-          ),
-          child: Text(
-            friendRequestCount > 99 ? '99+' : '$friendRequestCount',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, height: 1.1),
+    body: IndexedStack(
+      index: selectedIndex,
+      children: [
+        const HapiHomePage(),
+        RoomPage(onMemberTap: (member) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => FriendProfilePage(
+                friend: member,
+                showAddFriendAction: true,
+                reportOnly: true,
+              ),
+            ),
+          );
+        }),
+        const EmptyBluePage(),
+        const EmptyBluePage(),
+        FriendPage(
+          onUnreadCountChanged: (count) {
+            if (!mounted) return;
+            setState(() => friendRequestCount = count);
+          },
+        ),
+        const HapiProfilePage(),
+      ],
+    ),
+    bottomNavigationBar: Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [blueDark, blueMid, blueLight],
+        ),
+        border: Border(
+          top: BorderSide(
+            color: Color(0x5589D9FF),
+            width: 1,
           ),
         ),
       ),
-  ],
-),
-                        const SizedBox(height: 4),
-                        Text(
-                          labels[index],
-                          style: TextStyle(
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 68,
+          child: Row(
+            children: List.generate(labels.length, (index) {
+              final selected = selectedIndex == index;
+
+              return Expanded(
+                child: InkWell(
+                  onTap: () {
+                    setState(() => selectedIndex = index);
+                    if (index == 4) _loadFriendRequestCount();
+                  },
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Icon(
+                            icons[index],
+                            size: 22,
                             color: selected
                                 ? Colors.white
                                 : const Color(0xFFB9DDF7),
-                            fontSize: 10,
-                            fontWeight: selected
-                                ? FontWeight.w800
-                                : FontWeight.w500,
                           ),
+                          if (index == 4 && friendRequestCount > 0)
+                            Positioned(
+                              right: -12,
+                              top: -9,
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  minWidth: 18,
+                                  minHeight: 18,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE53935),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 1.2,
+                                  ),
+                                ),
+                                child: Text(
+                                  friendRequestCount > 99
+                                      ? '99+'
+                                      : '$friendRequestCount',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                    height: 1.1,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        labels[index],
+                        style: TextStyle(
+                          color: selected
+                              ? Colors.white
+                              : const Color(0xFFB9DDF7),
+                          fontSize: 10,
+                          fontWeight: selected
+                              ? FontWeight.w800
+                              : FontWeight.w500,
                         ),
-                        const SizedBox(height: 3),
-                        Container(
-                          width: selected ? 18 : 0,
-                          height: 3,
-                          decoration: BoxDecoration(
-                            color: aqua,
-                            borderRadius: BorderRadius.circular(5),
-                          ),
+                      ),
+                      const SizedBox(height: 3),
+                      Container(
+                        width: selected ? 18 : 0,
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: aqua,
+                          borderRadius: BorderRadius.circular(5),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                );
-              }),
-            ),
+                ),
+              );
+            }),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
+
 
 
 
