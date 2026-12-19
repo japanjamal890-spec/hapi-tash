@@ -1273,6 +1273,12 @@ Future<void> _loadFriendRequestCount() async {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      floatingActionButton: FloatingActionButton(
+  onPressed: () {
+    FirebaseCrashlytics.instance.crash();
+  },
+  child: const Icon(Icons.bug_report),
+),
       body: IndexedStack(
         index: selectedIndex,
         children: [
