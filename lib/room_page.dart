@@ -1090,7 +1090,10 @@ Future<void> _connectZegoAudio() async {
       } catch (_) {}
     }
     final safePublicId = publicId.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_');
-    _zegoStreamId = 'ht_${widget.roomId.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_')}_${safePublicId.isNotEmpty ? safePublicId : _zegoUserId.substring(0, 12)}';
+    final shortUserId = _zegoUserId.length > 12
+        ? _zegoUserId.substring(0, 12)
+        : _zegoUserId;
+    _zegoStreamId = 'ht_${widget.roomId.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_')}_${safePublicId.isNotEmpty ? safePublicId : shortUserId}';
 
     ZegoExpressEngine.onRoomStreamUpdate =
         (roomID, updateType, streamList, extendedData) {
@@ -1697,7 +1700,7 @@ Future<void> _closeRoomLive() async {
   }
 
   void _onMicSeatTap(int index) {
-    if (_roomClosing || !mounted) return;
+    if (_roomClosing || !mounted || index < 0 || index >= 15) return;
     final seat = _micSeats[index];
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     final occupantUid = (seat['user_uid'] ?? '').toString();
@@ -1747,6 +1750,8 @@ Future<void> _closeRoomLive() async {
 
 
   Future<void> _sendMicAction(String action, {int? seatNo}) async {
+    if (!mounted || _roomClosing) return;
+    if (action == 'take' && (seatNo == null || seatNo < 1 || seatNo > 15)) return;
     final requestVersion = ++_micActionVersion;
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     final me = _myProfile ?? <String, dynamic>{};
