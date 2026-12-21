@@ -1300,10 +1300,14 @@ Future<void> _syncZegoMic() async {
     if (widget.initialRoom != null) {
       _room = Map<String, dynamic>.from(widget.initialRoom!);
       _room!['members'] ??= <Map<String, dynamic>>[];
-      for (final visitor in (_room!['visitors'] as List? ?? const [])) {
-        if (visitor is Map && (visitor['user_uid'] ?? '').toString().isNotEmpty) {
-          _knownVisitorUids.add(visitor['user_uid'].toString());
-        }
+      final initialVisitors = (_room!['visitors'] as List? ?? const [])
+          .whereType<Map>()
+          .map((visitor) => _normalizeVisitor(Map<String, dynamic>.from(visitor)))
+          .toList();
+      _room!['visitors'] = initialVisitors;
+      for (final visitor in initialVisitors) {
+        final identity = _visitorIdentity(visitor);
+        if (identity.isNotEmpty) _knownVisitorUids.add(identity);
       }
       _descriptionController.text = (_room?['description'] ?? '').toString();
     }
@@ -1354,7 +1358,12 @@ void didChangeAppLifecycleState(AppLifecycleState state) {
       final data = result['room'];
       if (mounted && data is Map) {
         _applyRoomSnapshot(Map<String, dynamic>.from(data), notifyNewVisitors: true);
-        unawaited(_syncZegoMic());
+        // A returning user must explicitly take a mic again in this room.
+        // Clear any stale seat left by an earlier session before enabling controls.
+        final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+        final hasExistingMicSeat = _micSeats.any((seat) =>
+            (seat['user_uid'] ?? '').toString() == currentUid && seat['empty'] != true);
+        if (hasExistingMicSeat) unawaited(_sendMicAction('leave'));
         unawaited(_connectRoomLive());
         unawaited(_loadRoomChat());
       }
@@ -1492,25 +1501,41 @@ Future<void> _closeRoomLive() async {
   } catch (_) {}
 }
   
+  String _visitorIdentity(Map<String, dynamic> visitor) =>
+      (visitor['user_uid'] ?? visitor['uid'] ?? visitor['firebase_uid'] ??
+              visitor['public_id'] ?? visitor['publicId'] ?? visitor['name'] ?? '')
+          .toString()
+          .trim();
+
+  Map<String, dynamic> _normalizeVisitor(Map<String, dynamic> visitor) {
+    final normalized = Map<String, dynamic>.from(visitor);
+    normalized['user_uid'] ??= normalized['uid'] ?? normalized['firebase_uid'] ?? '';
+    normalized['name'] ??= normalized['display_name'] ?? normalized['user_name'] ?? normalized['username'] ?? 'A user';
+    normalized['public_id'] ??= normalized['publicId'] ?? normalized['user_id'] ?? '';
+    normalized['photo_url'] ??= normalized['photoUrl'] ?? normalized['avatar_url'] ?? normalized['sender_photo_url'] ?? '';
+    return normalized;
+  }
+
   void _applyRoomSnapshot(Map<String, dynamic> snapshot, {bool notifyNewVisitors = false}) {
     final visitors = (snapshot['visitors'] as List? ?? const [])
         .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
+        .map((item) => _normalizeVisitor(Map<String, dynamic>.from(item)))
         .toList();
+    snapshot['visitors'] = visitors;
     final currentVisitorIds = visitors
-        .map((visitor) => (visitor['user_uid'] ?? '').toString())
+        .map(_visitorIdentity)
         .where((uid) => uid.isNotEmpty)
         .toSet();
     // If someone leaves and later returns, treat that as a fresh arrival.
     _knownVisitorUids.removeWhere((uid) => !currentVisitorIds.contains(uid));
     final newlyJoined = <Map<String, dynamic>>[];
     for (final visitor in visitors) {
-      final uid = (visitor['user_uid'] ?? '').toString();
-      if (uid.isEmpty) continue;
-      if (notifyNewVisitors && _knownVisitorUids.add(uid)) {
+      final visitorId = _visitorIdentity(visitor);
+      if (visitorId.isEmpty) continue;
+      if (notifyNewVisitors && _knownVisitorUids.add(visitorId)) {
         newlyJoined.add(visitor);
       } else {
-        _knownVisitorUids.add(uid);
+        _knownVisitorUids.add(visitorId);
       }
     }
     if (!mounted || _roomClosing) return;
@@ -1553,19 +1578,13 @@ Future<void> _closeRoomLive() async {
       setState(() => _activeJoinedVisitor = null);
       return;
     }
-    final next = _joinBannerQueue.removeAt(0);
-    final photo = (next['photo_url'] ?? next['sender_photo_url'] ?? '').toString().trim();
-    // Decode the visitor DP before showing the banner so the avatar and text
-    // appear together instead of showing a blank avatar for several seconds.
-    if (photo.isNotEmpty) {
-      try {
-        await precacheImage(NetworkImage(photo), context);
-      } catch (_) {}
-    }
+    final next = _normalizeVisitor(_joinBannerQueue.removeAt(0));
     if (!mounted || _roomClosing) return;
+    // Never wait for a remote DP request: the name and announcement must
+    // appear immediately even on a slow or unavailable image connection.
     setState(() => _activeJoinedVisitor = next);
-    // Quick entrance, 2.5 seconds visible above the mic seats, then exit right.
-    _joinBannerTimer = Timer(const Duration(milliseconds: 3300), _showNextJoinBanner);
+    // Keep the arrival visible long enough to read before moving to the next.
+    _joinBannerTimer = Timer(const Duration(milliseconds: 4600), _showNextJoinBanner);
   }
 
   Future<void> _loadMyProfile() async {
@@ -1737,6 +1756,7 @@ Future<void> _closeRoomLive() async {
   }
 
   Future<void> _toggleMyMic() async {
+    if (_roomClosing || !mounted) return;
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     Map<String, dynamic>? mySeat;
     for (final seat in _micSeats) {
@@ -1745,7 +1765,24 @@ Future<void> _closeRoomLive() async {
         break;
       }
     }
-    if (mySeat == null) return;
+
+    // Entering a room never takes a microphone automatically. The user must
+    // tap the bottom Mic control and confirm before occupying a free seat.
+    if (mySeat == null) {
+      final emptyIndex = _micSeats.indexWhere((seat) =>
+          seat['empty'] == true || (seat['user_uid'] ?? '').toString().isEmpty);
+      if (emptyIndex < 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('All microphone seats are occupied.')),
+        );
+        return;
+      }
+      if (await _confirmMicAction(leave: false) && mounted && !_roomClosing) {
+        await _sendMicAction('take', seatNo: emptyIndex + 1);
+      }
+      return;
+    }
+
     final muted = _seatIsMuted(mySeat);
     await _sendMicAction(muted ? 'unmute' : 'mute');
   }
@@ -2219,6 +2256,9 @@ Future<void> _closeRoomLive() async {
     final myId = (_myProfile?['public_id'] ?? _myProfile?['publicId'] ?? me?['public_id'] ?? '').toString();
     final ownerId = (_room!['owner_public_id'] ?? '').toString();
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final myMicSeats = _micSeats.where((seat) =>
+        (seat['user_uid'] ?? '').toString() == currentUid && seat['empty'] != true).toList();
+    final myMicOn = myMicSeats.isNotEmpty && !_seatIsMuted(myMicSeats.first);
     final roomOwnerUid = (_room!['owner_uid'] ?? '').toString();
     final isMember = _room!['is_member'] == true || _room!['is_member'] == 1 || me != null;
     // Determine ownership from the authenticated UID immediately; profile loading
@@ -2329,21 +2369,6 @@ Future<void> _closeRoomLive() async {
                             ),
                           ),
                         ),
-                        if (occupied && _seatIsMuted(seat))
-                          Positioned(right: 1, bottom: 1, child: Container(
-                            width: 23, height: 23,
-                            decoration: BoxDecoration(color: const Color(0xFF10131D), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.4), boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 5)]),
-                            child: const Icon(Icons.mic_off_rounded, color: Colors.white, size: 13),
-                          )),
-                        if (occupied && occupantUid == FirebaseAuth.instance.currentUser?.uid)
-                          Positioned(right: 0, top: 0, child: GestureDetector(
-                            onTap: _toggleMyMic,
-                            child: Container(
-                              width: 24, height: 24,
-                              decoration: BoxDecoration(color: _seatIsMuted(seat) ? const Color(0xFFB3261E) : const Color(0xFF087ACB), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.3), boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 5)]),
-                              child: Icon(_seatIsMuted(seat) ? Icons.mic_off_rounded : Icons.mic_rounded, color: Colors.white, size: 14),
-                            ),
-                          )),
                       ],
                     ),
                   ),
@@ -2407,7 +2432,7 @@ Future<void> _closeRoomLive() async {
                           .toString(),
                     ),
                     tween: Tween<double>(begin: 0.0, end: 1.0),
-duration: const Duration(milliseconds: 3300),
+duration: const Duration(milliseconds: 4600),
 curve: Curves.linear,
 builder: (context, value, child) {
   final slide = value < 0.10
@@ -2469,7 +2494,7 @@ builder: (context, value, child) {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    (_activeJoinedVisitor!['name'] ?? 'A user')
+                                    (_activeJoinedVisitor!['name'] ?? _activeJoinedVisitor!['display_name'] ?? _activeJoinedVisitor!['user_name'] ?? 'A user')
                                         .toString(),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -2480,7 +2505,9 @@ builder: (context, value, child) {
                                     ),
                                   ),
                                   Text(
-                                    'ID: ${(_activeJoinedVisitor!['public_id'] ?? '').toString()}  •  is coming',
+                                    ((_activeJoinedVisitor!['public_id'] ?? '').toString().trim().isEmpty
+                                        ? 'is coming'
+                                        : 'ID: ${(_activeJoinedVisitor!['public_id'] ?? '').toString()}  •  is coming'),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -2502,7 +2529,15 @@ builder: (context, value, child) {
             ),
           Positioned(left: 0, right: 0, bottom: keyboardInset, child: _RoomComposer(
             controller: _chatController, replyTo: _replyTo, onSend: _sendRoomMessage,
-            onCancelReply: () => setState(() => _replyTo = null), onAction: _placeholder,
+            onCancelReply: () => setState(() => _replyTo = null),
+            micOn: myMicOn,
+            onAction: (label) {
+              if (label == 'Mic') {
+                unawaited(_toggleMyMic());
+              } else {
+                _placeholder(label);
+              }
+            },
           )),
         ]);
       })),
@@ -3240,6 +3275,7 @@ class _RoomComposer extends StatelessWidget {
   final VoidCallback onSend;
   final VoidCallback onCancelReply;
   final ValueChanged<String> onAction;
+  final bool micOn;
 
   const _RoomComposer({
     required this.controller,
@@ -3247,6 +3283,7 @@ class _RoomComposer extends StatelessWidget {
     required this.onSend,
     required this.onCancelReply,
     required this.onAction,
+    required this.micOn,
   });
 
   @override
@@ -3412,8 +3449,8 @@ class _RoomComposer extends StatelessWidget {
                   ),
 
                   _ComposerIcon(
-                    icon: Icons.mic_rounded,
-                    color: Colors.white,
+                    icon: micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+                    color: micOn ? const Color(0xFF35E8F0) : Colors.white,
                     label: 'Mic',
                     onTap: onAction,
                   ),
@@ -3608,7 +3645,23 @@ class _ComposerIcon extends StatelessWidget {
   final ValueChanged<String> onTap;
   const _ComposerIcon({required this.icon, required this.color, required this.label, required this.onTap});
   @override
-  Widget build(BuildContext context) => IconButton(tooltip: label, onPressed: () => onTap(label), icon: Icon(icon, color: color, size: 27));
+  Widget build(BuildContext context) => Container(
+    width: 38,
+    height: 38,
+    margin: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
+    decoration: BoxDecoration(
+      color: const Color(0xCC10165C),
+      borderRadius: BorderRadius.circular(11),
+      border: Border.all(color: const Color(0xFF315DCA), width: 1),
+      boxShadow: const [BoxShadow(color: Color(0x44000000), blurRadius: 4, offset: Offset(0, 2))],
+    ),
+    child: IconButton(
+      tooltip: label,
+      padding: EdgeInsets.zero,
+      onPressed: () => onTap(label),
+      icon: Icon(icon, color: color, size: 22),
+    ),
+  );
 }
 
 
