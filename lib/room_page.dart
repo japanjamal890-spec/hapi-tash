@@ -1766,20 +1766,12 @@ Future<void> _closeRoomLive() async {
       }
     }
 
-    // Entering a room never takes a microphone automatically. The user must
-    // tap the bottom Mic control and confirm before occupying a free seat.
+    // The bottom mic button only mutes/unmutes an existing seat.
+    // Taking or leaving a seat is handled by tapping the seat itself.
     if (mySeat == null) {
-      final emptyIndex = _micSeats.indexWhere((seat) =>
-          seat['empty'] == true || (seat['user_uid'] ?? '').toString().isEmpty);
-      if (emptyIndex < 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('All microphone seats are occupied.')),
-        );
-        return;
-      }
-      if (await _confirmMicAction(leave: false) && mounted && !_roomClosing) {
-        await _sendMicAction('take', seatNo: emptyIndex + 1);
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tap an empty mic seat to take the mic.')),
+      );
       return;
     }
 
@@ -3645,16 +3637,9 @@ class _ComposerIcon extends StatelessWidget {
   final ValueChanged<String> onTap;
   const _ComposerIcon({required this.icon, required this.color, required this.label, required this.onTap});
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => SizedBox(
     width: 38,
     height: 38,
-    margin: const EdgeInsets.symmetric(horizontal: 1, vertical: 1),
-    decoration: BoxDecoration(
-      color: const Color(0xCC10165C),
-      borderRadius: BorderRadius.circular(11),
-      border: Border.all(color: const Color(0xFF315DCA), width: 1),
-      boxShadow: const [BoxShadow(color: Color(0x44000000), blurRadius: 4, offset: Offset(0, 2))],
-    ),
     child: IconButton(
       tooltip: label,
       padding: EdgeInsets.zero,
