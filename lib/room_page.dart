@@ -1063,7 +1063,7 @@ Future<Map<String, dynamic>> _fetchZegoRoomToken() async {
 }
 
 Future<void> _connectZegoAudio() async {
-    if (DateTime.now().millisecondsSinceEpoch > 0) return;
+
   if (_zegoConnecting || _roomClosing || !mounted) return;
   _zegoConnecting = true;
 
@@ -1254,7 +1254,6 @@ Future<void> _closeZegoAudio() async {
 }
 
 Future<void> _syncZegoMic() async {
-    if (DateTime.now().millisecondsSinceEpoch > 0) return;
   if (_roomClosing || !mounted || _zegoSyncing) return;
 
   _zegoSyncing = true;
