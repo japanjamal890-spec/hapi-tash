@@ -3282,12 +3282,7 @@ class _RoomComposer extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
-      decoration: const BoxDecoration(
-        color: Color(0xFF080B3E),
-        border: Border(
-          top: BorderSide(color: Color(0xFF2639B8)),
-        ),
-      ),
+
       child: SafeArea(
         top: false,
         child: Column(
@@ -3391,14 +3386,7 @@ class _RoomComposer extends StatelessWidget {
                 horizontal: 7,
                 vertical: 4,
               ),
-              decoration: BoxDecoration(
-                color: const Color(0xCC10165C),
-                border: Border.all(
-                  color: const Color(0xFF168BFF),
-                  width: 1.2,
-                ),
-                borderRadius: BorderRadius.circular(28),
-              ),
+
               child: Row(
                 children: [
                   Expanded(
@@ -3422,8 +3410,7 @@ class _RoomComposer extends StatelessWidget {
                       ),
                       cursorColor: const Color(0xFF35C9E8),
                       decoration: const InputDecoration(
-                        filled: true,
-                        fillColor: Color(0xFF10165C),
+                        filled: false,
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
