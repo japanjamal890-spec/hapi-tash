@@ -951,6 +951,15 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   final _descriptionController = TextEditingController();
   final _chatController = TextEditingController();
   final List<Map<String, dynamic>> _chatMessages = [];
+  final ScrollController _roomContentScroll = ScrollController();
+
+  void _scrollRoomToLatest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_roomContentScroll.hasClients) return;
+      _roomContentScroll.animateTo(_roomContentScroll.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    });
+  }
   Map<String, dynamic>? _replyTo;
   bool _loadingChat = false;
   WebSocket? _liveSocket;
@@ -1343,6 +1352,7 @@ void didChangeAppLifecycleState(AppLifecycleState state) {
     }
     _descriptionController.dispose();
     _chatController.dispose();
+    _roomContentScroll.dispose();
     super.dispose();
   }
 
@@ -1889,11 +1899,14 @@ Future<void> _closeRoomLive() async {
         }
       }
       if (!mounted) return;
+      final hasNewMessages = merged.isNotEmpty && (
+        _chatMessages.isEmpty || merged.last['id'].toString() != _chatMessages.last['id'].toString());
       setState(() {
         _chatMessages
           ..clear()
           ..addAll(merged);
       });
+      if (hasNewMessages) _scrollRoomToLatest();
     } catch (_) {
       // Keep the messages already on screen if a refresh fails.
     } finally {
@@ -1926,6 +1939,7 @@ Future<void> _closeRoomLive() async {
       _replyTo = null;
       _chatController.clear();
     });
+    _scrollRoomToLatest();
     try {
       final result = await FriendApi.sendRoomChatMessage(
         roomId: widget.roomId,
@@ -2270,7 +2284,7 @@ Future<void> _closeRoomLive() async {
         final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
         return Stack(children: [
           Column(children: [
-            // Room identity, live users, seats and room information stay fixed.
+            // Room identity, live users and microphone seats stay fixed.
             Padding(
               padding: const EdgeInsets.fromLTRB(0, 8, 0, 0),
               child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
@@ -2375,6 +2389,11 @@ Future<void> _closeRoomLive() async {
                 ]);
               },
             )),
+            Expanded(child: SingleChildScrollView(
+              controller: _roomContentScroll,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+              padding: EdgeInsets.only(bottom: 190 + keyboardInset),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const SizedBox(height: 20),
             Align(alignment: Alignment.centerLeft, child: Container(
               margin: const EdgeInsets.only(left: 14, right: 54), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -2395,15 +2414,18 @@ Future<void> _closeRoomLive() async {
               child: Text((_room!['description'] ?? '').toString(), textAlign: TextAlign.left,
                 style: const TextStyle(color: Colors.white70, height: 1.5, fontSize: 16, fontWeight: FontWeight.w500)),
             )),
-            // Only the messages list scrolls. Header, DP, counter, seats and description do not move.
-            Expanded(child: ListView.builder(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 100),
+            // Room notice, description and messages scroll together.
+            ListView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
               itemCount: _chatMessages.length,
               itemBuilder: (context, index) {
                 final message = _chatMessages[index];
                 return _RoomChatMessage(message: message, onTap: () => _messageActions(message));
               },
+            ),
+              ]),
             )),
           ]),
           // A floating arrival announcement travels from one screen edge
@@ -3378,6 +3400,11 @@ class _RoomComposer extends StatelessWidget {
 
             // MESSAGE BAR WITH MIC, SPEAKER, EMOJI, GIFT AND SEND
             Container(
+              decoration: BoxDecoration(
+                color: const Color(0xB0101655),
+                border: Border.all(color: const Color(0xFF2588C9)),
+                borderRadius: BorderRadius.circular(28),
+              ),
               constraints: const BoxConstraints(
                 minHeight: 48,
                 maxHeight: 116,
