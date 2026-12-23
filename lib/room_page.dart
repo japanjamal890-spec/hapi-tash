@@ -1070,6 +1070,7 @@ Future<void> _connectZegoAudio() async {
 
   try {
     final data = await _fetchZegoRoomToken();
+    if (_roomClosing || !mounted) return;
     final appId = (data['appId'] as num).toInt();
     _zegoUserId = (data['userId'] ?? '').toString();
     _zegoToken = (data['token'] ?? '').toString();
@@ -1086,6 +1087,7 @@ Future<void> _connectZegoAudio() async {
       _zegoEngineReady = true;
     }
 
+    if (_roomClosing || !mounted) return;
     final engine = ZegoExpressEngine.instance;
 
     // Use the public ID in the stream name so remote sound levels can be
@@ -1100,6 +1102,7 @@ Future<void> _connectZegoAudio() async {
         }
       } catch (_) {}
     }
+    if (_roomClosing || !mounted) return;
     final safePublicId = publicId.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_');
     final shortUserId = _zegoUserId.length > 12
         ? _zegoUserId.substring(0, 12)
@@ -1154,6 +1157,7 @@ Future<void> _connectZegoAudio() async {
     _zegoSessionUserId = _zegoUserId;
     _zegoSessionStreamId = _zegoStreamId;
     _zegoSessionLoggedIn = true;
+    if (_roomClosing || !mounted) return;
 
     await engine.startSoundLevelMonitor(config: ZegoSoundLevelConfig(100, false));
     await _applyZegoPublishState(data);
@@ -1188,10 +1192,10 @@ Future<void> _applyZegoPublishState(Map<String, dynamic> data) async {
       throw Exception('Microphone permission is required to take the mic.');
     }
     await engine.startPublishingStream(_zegoStreamId);
+    _zegoPublishing = true;
+    _zegoSessionPublishing = true;
 
     if (_roomClosing || !mounted) return;
-
-    _zegoPublishing = true;
   } else if (!canPublish && _zegoPublishing) {
     await engine.stopPublishingStream();
 
@@ -1217,8 +1221,8 @@ Future<void> _applyZegoPublishState(Map<String, dynamic> data) async {
 Future<void> _closeZegoAudio() async {
   if (_keepPresenceOnDispose) return;
 
-  // Wait for an active microphone sync to finish.
-  while (_zegoSyncing) {
+  // Wait for both connection and microphone operations before cleanup.
+  while (_zegoSyncing || _zegoConnecting) {
     await Future.delayed(const Duration(milliseconds: 50));
   }
 
@@ -1338,7 +1342,7 @@ void didChangeAppLifecycleState(AppLifecycleState state) {
   if (state == AppLifecycleState.resumed) {
     unawaited(_heartbeatAndRefresh());
     unawaited(_connectRoomLive());
-    unawaited(_connectZegoAudio());
+    // Do not initialize ZEGO on app resume without a mic action.
   }
 }
 
