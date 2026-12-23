@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:zego_express_engine/zego_express_engine.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'friend_api.dart';
 
 
@@ -1181,6 +1182,11 @@ Future<void> _applyZegoPublishState(Map<String, dynamic> data) async {
   if (_roomClosing || !mounted) return;
 
   if (canPublish && !_zegoPublishing) {
+    final permission = await Permission.microphone.request();
+    if (_roomClosing || !mounted) return;
+    if (!permission.isGranted) {
+      throw Exception('Microphone permission is required to take the mic.');
+    }
     await engine.startPublishingStream(_zegoStreamId);
 
     if (_roomClosing || !mounted) return;
@@ -3492,7 +3498,7 @@ class _RoomComposer extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
+                       ),
           ],
         ),
       ),
@@ -3992,7 +3998,7 @@ class _RoomDpCropEditorPageState extends State<RoomDpCropEditorPage> {
                                           image: _decodedImage,
                                           fit: BoxFit.fill,
                                           filterQuality:
-                                              FilterQuality.high,
+                                                                                        FilterQuality.high,
                                         ),
                                       ),
                                     ),
@@ -4116,3 +4122,5 @@ class _RoomCropShadePainter extends CustomPainter {
 }
    
 
+
+ 
