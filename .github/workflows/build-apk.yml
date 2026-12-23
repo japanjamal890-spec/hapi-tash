@@ -33,6 +33,23 @@ jobs:
             --org com.hapitash.app \
             --project-name hapi_tash .
 
+      - name: Add ZEGO Android permissions
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          for permission in ["android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"]:
+              if f'android:name="{permission}"' not in s:
+                  if "<application" not in s:
+                      raise SystemExit("ERROR: Android application tag not found")
+                  s = s.replace("<application", f'<uses-permission android:name="{permission}" />\n    <application', 1)
+          p.write_text(s)
+          print("ZEGO audio permissions configured.")
+          PY
+
       - name: Configure Android app and Firebase
         shell: bash
         run: |
