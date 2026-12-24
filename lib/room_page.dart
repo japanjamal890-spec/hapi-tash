@@ -952,6 +952,7 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   final Set<String> _knownVisitorUids = <String>{};
   final _descriptionController = TextEditingController();
   final _chatController = TextEditingController();
+  final _chatFocus = FocusNode();
   final List<Map<String, dynamic>> _chatMessages = [];
   final ScrollController _roomContentScroll = ScrollController();
 
@@ -1376,6 +1377,7 @@ void didChangeAppLifecycleState(AppLifecycleState state) {
     }
     _descriptionController.dispose();
     _chatController.dispose();
+    _chatFocus.dispose();
     _roomContentScroll.dispose();
     super.dispose();
   }
@@ -2061,7 +2063,6 @@ Future<void> _closeRoomLive() async {
     final navigator = Navigator.of(context);
     final overlay = Overlay.of(context);
     final roomName = (_room?['room_name'] ?? 'Room').toString();
-    final roomPhoto = (_room?['room_photo_url'] ?? _room?['owner_photo_url'] ?? '').toString();
     final topLimit = MediaQuery.of(context).padding.top + 12.0;
     double top = MediaQuery.of(context).padding.top + 105.0;
     late OverlayEntry miniRoomEntry;
@@ -2269,6 +2270,57 @@ Future<void> _closeRoomLive() async {
     ]))));
   }
 
+  Future<void> _shareRoom() async {
+    List<Map<String, dynamic>> friends = [];
+    try {
+      final result = await FriendApi.getFriends();
+      friends = (result['friends'] as List? ?? [])
+          .map((e) => Map<String, dynamic>.from(e)).toList();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not load friends. Try again.')));
+      return;
+    }
+    if (!mounted) return;
+    final roomName = (_room?['room_name'] ?? 'Room').toString();
+    final sent = <String>{};
+    final sending = <String>{};
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(builder: (context, update) {
+        return SafeArea(child: SizedBox(height: MediaQuery.of(context).size.height * .65,
+          child: Column(children: [
+            const Padding(padding: EdgeInsets.all(16), child: Text('Share room with friends', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
+            if (friends.isEmpty) const Expanded(child: Center(child: Text('No friends found.')))
+            else Expanded(child: ListView.builder(itemCount: friends.length, itemBuilder: (context, index) {
+              final friend = friends[index];
+              final id = (friend['public_id'] ?? '').toString();
+              final photo = (friend['photo_url'] ?? '').toString();
+              return ListTile(
+                leading: CircleAvatar(backgroundImage: photo.isEmpty ? null : NetworkImage(photo), child: photo.isEmpty ? const Icon(Icons.person) : null),
+                title: Text((friend['nickname'] ?? friend['name'] ?? 'Friend').toString()),
+                trailing: TextButton(onPressed: id.isEmpty || sent.contains(id) || sending.contains(id) ? null : () async {
+                  update(() => sending.add(id));
+                  try {
+                    await FriendApi.sendMessage(receiverPublicId: id,
+                      message: 'HAPI_ROOM_INVITE_V1:${jsonEncode({'id': widget.roomId, 'name': roomName, 'photo': (_room?['room_photo_url'] ?? _room?['owner_photo_url'] ?? '').toString()})}',
+                      clientMessageId: DateTime.now().microsecondsSinceEpoch.toString());
+                    if (context.mounted) update(() { sending.remove(id); sent.add(id); });
+                  } catch (_) {
+                    if (context.mounted) {
+                      update(() => sending.remove(id));
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invitation not sent. Try again.')));
+                    }
+                  }
+                }, child: Text(sent.contains(id) ? 'Sent' : sending.contains(id) ? 'Sending...' : 'Send')),
+              );
+            })),
+          ])));
+      }),
+    );
+  }
+
   void _placeholder(String label) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('The $label feature will be available in a future update.')));
   }
@@ -2348,7 +2400,7 @@ Future<void> _closeRoomLive() async {
                           child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.person_add_alt_1, color: Colors.white, size: 18), const SizedBox(width: 5), Text(_joining ? '...' : 'Join', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12))]))),
                   ]),
                 )),
-                _HeaderAction(icon: Icons.reply_rounded, flipHorizontal: true, onTap: () => _placeholder('Share')),
+                _HeaderAction(icon: Icons.reply_rounded, flipHorizontal: true, onTap: _shareRoom),
                 _HeaderAction(icon: Icons.settings, onTap: _showSettings),
                 _HeaderAction(icon: Icons.power_settings_new_rounded, onTap: _showPowerOptions),
               ]),
@@ -2572,11 +2624,13 @@ builder: (context, value, child) {
               ),
             ),
           Positioned(left: 0, right: 0, bottom: keyboardInset, child: _RoomComposer(
-            controller: _chatController, replyTo: _replyTo, onSend: _sendRoomMessage,
+            controller: _chatController, focusNode: _chatFocus, replyTo: _replyTo, onSend: _sendRoomMessage,
             onCancelReply: () => setState(() => _replyTo = null),
             micOn: myMicOn,
             onAction: (label) {
-              if (label == 'Mic') {
+              if (label == 'Message') {
+                _chatFocus.requestFocus();
+              } else if (label == 'Mic') {
                 unawaited(_toggleMyMic());
               } else {
                 _placeholder(label);
@@ -3315,6 +3369,7 @@ class _MemberAvatar extends StatelessWidget {
 
 class _RoomComposer extends StatelessWidget {
   final TextEditingController controller;
+  final FocusNode focusNode;
   final Map<String, dynamic>? replyTo;
   final VoidCallback onSend;
   final VoidCallback onCancelReply;
@@ -3323,6 +3378,7 @@ class _RoomComposer extends StatelessWidget {
 
   const _RoomComposer({
     required this.controller,
+    required this.focusNode,
     required this.replyTo,
     required this.onSend,
     required this.onCancelReply,
@@ -3449,6 +3505,7 @@ class _RoomComposer extends StatelessWidget {
                   Expanded(
                     child: TextField(
                       controller: controller,
+                      focusNode: focusNode,
                       minLines: 1,
                       maxLines: 4,
                       maxLength: 500,
