@@ -2063,6 +2063,7 @@ Future<void> _closeRoomLive() async {
     final navigator = Navigator.of(context);
     final overlay = Overlay.of(context);
     final roomName = (_room?['room_name'] ?? 'Room').toString();
+    final roomPhoto = (_room?['room_photo_url'] ?? _room?['owner_photo_url'] ?? '').toString().trim();
     final topLimit = MediaQuery.of(context).padding.top + 12.0;
     double top = MediaQuery.of(context).padding.top + 105.0;
     late OverlayEntry miniRoomEntry;
@@ -2277,8 +2278,10 @@ Future<void> _closeRoomLive() async {
       friends = (result['friends'] as List? ?? [])
           .map((e) => Map<String, dynamic>.from(e)).toList();
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not load friends. Try again.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load friends. Try again.')));
+      }
       return;
     }
     if (!mounted) return;
