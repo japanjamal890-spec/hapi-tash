@@ -139,6 +139,29 @@ class _ChatPageState extends State<ChatPage> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message not sent: $e')));
     } finally { if (mounted) setState(() => sending = false); }
   }
+  bool _openingInvite = false;
+  Future<void> _openInvite(String id) async {
+    if (_openingInvite || id.trim().isEmpty) return;
+    setState(() => _openingInvite = true);
+    try {
+      final result = await FriendApi.getRoomDetails(id.trim());
+      final room = result['room'];
+      if (room is! Map) throw Exception('Room details unavailable');
+      if (!mounted) return;
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => RoomInsidePage(
+          roomId: id.trim(),
+          initialRoom: Map<String, dynamic>.from(room),
+        ),
+      ));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Cannot enter room: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _openingInvite = false);
+    }
+  }
   Widget _inviteCard(Map<String, dynamic> m, Map<String, dynamic> invite, bool mine) {
     final id = '${invite['id']}';
     final photo = '${invite['photo'] ?? ''}';
@@ -146,8 +169,15 @@ class _ChatPageState extends State<ChatPage> {
     return Container(width: 260, padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFDCE8F4))), child: Column(mainAxisSize: MainAxisSize.min, children: [
       ClipRRect(borderRadius: BorderRadius.circular(10), child: photo.isEmpty ? const SizedBox(height: 150, width: double.infinity, child: Icon(Icons.home, size: 65, color: _chatBlue)) : Image.network(photo, height: 150, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(height: 150, child: Icon(Icons.home, size: 65)))),
       const SizedBox(height: 8), Text('${invite['name'] ?? 'Room'}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: _chatBlue)),
+      if ('${invite['description'] ?? ''}'.trim().isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Text('${invite['description']}', textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 14, color: Color(0xFF173653))),
+      ],
+      const SizedBox(height: 4),
+      Text('Room ID: $id', style: const TextStyle(fontSize: 12, color: Colors.black54)),
       if (!mine && !hidden) ...[const SizedBox(height: 8), Row(children: [
-        Expanded(child: ElevatedButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RoomInsidePage(roomId: id))), child: const Text('Enter'))),
+        Expanded(child: ElevatedButton(onPressed: _openingInvite ? null : () => _openInvite(id), child: const Text('Enter'))),
         const SizedBox(width: 6), Expanded(child: OutlinedButton(onPressed: () => _reject(m), child: const Text('Reject'))),
       ])],
     ]));
