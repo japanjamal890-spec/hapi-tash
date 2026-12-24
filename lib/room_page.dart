@@ -914,6 +914,7 @@ class _RoomCard extends StatelessWidget {
   }
 }
 
+const bool _zegoAudioEnabled = false; // Temporary crash isolation
 bool _zegoEngineReady = false;
 String _zegoSessionRoomId = '';
 String _zegoSessionUserId = '';
@@ -1064,6 +1065,9 @@ Future<Map<String, dynamic>> _fetchZegoRoomToken() async {
 }
 
 Future<void> _connectZegoAudio() async {
+  // Temporary diagnostic: keep ZEGO completely disabled.
+  if (!_zegoAudioEnabled) return;
+
 
   if (_zegoConnecting || _roomClosing || !mounted) return;
   _zegoConnecting = true;
@@ -1219,6 +1223,9 @@ Future<void> _applyZegoPublishState(Map<String, dynamic> data) async {
 }
 
 Future<void> _closeZegoAudio() async {
+  // ZEGO is disabled for this diagnostic build.
+  if (!_zegoAudioEnabled) return;
+
   if (_keepPresenceOnDispose) return;
 
   // Wait for both connection and microphone operations before cleanup.
@@ -1264,6 +1271,9 @@ Future<void> _closeZegoAudio() async {
 }
 
 Future<void> _syncZegoMic() async {
+  // Temporary diagnostic: no ZEGO connection or microphone operations.
+  if (!_zegoAudioEnabled) return;
+
   if (_roomClosing || !mounted || _zegoSyncing) return;
 
   _zegoSyncing = true;
