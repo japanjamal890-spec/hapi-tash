@@ -155,9 +155,11 @@ class _ChatPageState extends State<ChatPage> {
         ),
       ));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Cannot enter room: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Cannot enter room: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _openingInvite = false);
     }
