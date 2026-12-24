@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:zego_express_engine/zego_express_engine.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'friend_api.dart';
+import 'room_notifications.dart';
 
 
 const Color _roomBlue = Color(0xFF075B9F);
@@ -2307,7 +2308,7 @@ Future<void> _closeRoomLive() async {
                   update(() => sending.add(id));
                   try {
                     await FriendApi.sendMessage(receiverPublicId: id,
-                      message: 'HAPI_ROOM_INVITE_V1:${jsonEncode({'id': widget.roomId, 'name': roomName, 'description': (_room?['description'] ?? '').toString(), 'photo': (_room?['room_photo_url'] ?? _room?['owner_photo_url'] ?? '').toString()})}',
+                      message: 'HAPI_ROOM_INVITE_V1:${jsonEncode({'id': widget.roomId, 'name': roomName, 'photo': (_room?['room_photo_url'] ?? _room?['owner_photo_url'] ?? '').toString()})}',
                       clientMessageId: DateTime.now().microsecondsSinceEpoch.toString());
                     if (context.mounted) update(() { sending.remove(id); sent.add(id); });
                   } catch (_) {
@@ -3474,12 +3475,7 @@ class _RoomComposer extends StatelessWidget {
                       label: 'More',
                       onTap: onAction,
                     ),
-                    _ComposerIcon(
-                      icon: Icons.message_rounded,
-                      color: Colors.white,
-                      label: 'Message',
-                      onTap: onAction,
-                    ),
+                    const RoomNotificationsButton(),
                   ],
                 ),
               ],
