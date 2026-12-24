@@ -969,6 +969,8 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   Timer? _liveReconnectTimer;
   bool _liveConnecting = false;
   int _micActionVersion = 0;
+  // Prevent overlapping Take/Leave/Mute requests from rapid repeated taps.
+  bool _micActionInProgress = false;
   // ZEGO live audio
 bool _zegoConnecting = false;
 bool _zegoSyncing = false;
@@ -1815,75 +1817,81 @@ Future<void> _closeRoomLive() async {
   Future<void> _sendMicAction(String action, {int? seatNo}) async {
     if (!mounted || _roomClosing) return;
     if (action == 'take' && (seatNo == null || seatNo < 1 || seatNo > 15)) return;
-    final requestVersion = ++_micActionVersion;
-    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
-    final me = _myProfile ?? <String, dynamic>{};
-    final optimisticSeats = _micSeats.map((seat) => Map<String, dynamic>.from(seat)).toList();
-
-    if (action == 'mute' || action == 'unmute') {
-      final myIndex = optimisticSeats.indexWhere((seat) =>
-        (seat['user_uid'] ?? '').toString() == currentUid && seat['empty'] != true);
-      if (myIndex < 0) return;
-      optimisticSeats[myIndex]['is_muted'] = action == 'mute' ? 1 : 0;
-      _zegoMuted = action == 'mute';
-      _localSpeaking = false;
-    } else {
-      for (var i = 0; i < optimisticSeats.length; i++) {
-        if ((optimisticSeats[i]['user_uid'] ?? '').toString() == currentUid) {
-          optimisticSeats[i] = <String, dynamic>{'seat_no': i + 1, 'empty': true};
-        }
-      }
-      if (action == 'take' && seatNo != null) {
-        optimisticSeats[seatNo - 1] = <String, dynamic>{
-          'seat_no': seatNo,
-          'user_uid': currentUid,
-          'public_id': me['public_id'] ?? me['publicId'] ?? '',
-          'name': me['name'] ?? 'You',
-          'photo_url': me['photo_url'] ?? me['photoUrl'] ?? '',
-          'is_me': 1,
-          'is_muted': 0,
-        };
-      }
-    }
-
-    if (mounted && !_roomClosing && _room != null) {
-      setState(() => _room!['mic_seats'] = optimisticSeats);
-    }
-
+    // Ignore rapid duplicate taps until the current server action finishes.
+    if (_micActionInProgress) return;
+    _micActionInProgress = true;
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) throw Exception('Please sign in again.');
-      final token = await user.getIdToken();
-      if (token == null || token.isEmpty) throw Exception('Authentication token unavailable.');
-      final response = await http.post(
-        Uri.https('hapi-tash-api.hamzajarar67.workers.dev', '/rooms/mic'),
-        headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
-        body: jsonEncode({'roomId': widget.roomId, 'action': action, if (seatNo != null) 'seatNo': seatNo}),
-      ).timeout(const Duration(seconds: 8));
-      final decoded = jsonDecode(response.body);
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        final message = decoded is Map ? decoded['error']?.toString() : null;
-        throw Exception(message?.isNotEmpty == true ? message : 'Could not update microphone.');
-      }
-      if (requestVersion == _micActionVersion && mounted && !_roomClosing) {
-        unawaited(_syncZegoMic());
-        // Worker broadcasts the authoritative mic seat state to everyone.
-        if (decoded is Map && decoded['room'] is Map) {
-          _applyRoomSnapshot(Map<String, dynamic>.from(decoded['room']));
-        } else {
-          unawaited(_refreshRoomPresence());
+      final requestVersion = ++_micActionVersion;
+      final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+      final me = _myProfile ?? <String, dynamic>{};
+      final optimisticSeats = _micSeats.map((seat) => Map<String, dynamic>.from(seat)).toList();
+
+      if (action == 'mute' || action == 'unmute') {
+        final myIndex = optimisticSeats.indexWhere((seat) =>
+          (seat['user_uid'] ?? '').toString() == currentUid && seat['empty'] != true);
+        if (myIndex < 0) return;
+        optimisticSeats[myIndex]['is_muted'] = action == 'mute' ? 1 : 0;
+        _zegoMuted = action == 'mute';
+        _localSpeaking = false;
+      } else {
+        for (var i = 0; i < optimisticSeats.length; i++) {
+          if ((optimisticSeats[i]['user_uid'] ?? '').toString() == currentUid) {
+            optimisticSeats[i] = <String, dynamic>{'seat_no': i + 1, 'empty': true};
+          }
+        }
+        if (action == 'take' && seatNo != null) {
+          optimisticSeats[seatNo - 1] = <String, dynamic>{
+            'seat_no': seatNo,
+            'user_uid': currentUid,
+            'public_id': me['public_id'] ?? me['publicId'] ?? '',
+            'name': me['name'] ?? 'You',
+            'photo_url': me['photo_url'] ?? me['photoUrl'] ?? '',
+            'is_me': 1,
+            'is_muted': 0,
+          };
         }
       }
-    } catch (error) {
-      if (requestVersion == _micActionVersion && mounted && !_roomClosing) {
-        await _refreshRoomPresence();
-        unawaited(_syncZegoMic());
-        if (mounted && !_roomClosing) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
-          );
-        }
+
+      if (mounted && !_roomClosing && _room != null) {
+        setState(() => _room!['mic_seats'] = optimisticSeats);
       }
+
+      try {
+        final user = FirebaseAuth.instance.currentUser;
+        if (user == null) throw Exception('Please sign in again.');
+        final token = await user.getIdToken();
+        if (token == null || token.isEmpty) throw Exception('Authentication token unavailable.');
+        final response = await http.post(
+          Uri.https('hapi-tash-api.hamzajarar67.workers.dev', '/rooms/mic'),
+          headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+          body: jsonEncode({'roomId': widget.roomId, 'action': action, if (seatNo != null) 'seatNo': seatNo}),
+        ).timeout(const Duration(seconds: 8));
+        final decoded = jsonDecode(response.body);
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          final message = decoded is Map ? decoded['error']?.toString() : null;
+          throw Exception(message?.isNotEmpty == true ? message : 'Could not update microphone.');
+        }
+        if (requestVersion == _micActionVersion && mounted && !_roomClosing) {
+          unawaited(_syncZegoMic());
+          // Worker broadcasts the authoritative mic seat state to everyone.
+          if (decoded is Map && decoded['room'] is Map) {
+            _applyRoomSnapshot(Map<String, dynamic>.from(decoded['room']));
+          } else {
+            unawaited(_refreshRoomPresence());
+          }
+        }
+      } catch (error) {
+        if (requestVersion == _micActionVersion && mounted && !_roomClosing) {
+          await _refreshRoomPresence();
+          unawaited(_syncZegoMic());
+          if (mounted && !_roomClosing) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(error.toString().replaceFirst('Exception: ', ''))),
+            );
+          }
+        }
+      }    } finally {
+      _micActionInProgress = false;
     }
   }
 
