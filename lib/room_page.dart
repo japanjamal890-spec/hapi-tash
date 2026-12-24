@@ -914,7 +914,7 @@ class _RoomCard extends StatelessWidget {
   }
 }
 
-const bool _zegoAudioEnabled = false; // Temporary crash isolation
+const bool _zegoAudioEnabled = true; // Temporary crash isolation
 bool _zegoEngineReady = false;
 String _zegoSessionRoomId = '';
 String _zegoSessionUserId = '';
@@ -1090,6 +1090,9 @@ Future<void> _connectZegoAudio() async {
       );
       _zegoEngineReady = true;
     }
+
+    // TEMP diagnostic: test engine creation only; skip room login/audio.
+    if (_zegoEngineReady) return;
 
     if (_roomClosing || !mounted) return;
     final engine = ZegoExpressEngine.instance;
