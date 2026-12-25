@@ -938,6 +938,7 @@ class RoomInsidePage extends StatefulWidget {
   State<RoomInsidePage> createState() => _RoomInsidePageState();
 }
 
+
 class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObserver {
   Map<String, dynamic>? _room;
   Map<String, dynamic>? _myProfile;
@@ -2511,12 +2512,12 @@ Future<void> _closeRoomLive() async {
   }
 
   void _showSettings() {
-    showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF10134D), builder: (context) => SafeArea(child: Padding(padding: const EdgeInsets.all(22), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: const [
-      Text('Room Settings', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
-      SizedBox(height: 10),
-      Text('Microphone controls and additional room settings will be added in a future update.', style: TextStyle(color: Colors.white70, height: 1.5)),
-      SizedBox(height: 18),
-    ]))));
+    final permissions = _room?['my_permissions'] as List? ?? const [];
+    Navigator.push(context, MaterialPageRoute(builder: (_) => _RoomControlPage(
+      roomId: widget.roomId,
+      members: [..._crewMembers, ..._visitors.where((v) => !_crewMembers.any((c) => c['user_uid'] == v['user_uid']))],
+      permissions: permissions,
+    )));
   }
 
   Future<void> _shareRoom() async {
@@ -2967,25 +2968,13 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
   void _notice(String message) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message))); }
 
   void _showSettings() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFF10134D),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: const [
-              Text('Room Settings', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
-              SizedBox(height: 10),
-              Text('Use the edit controls in the About tab to update room details.', style: TextStyle(color: Colors.white70, height: 1.5)),
-              SizedBox(height: 18),
-            ],
-          ),
-        ),
+    Navigator.push(context, MaterialPageRoute(builder: (_) =>
+      _RoomControlPage(
+        roomId: widget.roomId,
+        members: _crew,
+        permissions: widget.room['my_permissions'] as List? ?? const [],
       ),
-    );
+    ));
   }
 
 
@@ -3252,7 +3241,7 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
               const SizedBox(height: 2),
               Text('$crewCount/1000', style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
             ])),
-            if (widget.isOwner)
+            if (widget.isOwner || (widget.room['my_permissions'] as List? ?? const []).isNotEmpty)
               IconButton(
                 tooltip: 'Crew settings',
                 onPressed: _showSettings,
@@ -3767,7 +3756,7 @@ class _RoomComposer extends StatelessWidget {
                         context, {
                         required currentLength,
                         required isFocused,
-                        maxLength,
+                                                  maxLength,
                       }) => null,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => onSend(),
@@ -4489,14 +4478,14 @@ Future<String?> _askRoomCode(BuildContext context) async {
     builder: (ctx, refresh) => AlertDialog(
       title: const Text('Room Lock'),
       content: TextField(
-        keyboardType: TextInputType.number, maxLength: 6, autofocus: true,
+        keyboardType: TextInputType.number, maxLength: 8, autofocus: true,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
         onChanged: (v) => refresh(() => code = v),
-        decoration: const InputDecoration(labelText: 'Enter 6 digit room code'),
+        decoration: const InputDecoration(labelText: 'Enter 8 digit room code'),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-        TextButton(onPressed: code.length == 6 ? () => Navigator.pop(ctx, code) : null,
+        TextButton(onPressed: code.length == 8 ? () => Navigator.pop(ctx, code) : null,
           child: const Text('Continue')),
       ],
     ),
@@ -4520,22 +4509,41 @@ class _RoomControlPageState extends State<_RoomControlPage> {
     'invite_crew': 'Invite Crew',
   };
   bool busy = false;
+  bool _leader = false;
+  List<dynamic> _permissions = [];
   bool locked = false;
   String role = 'deputy';
+  String recordFilter = 'ban';
   final Map<String, bool> values = {};
   List<Map<String, dynamic>> records = [];
   String? section;
-  bool get leader => widget.permissions.contains('give_mic') &&
-      widget.members.any((m) => (m['is_me'] == 1 || m['is_me'] == true) &&
-          (m['is_owner'] == 1 || m['is_owner'] == true));
-  bool can(String p) => leader || widget.permissions.contains(p);
+  bool get leader => _leader;
+  bool can(String p) => leader || _permissions.contains(p);
   Future<Map<String, dynamic>> call(String op, [Map<String, dynamic> extra = const {}]) =>
       _roomControlHttp(widget.roomId, op, extra);
   void notice(Object e) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
   }
   @override
-  void initState() { super.initState(); }
+  void initState() {
+    super.initState();
+    _permissions = List<dynamic>.from(widget.permissions);
+    _leader = widget.members.any((m) => (m['is_me'] == 1 || m['is_me'] == true) && (m['is_owner'] == 1 || m['is_owner'] == true));
+    _loadAccess();
+  }
+  Future<void> _loadAccess() async {
+    setState(() => busy = true);
+    try {
+      final r = await call('access');
+      if (mounted) setState(() {
+        _leader = r['role'] == 'leader';
+        _permissions = List<dynamic>.from(r['permissions'] as List? ?? const []);
+      });
+    } catch (e) {
+      if (mounted) setState(() { _leader = false; _permissions = []; });
+      notice(e);
+    } finally { if (mounted) setState(() => busy = false); }
+  }
   Future<void> open(String name) async {
     if (busy) return;
     if (name == 'Room Lock') {
@@ -4543,15 +4551,19 @@ class _RoomControlPageState extends State<_RoomControlPage> {
         final r = await call('lock_status');
         if (!mounted) return;
         final isLocked = r['locked'] == true;
-        final choice = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-          title: const Text('Room Lock'),
-          content: Text(isLocked ? 'Room is locked. Unlock it?' : 'Set a 6 digit code to lock the room.'),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(isLocked ? 'Unlock' : 'Lock'))],
-        ));
-        if (choice != true || !mounted) return;
         String? code;
-        if (!isLocked) { code = await _askRoomCode(context); if (code == null) return; }
+        if (isLocked) {
+          final choice = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+            title: const Text('Room Lock'),
+            content: const Text('Unlock this room?'),
+            actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Unlock'))],
+          ));
+          if (choice != true || !mounted) return;
+        } else {
+          code = await _askRoomCode(context);
+          if (code == null || !mounted) return;
+        }
         await call('lock', {'enabled': !isLocked, if (code != null) 'code': code});
         if (mounted) setState(() => locked = !isLocked);
         notice(isLocked ? 'Room unlocked' : 'Room locked');
@@ -4574,12 +4586,12 @@ class _RoomControlPageState extends State<_RoomControlPage> {
     } catch (e) { notice(e); if (mounted) setState(() => section = null); }
     finally { if (mounted) setState(() => busy = false); }
   }
-  Future<void> toggle(String key, bool value) async {
+  Future<void> toggle(String targetRole, String key, bool value) async {
     if (busy) return;
-    final k = '$role:$key';
+    final k = '$targetRole:$key';
     setState(() => busy = true);
     try {
-      await call('set_permission', {'role': role, 'permission': key, 'enabled': value});
+      await call('set_permission', {'role': targetRole, 'permission': key, 'enabled': value});
       if (mounted) setState(() => values[k] = value);
     } catch (e) { notice(e); }
     finally { if (mounted) setState(() => busy = false); }
@@ -4605,7 +4617,7 @@ class _RoomControlPageState extends State<_RoomControlPage> {
     }, child: Scaffold(
       backgroundColor: const Color(0xFF080D48),
       appBar: AppBar(backgroundColor: const Color(0xFF080D48), foregroundColor: Colors.white,
-        title: Text(s ?? 'Crew Sitting'),
+        title: Text(s ?? 'Room Setting'),
         leading: BackButton(onPressed: () { if (s != null) { setState(() => section = null); } else { Navigator.pop(context); } })),
       body: busy ? const Center(child: CircularProgressIndicator()) : s == null
         ? ListView(children: [
@@ -4624,32 +4636,39 @@ class _RoomControlPageState extends State<_RoomControlPage> {
                   m['is_deputy'] == 'deputy' ? 'Deputy' : m['is_incharge'] == 'incharge' ? 'Incharge' : 'Crew'),
                 onTap: () => memberActions(m)),
           ])
-        : s == 'Leader Permission' ? Column(children: [
-            Wrap(children: [for (final r in ['deputy','incharge','crew'])
-              ChoiceChip(label: Text(r == 'crew' ? 'Crew' : r == 'deputy' ? 'Deputy' : 'Incharge'),
-                selected: role == r, onSelected: (_) => setState(() => role = r))]),
-            Expanded(child: ListView(children: [
+        : s == 'Leader Permission' ? ListView(children: [
+            for (final r in ['deputy','incharge','crew']) ...[
+              Padding(padding: const EdgeInsets.all(12), child: Text(
+                r == 'deputy' ? 'Deputy' : r == 'incharge' ? 'Incharge' : 'Crew',
+                style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold))),
               for (final e in labels.entries)
                 SwitchListTile(title: Text(e.value, style: const TextStyle(color: Colors.white)),
-                  value: values['$role:${e.key}'] ?? false,
+                  value: values['$r:${e.key}'] ?? false,
                   activeThumbColor: Colors.green, inactiveThumbColor: Colors.red,
-                  onChanged: (v) => toggle(e.key, v)),
-            ])),
+                  onChanged: (v) => toggle(r, e.key, v)),
+            ],
           ])
         : ListView(children: [
+            if (s == 'Room Record') Wrap(spacing: 8, children: [
+              for (final f in ['ban','kick','remove_mic']) ChoiceChip(
+                label: Text(f == 'remove_mic' ? 'Mic Remove' : f == 'ban' ? 'Ban' : 'Kick'),
+                selected: recordFilter == f, onSelected: (_) => setState(() => recordFilter = f)),
+            ]),
             if (s == 'Kick from Room Record' || s == 'Band / Unband')
               Padding(padding: const EdgeInsets.all(12), child: Text(s == 'Kick from Room Record' ? 'Kick Crew' : 'Banded Users',
                 style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold))),
+            if (!records.any((r) => (s == 'Room Record' && r['action'] == recordFilter) || (s == 'Kick from Room Record' && r['action'] == 'kick' && r['active'] == 1) || (s == 'Band / Unband' && r['action'] == 'ban' && r['active'] == 1)))
+              const Padding(padding: EdgeInsets.all(20), child: Text('No records found.', style: TextStyle(color: Colors.white70))),
             for (final r in records)
-              if (s == 'Room Record' || (s == 'Kick from Room Record' && r['action'] == 'kick' && r['active'] == 1) ||
+              if ((s == 'Room Record' && r['action'] == recordFilter) || (s == 'Kick from Room Record' && r['action'] == 'kick' && r['active'] == 1) ||
                   (s == 'Band / Unband' && r['action'] == 'ban' && r['active'] == 1))
-                ListTile(textColor: Colors.white, leading: _MemberAvatar(member: r, radius: 22),
+                ListTile(textColor: Colors.white, leading: _MemberAvatar(member: Map<String, dynamic>.from(r), radius: 22),
                   title: Text((r['name'] ?? 'User').toString()),
-                  subtitle: Text('${r['action']} by ${r['actor_role']} • ${r['actor_name']}'),
+                  subtitle: Text('${r['action']} by ${r['actor_role']} • ${r['actor_name'] ?? 'Unknown'}\n${r['created_at'] ?? ''}'),
                   trailing: s == 'Kick from Room Record' && can('kick')
-                    ? TextButton(onPressed: () => restore(r, 'unkick'), child: const Text('Unkick'))
+                    ? TextButton(style: TextButton.styleFrom(foregroundColor: Colors.lightBlue), onPressed: () => restore(r, 'unkick'), child: const Text('Unkick'))
                     : s == 'Band / Unband' && can('unban')
-                      ? TextButton(onPressed: () => restore(r, 'unban'), child: const Text('Unband')) : null),
+                      ? TextButton(style: TextButton.styleFrom(foregroundColor: Colors.lightBlue), onPressed: () => restore(r, 'unban'), child: const Text('Unban')) : null),
           ]),
     ));
   }
@@ -4677,3 +4696,4 @@ class _RoomControlPageState extends State<_RoomControlPage> {
     catch (e) { notice(e); }
   }
 }
+
