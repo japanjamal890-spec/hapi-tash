@@ -1351,7 +1351,7 @@ Future<void> _syncZegoMic() async {
     // Refresh active occupants frequently so new arrivals appear almost immediately.
     _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) => _heartbeatAndRefresh());
     _chatTimer = Timer.periodic(const Duration(seconds: 2), (_) => _loadRoomChat());
-    _micInviteTimer = Timer.periodic(const Duration(seconds: 3), (_) => _pollMicInvites());
+    _micInviteTimer = Timer.periodic(const Duration(seconds: 1), (_) => _pollMicInvites());
     unawaited(_loadRoomChat());
   }
 
@@ -1771,7 +1771,7 @@ Future<void> _closeRoomLive() async {
     final users = <Map<String, dynamic>>[];
     if (visitors is List) {
       for (final item in visitors.whereType<Map>()) {
-        final user = Map<String, dynamic>.from(item);
+        final user = _normalizeVisitor(Map<String, dynamic>.from(item));
         final id = (user['user_uid'] ?? '').toString();
         if (id.isNotEmpty && id != uid &&
             !_micSeats.any((s) => s['user_uid']?.toString() == id)) {
@@ -1794,7 +1794,7 @@ Future<void> _closeRoomLive() async {
             shrinkWrap: true,
             itemCount: users.length,
             itemBuilder: (_, i) => ListTile(
-              leading: const Icon(Icons.person, color: Colors.white),
+              leading: _MemberAvatar(member: users[i], radius: 22),
               title: Text((users[i]['name'] ?? 'User').toString(),
                   style: const TextStyle(color: Colors.white)),
               onTap: () => Navigator.pop(dialogContext, users[i]),
@@ -1820,37 +1820,31 @@ Future<void> _closeRoomLive() async {
 
   Future<void> _pollMicInvites() async {
     if (!mounted || _roomClosing || _micInvitePolling || _micInviteDialogOpen ||
-        ModalRoute.of(context)?.isCurrent != true) {
-      return;
-    }
+        ModalRoute.of(context)?.isCurrent != true) return;
     _micInvitePolling = true;
     try {
       final data = await _micInviteRequest('poll');
-      if (!mounted || _roomClosing || ModalRoute.of(context)?.isCurrent != true) {
-        return;
-      }
+      if (!mounted || _roomClosing || ModalRoute.of(context)?.isCurrent != true) return;
       final results = data['results'];
       if (results is List) {
         for (final item in results.whereType<Map>()) {
           final status = item['status']?.toString();
           final name = (item['receiver_name'] ?? 'User').toString();
           if (status == 'ignored') {
-            _inviteNotice('$name ignored your mic invitation.');
-          }
-          if (status == 'accepted') {
-            _inviteNotice('$name accepted your mic invitation.');
-          }
-          if (status == 'expired') {
-            _inviteNotice('Mic invitation for $name expired.');
-          }
+  _inviteNotice('$name ignored your mic invitation.');
+}
+if (status == 'accepted') {
+  _inviteNotice('$name accepted your mic invitation.');
+}
+if (status == 'expired') {
+  _inviteNotice('Mic invitation for $name expired.');
+}
           await _micInviteRequest('ack', {'inviteId': item['id']});
         }
       }
       final incoming = data['incoming'];
       if (incoming is! List || incoming.isEmpty || !mounted || _roomClosing ||
-          ModalRoute.of(context)?.isCurrent != true) {
-      return;
-    }
+          ModalRoute.of(context)?.isCurrent != true) return;
       final invite = Map<String, dynamic>.from(incoming.first as Map);
       final role = (invite['sender_role'] ?? 'Leader').toString();
       final name = (invite['sender_name'] ?? 'User').toString();
@@ -1876,9 +1870,7 @@ Future<void> _closeRoomLive() async {
           ],
         ),
       );
-      if (action == null || !mounted || _roomClosing) {
-        return;
-      }
+      if (action == null || !mounted || _roomClosing) return;
       await _micInviteRequest('respond', {'inviteId': invite['id'], 'action': action});
       if (action == 'invite' && mounted && !_roomClosing) {
         await _refreshRoomPresence();
@@ -1886,9 +1878,7 @@ Future<void> _closeRoomLive() async {
       }
     } catch (e) {
       // Polling may start before room presence is established.
-      if (_micInviteDialogOpen) {
-        _inviteNotice(e.toString().replaceFirst('Exception: ', ''));
-      }
+      if (_micInviteDialogOpen) _inviteNotice(e.toString().replaceFirst('Exception: ', ''));
     } finally {
       _micInviteDialogOpen = false;
       _micInvitePolling = false;
