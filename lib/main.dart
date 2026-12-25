@@ -3776,7 +3776,9 @@ class _FriendPageState extends State<FriendPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
+    return Material(
+      color: Colors.white,
+      child: SafeArea(
       child: Container(
         color: Colors.white,
         child: Column(
@@ -4212,11 +4214,21 @@ class _FriendPageState extends State<FriendPage> {
                                   },
                                 )
                           : Center(
-                              child: Text(descriptions[selectedTab]),
+                              child: Text(
+                                descriptions[selectedTab],
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Color(0xFF64748B),
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w500,
+                                  decoration: TextDecoration.none,
+                                ),
+                              ),
                             ),
             ),
           ],
         ),
+      ),
       ),
     );
   }
