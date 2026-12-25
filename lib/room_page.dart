@@ -4535,10 +4535,12 @@ class _RoomControlPageState extends State<_RoomControlPage> {
     setState(() => busy = true);
     try {
       final r = await call('access');
-      if (mounted) setState(() {
-        _leader = r['role'] == 'leader';
-        _permissions = List<dynamic>.from(r['permissions'] as List? ?? const []);
-      });
+      if (mounted) {
+  setState(() {
+    _leader = r['role'] == 'leader';
+    _permissions = List<dynamic>.from(r['permissions'] as List? ?? const []);
+  });
+}
     } catch (e) {
       if (mounted) setState(() { _leader = false; _permissions = []; });
       notice(e);
