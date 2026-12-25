@@ -2301,23 +2301,30 @@ Future<void> _closeRoomLive() async {
               final friend = friends[index];
               final id = (friend['public_id'] ?? '').toString();
               final photo = (friend['photo_url'] ?? '').toString();
-              return ListTile(
-                leading: CircleAvatar(backgroundImage: photo.isEmpty ? null : NetworkImage(photo), child: photo.isEmpty ? const Icon(Icons.person) : null),
-                title: Text((friend['nickname'] ?? friend['name'] ?? 'Friend').toString()),
-                trailing: TextButton(onPressed: id.isEmpty || sent.contains(id) || sending.contains(id) ? null : () async {
-                  update(() => sending.add(id));
-                  try {
-                    await FriendApi.sendMessage(receiverPublicId: id,
-                      message: 'HAPI_ROOM_INVITE_V1:${jsonEncode({'id': widget.roomId, 'name': roomName, 'photo': (_room?['room_photo_url'] ?? _room?['owner_photo_url'] ?? '').toString()})}',
-                      clientMessageId: DateTime.now().microsecondsSinceEpoch.toString());
-                    if (context.mounted) update(() { sending.remove(id); sent.add(id); });
-                  } catch (_) {
-                    if (context.mounted) {
-                      update(() => sending.remove(id));
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invitation not sent. Try again.')));
-                    }
-                  }
-                }, child: Text(sent.contains(id) ? 'Sent' : sending.contains(id) ? 'Sending...' : 'Send')),
+              return Card(
+                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                child: ListTile(
+                  leading: CircleAvatar(backgroundImage: photo.isEmpty ? null : NetworkImage(photo), child: photo.isEmpty ? const Icon(Icons.person) : null),
+                  title: Text((friend['nickname'] ?? friend['name'] ?? 'Friend').toString()),
+                  trailing: ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF075B9F), foregroundColor: Colors.white),
+                    onPressed: id.isEmpty || sent.contains(id) || sending.contains(id) ? null : () async {
+                      update(() => sending.add(id));
+                      try {
+                        await FriendApi.sendMessage(receiverPublicId: id,
+                          message: 'HAPI_ROOM_INVITE_V1:${jsonEncode({'id': widget.roomId, 'name': roomName, 'photo': (_room?['room_photo_url'] ?? _room?['owner_photo_url'] ?? '').toString()})}',
+                          clientMessageId: DateTime.now().microsecondsSinceEpoch.toString());
+                        if (context.mounted) update(() { sending.remove(id); sent.add(id); });
+                      } catch (_) {
+                        if (context.mounted) {
+                          update(() => sending.remove(id));
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invitation not sent. Try again.')));
+                        }
+                      }
+                    },
+                    child: sent.contains(id) ? const Icon(Icons.check) : Text(sending.contains(id) ? 'Sending...' : 'Send'),
+                  ),
+                ),
               );
             })),
           ])));
