@@ -1830,9 +1830,15 @@ Future<void> _closeRoomLive() async {
         for (final item in results.whereType<Map>()) {
           final status = item['status']?.toString();
           final name = (item['receiver_name'] ?? 'User').toString();
-          if (status == 'ignored') _inviteNotice('$name ignored your mic invitation.');
-          if (status == 'accepted') _inviteNotice('$name accepted your mic invitation.');
-          if (status == 'expired') _inviteNotice('Mic invitation for $name expired.');
+          if (status == 'ignored') {
+  _inviteNotice('$name ignored your mic invitation.');
+}
+if (status == 'accepted') {
+  _inviteNotice('$name accepted your mic invitation.');
+}
+if (status == 'expired') {
+  _inviteNotice('Mic invitation for $name expired.');
+}
           await _micInviteRequest('ack', {'inviteId': item['id']});
         }
       }
