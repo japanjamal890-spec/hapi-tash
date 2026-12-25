@@ -1351,6 +1351,7 @@ Future<void> _syncZegoMic() async {
     // Refresh active occupants frequently so new arrivals appear almost immediately.
     _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) => _heartbeatAndRefresh());
     _chatTimer = Timer.periodic(const Duration(seconds: 2), (_) => _loadRoomChat());
+    _micInviteTimer = Timer.periodic(const Duration(seconds: 3), (_) => _pollMicInvites());
     unawaited(_loadRoomChat());
   }
 
@@ -1369,6 +1370,7 @@ void didChangeAppLifecycleState(AppLifecycleState state) {
     WidgetsBinding.instance.removeObserver(this);
     _presenceTimer?.cancel();
     _chatTimer?.cancel();
+    _micInviteTimer?.cancel();
     _joinBannerTimer?.cancel();
     unawaited(_closeRoomLive());
     _liveReconnectTimer?.cancel();
@@ -1719,8 +1721,166 @@ Future<void> _closeRoomLive() async {
 
 
 
-  Future<bool> _confirmMicAction({required bool leave}) async {
-    final result = await showDialog<bool>(
+
+  Timer? _micInviteTimer;
+  bool _micInvitePolling = false;
+  bool _micInviteDialogOpen = false;
+
+  bool get _canInviteMic {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty) return false;
+    final crew = _room?['crew'];
+    if (crew is! List) return false;
+    for (final item in crew.whereType<Map>()) {
+      if (item['user_uid']?.toString() == uid) {
+        final owner = item['is_owner'];
+        return owner == true || owner == 1 ||
+            item['is_deputy'] == 'deputy' || item['is_incharge'] == 'incharge';
+      }
+    }
+    return false;
+  }
+
+  Future<Map<String, dynamic>> _micInviteRequest(String operation,
+      [Map<String, dynamic> extra = const {}]) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw Exception('Please sign in again.');
+    final token = await user.getIdToken();
+    final response = await http.post(
+      Uri.https('hapi-tash-api.hamzajarar67.workers.dev', '/rooms/mic/invites'),
+      headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+      body: jsonEncode({'roomId': widget.roomId, 'operation': operation, ...extra}),
+    ).timeout(const Duration(seconds: 8));
+    final data = jsonDecode(response.body);
+    if (data is! Map) throw Exception('Invalid server response.');
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(data['error']?.toString() ?? 'Microphone invitation failed.');
+    }
+    return Map<String, dynamic>.from(data);
+  }
+
+  void _inviteNotice(String message) {
+    if (!mounted || _roomClosing) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _chooseMicInvite(int seatNo) async {
+    if (!_canInviteMic || !mounted || _roomClosing) return;
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final visitors = _room?['visitors'];
+    final users = <Map<String, dynamic>>[];
+    if (visitors is List) {
+      for (final item in visitors.whereType<Map>()) {
+        final user = Map<String, dynamic>.from(item);
+        final id = (user['user_uid'] ?? '').toString();
+        if (id.isNotEmpty && id != uid &&
+            !_micSeats.any((s) => s['user_uid']?.toString() == id)) {
+          users.add(user);
+        }
+      }
+    }
+    if (users.isEmpty) {
+      _inviteNotice('No available users in this room.');
+      return;
+    }
+    final selected = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF10183B),
+        title: const Text('Invite Mic', style: TextStyle(color: Colors.white)),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: users.length,
+            itemBuilder: (_, i) => ListTile(
+              leading: const Icon(Icons.person, color: Colors.white),
+              title: Text((users[i]['name'] ?? 'User').toString(),
+                  style: const TextStyle(color: Colors.white)),
+              onTap: () => Navigator.pop(dialogContext, users[i]),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel', style: TextStyle(color: Colors.white70))),
+        ],
+      ),
+    );
+    if (selected == null || !mounted || _roomClosing) return;
+    try {
+      await _micInviteRequest('send', {
+        'userUid': selected['user_uid'], 'seatNo': seatNo,
+      });
+      _inviteNotice('Mic invitation sent.');
+    } catch (e) {
+      _inviteNotice(e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  Future<void> _pollMicInvites() async {
+    if (!mounted || _roomClosing || _micInvitePolling || _micInviteDialogOpen ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    _micInvitePolling = true;
+    try {
+      final data = await _micInviteRequest('poll');
+      if (!mounted || _roomClosing || ModalRoute.of(context)?.isCurrent != true) return;
+      final results = data['results'];
+      if (results is List) {
+        for (final item in results.whereType<Map>()) {
+          final status = item['status']?.toString();
+          final name = (item['receiver_name'] ?? 'User').toString();
+          if (status == 'ignored') _inviteNotice('$name ignored your mic invitation.');
+          if (status == 'accepted') _inviteNotice('$name accepted your mic invitation.');
+          if (status == 'expired') _inviteNotice('Mic invitation for $name expired.');
+          await _micInviteRequest('ack', {'inviteId': item['id']});
+        }
+      }
+      final incoming = data['incoming'];
+      if (incoming is! List || incoming.isEmpty || !mounted || _roomClosing ||
+          ModalRoute.of(context)?.isCurrent != true) return;
+      final invite = Map<String, dynamic>.from(incoming.first as Map);
+      final role = (invite['sender_role'] ?? 'Leader').toString();
+      final name = (invite['sender_name'] ?? 'User').toString();
+      _micInviteDialogOpen = true;
+      final action = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: const Color(0xFF10183B),
+          title: const Text('Mic Invitation', style: TextStyle(color: Colors.white)),
+          content: Text('$role $name invited you to take the mic.',
+              style: const TextStyle(color: Colors.white70)),
+          actions: [
+            for (final choice in ['Ignore', 'Invite'])
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF0878F9),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => Navigator.pop(dialogContext, choice.toLowerCase()),
+                child: Text(choice),
+              ),
+          ],
+        ),
+      );
+      if (action == null || !mounted || _roomClosing) return;
+      await _micInviteRequest('respond', {'inviteId': invite['id'], 'action': action});
+      if (action == 'invite' && mounted && !_roomClosing) {
+        await _refreshRoomPresence();
+        unawaited(_syncZegoMic());
+      }
+    } catch (e) {
+      // Polling may start before room presence is established.
+      if (_micInviteDialogOpen) _inviteNotice(e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      _micInviteDialogOpen = false;
+      _micInvitePolling = false;
+    }
+  }
+
+  Future<int> _confirmMicAction({required bool leave}) async {
+    final result = await showDialog<int>(
       context: context,
       barrierDismissible: true,
       builder: (dialogContext) => AlertDialog(
@@ -1739,22 +1899,31 @@ Future<void> _closeRoomLive() async {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
+            onPressed: () => Navigator.pop(dialogContext, 0),
             child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
           ),
+          if (!leave && _canInviteMic)
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0878F9),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(dialogContext, 2),
+              child: const Text('Invite Mic'),
+            ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF0878F9),
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            onPressed: () => Navigator.pop(dialogContext, true),
+            onPressed: () => Navigator.pop(dialogContext, 1),
             child: Text(leave ? 'Leave Mic' : 'Take Mic'),
           ),
         ],
       ),
     );
-    return result == true;
+    return result ?? 0;
   }
 
   void _onMicSeatTap(int index) {
@@ -1769,7 +1938,7 @@ Future<void> _closeRoomLive() async {
 
     if (occupied && occupantUid == currentUid) {
       unawaited(() async {
-        if (await _confirmMicAction(leave: true) && mounted && !_roomClosing) {
+        if (await _confirmMicAction(leave: true) == 1 && mounted && !_roomClosing) {
           await _sendMicAction('leave');
         }
       }());
@@ -1786,8 +1955,12 @@ Future<void> _closeRoomLive() async {
 
     // First-time take requires an explicit Take Mic / Cancel popup.
     unawaited(() async {
-      if (await _confirmMicAction(leave: false) && mounted && !_roomClosing) {
+      final choice = await _confirmMicAction(leave: false);
+      if (!mounted || _roomClosing) return;
+      if (choice == 1) {
         await _sendMicAction('take', seatNo: index + 1);
+      } else if (choice == 2) {
+        await _chooseMicInvite(index + 1);
       }
     }());
   }
