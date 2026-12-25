@@ -2584,6 +2584,75 @@ Future<void> _closeRoomLive() async {
     )));
   }
 
+  bool get _canChangeMicLayout {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty || _room == null) return false;
+    if (_room!['owner_uid'] == uid) return true;
+    final crew = _room!['crew'];
+    return crew is List && crew.whereType<Map>().any((m) =>
+      m['user_uid'] == uid && (m['is_deputy'] == 'deputy' || m['is_incharge'] == 'incharge'));
+  }
+
+  int get _layoutCount {
+    final n = int.tryParse('${_room?['mic_layout']}') ?? 15;
+    return [5, 10, 11, 12, 15].contains(n) ? n : 15;
+  }
+
+  Future<void> _showMicLayout() async {
+    if (!_canChangeMicLayout) return;
+    int selected = _layoutCount;
+    final choice = await showDialog<int>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, refresh) => AlertDialog(
+        title: const Text('Sitting'),
+        content: SizedBox(width: double.maxFinite, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            for (final n in [5, 10, 11, 12, 15])
+              Padding(padding: const EdgeInsets.only(bottom: 8), child: InkWell(
+                onTap: () => refresh(() => selected = n),
+                child: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12), border: Border.all(
+                    color: selected == n ? Colors.blue : Colors.grey, width: selected == n ? 2 : 1)),
+                  child: Column(children: [Text('$n Mic', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6), _layoutPreview(n)]),
+                ),
+              )),
+          ],
+        ))),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, selected), child: const Text('Apply'))],
+      ),
+    ));
+    if (choice == null || choice == _layoutCount || !mounted) return;
+    if (_micSeats.any((s) => (s['seat_no'] as int? ?? 0) > choice && s['empty'] != true && (s['user_uid'] ?? '').toString().isNotEmpty)) {
+      final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('Change sitting?'), content: const Text('People on removed mic seats will leave the mic.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm'))]));
+      if (ok != true || !mounted) return;
+    }
+    try {
+      await _roomControlHttp(widget.roomId, 'layout', {'seats': choice}, path: '/rooms/mic-layout');
+      if (mounted) setState(() => _room?['mic_layout'] = choice);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  List<List<int>> _layoutRows(int n) {
+    if (n == 5) return [[1,2,3,4,5]];
+    if (n == 10) return [[1,2],[3,4,0,5,6],[7,8,0,9,10]];
+    if (n == 11) return [[1],[2,3,4,5,6],[7,8,9,10,11]];
+    if (n == 12) return [[1,2,3,4],[5,6,7,8],[9,10,11,12]];
+    return [[1,2,3,4,5],[6,7,8,9,10],[11,12,13,14,15]];
+  }
+
+  Widget _layoutPreview(int n) => Column(mainAxisSize: MainAxisSize.min, children: [
+    for (final row in _layoutRows(n)) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      for (final seat in row) SizedBox(width: 32, height: 26, child: seat == 0 ? null : Center(
+        child: CircleAvatar(radius: 10, child: Text('$seat', style: const TextStyle(fontSize: 10))))),
+    ]),
+  ]);
+
   Future<void> _shareRoom() async {
     List<Map<String, dynamic>> friends = [];
     try {
@@ -2724,6 +2793,7 @@ Future<void> _closeRoomLive() async {
                   ]),
                 )),
                 _HeaderAction(icon: Icons.reply_rounded, flipHorizontal: true, onTap: _shareRoom),
+                if (_canChangeMicLayout) _HeaderAction(icon: Icons.event_seat_rounded, onTap: _showMicLayout),
                 _HeaderAction(icon: Icons.settings, onTap: _showSettings),
                 _HeaderAction(icon: Icons.power_settings_new_rounded, onTap: _showPowerOptions),
               ]),
@@ -2740,10 +2810,13 @@ Future<void> _closeRoomLive() async {
                   child: Row(children: [const Icon(Icons.people_alt_rounded, color: Colors.white, size: 22), const SizedBox(width: 5), Text('$onlineCount', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900))]))),
             ])),
             const SizedBox(height: 20),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: GridView.builder(
-              shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), itemCount: 15,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 5, crossAxisSpacing: 5, mainAxisSpacing: 14, childAspectRatio: .76),
-              itemBuilder: (context, index) {
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Column(
+              mainAxisSize: MainAxisSize.min, children: [
+              for (final row in _layoutRows(_layoutCount)) Padding(
+                padding: const EdgeInsets.only(bottom: 14), child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center, children: [
+                  for (final number in row) Expanded(child: number == 0 ? const SizedBox.shrink() : Builder(builder: (context) {
+                final index = number - 1;
                 final seat = _micSeats[index];
                 final occupantUid = (seat['user_uid'] ?? '').toString();
                 final occupied = occupantUid.isNotEmpty && seat['empty'] != true;
@@ -2792,7 +2865,9 @@ Future<void> _closeRoomLive() async {
                     style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900),
                   ),
                 ]);
-              },
+              })),
+                ])),
+              ],
             )),
             Expanded(child: SingleChildScrollView(
               controller: _roomContentScroll,
