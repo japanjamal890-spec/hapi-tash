@@ -1389,7 +1389,18 @@ void didChangeAppLifecycleState(AppLifecycleState state) {
     try {
       // The enter endpoint already returns full room details. Use that response
       // directly instead of making a second serial details request.
-      final result = await FriendApi.enterRoom(widget.roomId);
+      Map<String, dynamic> result;
+      try {
+        result = await _roomControlHttp(widget.roomId, 'enter', {}, path: '/rooms/enter');
+      } on _RoomCodeRequired {
+        if (!mounted || _roomClosing) return;
+        final code = await _askRoomCode(context);
+        if (code == null) {
+          if (mounted) Navigator.of(context).pop();
+          return;
+        }
+        result = await _roomControlHttp(widget.roomId, 'enter', {'code': code}, path: '/rooms/enter');
+      }
       if (_roomClosing) {
         await _exitRoomQuietly();
         return;
@@ -1407,8 +1418,10 @@ void didChangeAppLifecycleState(AppLifecycleState state) {
         unawaited(_loadRoomChat());
       }
     } catch (_) {
-      // If presence entry fails, still fetch the room so it remains accessible.
-      if (!_roomClosing && mounted) await _load();
+      if (!_roomClosing && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Room entry denied or unavailable.')));
+        Navigator.of(context).pop();
+      }
     }
     if (mounted && !_roomClosing) unawaited(_loadMyProfile());
   }
@@ -1561,6 +1574,10 @@ Future<void> _closeRoomLive() async {
         .map((item) => _normalizeVisitor(Map<String, dynamic>.from(item)))
         .toList();
     snapshot['visitors'] = visitors;
+    final myUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    bool hasMySeat(dynamic seats) => seats is List && seats.whereType<Map>().any(
+        (s) => s['user_uid'] == myUid && s['empty'] != true && !_seatIsMuted(s));
+    final micChanged = hasMySeat(_room?['mic_seats']) != hasMySeat(snapshot['mic_seats']);
     final currentVisitorIds = visitors
         .map(_visitorIdentity)
         .where((uid) => uid.isNotEmpty)
@@ -1591,6 +1608,7 @@ Future<void> _closeRoomLive() async {
         _localSpeaking = false;
       }
     });
+    if (micChanged && _zegoAudioEnabled) unawaited(_syncZegoMic());
     // Warm every online avatar immediately so the DP row beside the count
     // does not wait for a later rebuild or a second refresh.
     for (final visitor in visitors) {
@@ -1690,7 +1708,7 @@ Future<void> _closeRoomLive() async {
   _refreshingPresence = true;
 
   try {
-    await FriendApi.heartbeatRoom(widget.roomId);
+    await _roomControlHttp(widget.roomId, 'heartbeat', {}, path: '/rooms/heartbeat');
 
     if (_liveSocket?.readyState != WebSocket.open) {
       await _refreshRoomPresence();
@@ -1735,7 +1753,7 @@ Future<void> _closeRoomLive() async {
       if (item['user_uid']?.toString() == uid) {
         final owner = item['is_owner'];
         return owner == true || owner == 1 ||
-            item['is_deputy'] == 'deputy' || item['is_incharge'] == 'incharge';
+            ((_room?['my_permissions'] as List?) ?? const []).contains('invite_mic');
       }
     }
     return false;
@@ -2434,6 +2452,8 @@ Future<void> _closeRoomLive() async {
         builder: (_) => _RoomMembersPage(
           members: _visitors,
           onMemberTap: widget.onMemberTap,
+          onControls: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+            _RoomControlPage(roomId: widget.roomId, members: [..._crewMembers, ..._visitors.where((v) => !_crewMembers.any((c) => c['user_uid'] == v['user_uid']))], permissions: _room?['my_permissions'] as List? ?? const []))),
         ),
       ),
     );
@@ -3474,12 +3494,13 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
 class _RoomMembersPage extends StatelessWidget {
   final List<Map<String, dynamic>> members;
   final ValueChanged<Map<String, dynamic>>? onMemberTap;
-  const _RoomMembersPage({required this.members, this.onMemberTap});
+  final VoidCallback? onControls;
+  const _RoomMembersPage({required this.members, this.onMemberTap, this.onControls});
 
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xFF080D48),
-    appBar: AppBar(backgroundColor: const Color(0xFF080D48), foregroundColor: Colors.white, title: const Text('In Room Now')),
+    appBar: AppBar(backgroundColor: const Color(0xFF080D48), foregroundColor: Colors.white, title: const Text('In Room Now'), actions: [if (onControls != null) IconButton(tooltip: 'Crew Sitting', icon: const Icon(Icons.groups_rounded), onPressed: onControls)]),
     body: ListView.builder(
       itemCount: members.length,
       padding: const EdgeInsets.all(12),
@@ -4439,3 +4460,219 @@ class _RoomCropShadePainter extends CustomPainter {
 
 
  
+
+
+class _RoomCodeRequired implements Exception {}
+
+Future<Map<String, dynamic>> _roomControlHttp(String roomId, String operation,
+    Map<String, dynamic> extra, {String path = '/rooms/moderation'}) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) throw Exception('Please sign in again.');
+  final token = await user.getIdToken();
+  final response = await http.post(
+    Uri.https('hapi-tash-api.hamzajarar67.workers.dev', path),
+    headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+    body: jsonEncode({'roomId': roomId, 'operation': operation, ...extra}),
+  ).timeout(const Duration(seconds: 12));
+  final data = jsonDecode(response.body);
+  if (data is! Map) throw Exception('Invalid server response');
+  if (data['codeRequired'] == true) throw _RoomCodeRequired();
+  if (response.statusCode < 200 || response.statusCode >= 300) {
+    throw Exception(data['error'] ?? 'Request failed');
+  }
+  return Map<String, dynamic>.from(data);
+}
+
+Future<String?> _askRoomCode(BuildContext context) async {
+  String code = '';
+  return showDialog<String>(context: context, builder: (ctx) => StatefulBuilder(
+    builder: (ctx, refresh) => AlertDialog(
+      title: const Text('Room Lock'),
+      content: TextField(
+        keyboardType: TextInputType.number, maxLength: 6, autofocus: true,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        onChanged: (v) => refresh(() => code = v),
+        decoration: const InputDecoration(labelText: 'Enter 6 digit room code'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        TextButton(onPressed: code.length == 6 ? () => Navigator.pop(ctx, code) : null,
+          child: const Text('Continue')),
+      ],
+    ),
+  ));
+}
+
+class _RoomControlPage extends StatefulWidget {
+  final String roomId;
+  final List<Map<String, dynamic>> members;
+  final List permissions;
+  const _RoomControlPage({required this.roomId, required this.members, required this.permissions});
+  @override
+  State<_RoomControlPage> createState() => _RoomControlPageState();
+}
+
+class _RoomControlPageState extends State<_RoomControlPage> {
+  static const labels = <String, String>{
+    'give_mic': 'Give Mic', 'remove_mic': 'Remove Mic', 'mute_mic': 'Mute Mic',
+    'invite_mic': 'Invite to Mic', 'kick': 'Kick from Room', 'ban': 'Band User',
+    'unban': 'Unband User', 'room_lock': 'Room Lock', 'view_records': 'View Room Record',
+    'invite_crew': 'Invite Crew',
+  };
+  bool busy = false;
+  bool locked = false;
+  String role = 'deputy';
+  final Map<String, bool> values = {};
+  List<Map<String, dynamic>> records = [];
+  String? section;
+  bool get leader => widget.permissions.contains('give_mic') &&
+      widget.members.any((m) => (m['is_me'] == 1 || m['is_me'] == true) &&
+          (m['is_owner'] == 1 || m['is_owner'] == true));
+  bool can(String p) => leader || widget.permissions.contains(p);
+  Future<Map<String, dynamic>> call(String op, [Map<String, dynamic> extra = const {}]) =>
+      _roomControlHttp(widget.roomId, op, extra);
+  void notice(Object e) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+  }
+  @override
+  void initState() { super.initState(); }
+  Future<void> open(String name) async {
+    if (busy) return;
+    if (name == 'Room Lock') {
+      try {
+        final r = await call('lock_status');
+        if (!mounted) return;
+        final isLocked = r['locked'] == true;
+        final choice = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+          title: const Text('Room Lock'),
+          content: Text(isLocked ? 'Room is locked. Unlock it?' : 'Set a 6 digit code to lock the room.'),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(isLocked ? 'Unlock' : 'Lock'))],
+        ));
+        if (choice != true || !mounted) return;
+        String? code;
+        if (!isLocked) { code = await _askRoomCode(context); if (code == null) return; }
+        await call('lock', {'enabled': !isLocked, if (code != null) 'code': code});
+        if (mounted) setState(() => locked = !isLocked);
+        notice(isLocked ? 'Room unlocked' : 'Room locked');
+      } catch (e) { notice(e); }
+      return;
+    }
+    setState(() { busy = true; section = name; });
+    try {
+      if (name == 'Leader Permission') {
+        final r = await call('permissions');
+        values.clear();
+        for (final item in (r['permissions'] as List? ?? []).whereType<Map>()) {
+          values['${item['role']}:${item['permission']}'] = item['enabled'] == 1;
+        }
+      } else {
+        final r = await call('records');
+        records = (r['records'] as List? ?? []).whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (e) { notice(e); if (mounted) setState(() => section = null); }
+    finally { if (mounted) setState(() => busy = false); }
+  }
+  Future<void> toggle(String key, bool value) async {
+    if (busy) return;
+    final k = '$role:$key';
+    setState(() => busy = true);
+    try {
+      await call('set_permission', {'role': role, 'permission': key, 'enabled': value});
+      if (mounted) setState(() => values[k] = value);
+    } catch (e) { notice(e); }
+    finally { if (mounted) setState(() => busy = false); }
+  }
+  Future<void> restore(Map<String, dynamic> r, String action) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      await call('action', {'action': action, 'userUid': r['target_uid']});
+      final result = await call('records');
+      if (mounted) setState(() => records = (result['records'] as List? ?? []).whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e)).toList());
+    } catch (e) { notice(e); }
+    finally { if (mounted) setState(() => busy = false); }
+  }
+  @override
+  Widget build(BuildContext context) {
+    final s = section;
+    return WillPopScope(onWillPop: () async {
+      if (s != null) { setState(() => section = null); return false; }
+      return true;
+    }, child: Scaffold(
+      backgroundColor: const Color(0xFF080D48),
+      appBar: AppBar(backgroundColor: const Color(0xFF080D48), foregroundColor: Colors.white,
+        title: Text(s ?? 'Crew Sitting'),
+        leading: BackButton(onPressed: () { if (s != null) { setState(() => section = null); } else { Navigator.pop(context); } })),
+      body: busy ? const Center(child: CircularProgressIndicator()) : s == null
+        ? ListView(children: [
+            if (leader) ListTile(textColor: Colors.white, leading: const Icon(Icons.shield, color: Colors.amber),
+              title: const Text('Leader Permission'), onTap: () => open('Leader Permission')),
+            if (can('view_records')) ListTile(textColor: Colors.white, title: const Text('Room Record'), onTap: () => open('Room Record')),
+            if (can('kick')) ListTile(textColor: Colors.white, title: const Text('Kick from Room Record'), onTap: () => open('Kick from Room Record')),
+            if (can('ban') || can('unban')) ListTile(textColor: Colors.white, title: const Text('Band / Unband'), onTap: () => open('Band / Unband')),
+            if (can('room_lock')) ListTile(textColor: Colors.white, leading: const Icon(Icons.lock, color: Colors.amber),
+              title: const Text('Room Lock'), onTap: () => open('Room Lock')),
+            const Divider(),
+            for (final m in widget.members)
+              ListTile(textColor: Colors.white, leading: _MemberAvatar(member: m, radius: 22),
+                title: Text((m['name'] ?? 'Member').toString()),
+                subtitle: Text(m['is_owner'] == 1 || m['is_owner'] == true ? 'Leader' :
+                  m['is_deputy'] == 'deputy' ? 'Deputy' : m['is_incharge'] == 'incharge' ? 'Incharge' : 'Crew'),
+                onTap: () => memberActions(m)),
+          ])
+        : s == 'Leader Permission' ? Column(children: [
+            Wrap(children: [for (final r in ['deputy','incharge','crew'])
+              ChoiceChip(label: Text(r == 'crew' ? 'Crew' : r == 'deputy' ? 'Deputy' : 'Incharge'),
+                selected: role == r, onSelected: (_) => setState(() => role = r))]),
+            Expanded(child: ListView(children: [
+              for (final e in labels.entries)
+                SwitchListTile(title: Text(e.value, style: const TextStyle(color: Colors.white)),
+                  value: values['$role:${e.key}'] ?? false,
+                  activeColor: Colors.green, inactiveThumbColor: Colors.red,
+                  onChanged: (v) => toggle(e.key, v)),
+            ])),
+          ])
+        : ListView(children: [
+            if (s == 'Kick from Room Record' || s == 'Band / Unband')
+              Padding(padding: const EdgeInsets.all(12), child: Text(s == 'Kick from Room Record' ? 'Kick Crew' : 'Banded Users',
+                style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold))),
+            for (final r in records)
+              if (s == 'Room Record' || (s == 'Kick from Room Record' && r['action'] == 'kick' && r['active'] == 1) ||
+                  (s == 'Band / Unband' && r['action'] == 'ban' && r['active'] == 1))
+                ListTile(textColor: Colors.white, leading: _MemberAvatar(member: r, radius: 22),
+                  title: Text((r['name'] ?? 'User').toString()),
+                  subtitle: Text('${r['action']} by ${r['actor_role']} • ${r['actor_name']}'),
+                  trailing: s == 'Kick from Room Record' && can('kick')
+                    ? TextButton(onPressed: () => restore(r, 'unkick'), child: const Text('Unkick'))
+                    : s == 'Band / Unband' && can('unban')
+                      ? TextButton(onPressed: () => restore(r, 'unban'), child: const Text('Unband')) : null),
+          ]),
+    ));
+  }
+  Future<void> memberActions(Map<String, dynamic> m) async {
+    final uid = (m['user_uid'] ?? '').toString();
+    if (uid.isEmpty || m['is_me'] == 1 || m['is_me'] == true || m['is_owner'] == 1 || m['is_owner'] == true) return;
+    final action = await showDialog<String>(context: context, builder: (ctx) => SimpleDialog(
+      title: Text((m['name'] ?? 'Member').toString()),
+      children: [
+        for (final e in {'kick':'Kick from Room','ban':'Band User','remove_mic':'Remove Mic','mute_mic':'Mute Mic','give_mic':'Give Mic'}.entries)
+          if (can(e.key)) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, e.key), child: Text(e.value)),
+      ],
+    ));
+    if (action == null || !mounted) return;
+    int? seat;
+    if (action == 'give_mic') {
+      seat = await showDialog<int>(context: context, builder: (ctx) => SimpleDialog(
+        title: const Text('Choose mic seat'),
+        children: [for (var i = 1; i <= 15; i++)
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, i), child: Text('Mic $i'))],
+      ));
+      if (seat == null || !mounted) return;
+    }
+    try { await call('action', {'action': action, 'userUid': uid, if (seat != null) 'seatNo': seat}); notice('Action saved'); }
+    catch (e) { notice(e); }
+  }
+}
