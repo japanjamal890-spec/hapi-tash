@@ -1576,7 +1576,7 @@ Future<void> _closeRoomLive() async {
     snapshot['visitors'] = visitors;
     final myUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     bool hasMySeat(dynamic seats) => seats is List && seats.whereType<Map>().any(
-        (s) => s['user_uid'] == myUid && s['empty'] != true && !_seatIsMuted(s));
+        (s) => s['user_uid'] == myUid && s['empty'] != true && !_seatIsMuted(Map<String, dynamic>.from(s)));
     final micChanged = hasMySeat(_room?['mic_seats']) != hasMySeat(snapshot['mic_seats']);
     final currentVisitorIds = visitors
         .map(_visitorIdentity)
@@ -4590,17 +4590,18 @@ class _RoomControlPageState extends State<_RoomControlPage> {
     try {
       await call('action', {'action': action, 'userUid': r['target_uid']});
       final result = await call('records');
-      if (mounted) setState(() => records = (result['records'] as List? ?? []).whereType<Map>()
+      if (mounted) {
+        setState(() => records = (result['records'] as List? ?? []).whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e)).toList());
+      }
     } catch (e) { notice(e); }
     finally { if (mounted) setState(() => busy = false); }
   }
   @override
   Widget build(BuildContext context) {
     final s = section;
-    return WillPopScope(onWillPop: () async {
-      if (s != null) { setState(() => section = null); return false; }
-      return true;
+    return PopScope(canPop: s == null, onPopInvokedWithResult: (didPop, result) {
+      if (!didPop && s != null) { setState(() => section = null); }
     }, child: Scaffold(
       backgroundColor: const Color(0xFF080D48),
       appBar: AppBar(backgroundColor: const Color(0xFF080D48), foregroundColor: Colors.white,
@@ -4631,7 +4632,7 @@ class _RoomControlPageState extends State<_RoomControlPage> {
               for (final e in labels.entries)
                 SwitchListTile(title: Text(e.value, style: const TextStyle(color: Colors.white)),
                   value: values['$role:${e.key}'] ?? false,
-                  activeColor: Colors.green, inactiveThumbColor: Colors.red,
+                  activeThumbColor: Colors.green, inactiveThumbColor: Colors.red,
                   onChanged: (v) => toggle(e.key, v)),
             ])),
           ])
