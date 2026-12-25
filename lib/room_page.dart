@@ -1807,10 +1807,14 @@ Future<void> _closeRoomLive() async {
         ],
       ),
     );
-    if (selected == null || !mounted || _roomClosing) return;
+        if (selected == null || !mounted || _roomClosing) {
+      return;
+    }
+
     try {
       await _micInviteRequest('send', {
-        'userUid': selected['user_uid'], 'seatNo': seatNo,
+        'userUid': selected['user_uid'],
+        'seatNo': seatNo,
       });
       _inviteNotice('Mic invitation sent.');
     } catch (e) {
@@ -1819,44 +1823,79 @@ Future<void> _closeRoomLive() async {
   }
 
   Future<void> _pollMicInvites() async {
-    if (!mounted || _roomClosing || _micInvitePolling || _micInviteDialogOpen ||
-        ModalRoute.of(context)?.isCurrent != true) return;
+    if (!mounted ||
+        _roomClosing ||
+        _micInvitePolling ||
+        _micInviteDialogOpen ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+
     _micInvitePolling = true;
+
     try {
       final data = await _micInviteRequest('poll');
-      if (!mounted || _roomClosing || ModalRoute.of(context)?.isCurrent != true) return;
+
+      if (!mounted ||
+          _roomClosing ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+
       final results = data['results'];
+
       if (results is List) {
         for (final item in results.whereType<Map>()) {
           final status = item['status']?.toString();
           final name = (item['receiver_name'] ?? 'User').toString();
+
           if (status == 'ignored') {
-  _inviteNotice('$name ignored your mic invitation.');
-}
-if (status == 'accepted') {
-  _inviteNotice('$name accepted your mic invitation.');
-}
-if (status == 'expired') {
-  _inviteNotice('Mic invitation for $name expired.');
-}
-          await _micInviteRequest('ack', {'inviteId': item['id']});
+            _inviteNotice('$name ignored your mic invitation.');
+          }
+
+          if (status == 'accepted') {
+            _inviteNotice('$name accepted your mic invitation.');
+          }
+
+          if (status == 'expired') {
+            _inviteNotice('Mic invitation for $name expired.');
+          }
+
+          await _micInviteRequest('ack', {
+            'inviteId': item['id'],
+          });
         }
       }
+
       final incoming = data['incoming'];
-      if (incoming is! List || incoming.isEmpty || !mounted || _roomClosing ||
-          ModalRoute.of(context)?.isCurrent != true) return;
+
+      if (incoming is! List ||
+          incoming.isEmpty ||
+          !mounted ||
+          _roomClosing ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+
       final invite = Map<String, dynamic>.from(incoming.first as Map);
       final role = (invite['sender_role'] ?? 'Leader').toString();
       final name = (invite['sender_name'] ?? 'User').toString();
+
       _micInviteDialogOpen = true;
+
       final action = await showDialog<String>(
         context: context,
         barrierDismissible: false,
         builder: (dialogContext) => AlertDialog(
           backgroundColor: const Color(0xFF10183B),
-          title: const Text('Mic Invitation', style: TextStyle(color: Colors.white)),
-          content: Text('$role $name invited you to take the mic.',
-              style: const TextStyle(color: Colors.white70)),
+          title: const Text(
+            'Mic Invitation',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: Text(
+            '$role $name invited you to take the mic.',
+            style: const TextStyle(color: Colors.white70),
+          ),
           actions: [
             for (final choice in ['Ignore', 'Invite'])
               ElevatedButton(
@@ -1864,14 +1903,23 @@ if (status == 'expired') {
                   backgroundColor: const Color(0xFF0878F9),
                   foregroundColor: Colors.white,
                 ),
-                onPressed: () => Navigator.pop(dialogContext, choice.toLowerCase()),
+                onPressed: () =>
+                    Navigator.pop(dialogContext, choice.toLowerCase()),
                 child: Text(choice),
               ),
           ],
         ),
       );
-      if (action == null || !mounted || _roomClosing) return;
-      await _micInviteRequest('respond', {'inviteId': invite['id'], 'action': action});
+
+      if (action == null || !mounted || _roomClosing) {
+        return;
+      }
+
+      await _micInviteRequest('respond', {
+        'inviteId': invite['id'],
+        'action': action,
+      });
+
       if (action == 'invite' && mounted && !_roomClosing) {
         await _refreshRoomPresence();
         unawaited(_syncZegoMic());
