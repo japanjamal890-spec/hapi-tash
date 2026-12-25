@@ -1820,31 +1820,37 @@ Future<void> _closeRoomLive() async {
 
   Future<void> _pollMicInvites() async {
     if (!mounted || _roomClosing || _micInvitePolling || _micInviteDialogOpen ||
-        ModalRoute.of(context)?.isCurrent != true) return;
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     _micInvitePolling = true;
     try {
       final data = await _micInviteRequest('poll');
-      if (!mounted || _roomClosing || ModalRoute.of(context)?.isCurrent != true) return;
+      if (!mounted || _roomClosing || ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
       final results = data['results'];
       if (results is List) {
         for (final item in results.whereType<Map>()) {
           final status = item['status']?.toString();
           final name = (item['receiver_name'] ?? 'User').toString();
           if (status == 'ignored') {
-  _inviteNotice('$name ignored your mic invitation.');
-}
-if (status == 'accepted') {
-  _inviteNotice('$name accepted your mic invitation.');
-}
-if (status == 'expired') {
-  _inviteNotice('Mic invitation for $name expired.');
-}
+            _inviteNotice('$name ignored your mic invitation.');
+          }
+          if (status == 'accepted') {
+            _inviteNotice('$name accepted your mic invitation.');
+          }
+          if (status == 'expired') {
+            _inviteNotice('Mic invitation for $name expired.');
+          }
           await _micInviteRequest('ack', {'inviteId': item['id']});
         }
       }
       final incoming = data['incoming'];
       if (incoming is! List || incoming.isEmpty || !mounted || _roomClosing ||
-          ModalRoute.of(context)?.isCurrent != true) return;
+          ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
       final invite = Map<String, dynamic>.from(incoming.first as Map);
       final role = (invite['sender_role'] ?? 'Leader').toString();
       final name = (invite['sender_name'] ?? 'User').toString();
@@ -1870,7 +1876,9 @@ if (status == 'expired') {
           ],
         ),
       );
-      if (action == null || !mounted || _roomClosing) return;
+      if (action == null || !mounted || _roomClosing) {
+        return;
+      }
       await _micInviteRequest('respond', {'inviteId': invite['id'], 'action': action});
       if (action == 'invite' && mounted && !_roomClosing) {
         await _refreshRoomPresence();
@@ -1878,7 +1886,9 @@ if (status == 'expired') {
       }
     } catch (e) {
       // Polling may start before room presence is established.
-      if (_micInviteDialogOpen) _inviteNotice(e.toString().replaceFirst('Exception: ', ''));
+      if (_micInviteDialogOpen) {
+        _inviteNotice(e.toString().replaceFirst('Exception: ', ''));
+      }
     } finally {
       _micInviteDialogOpen = false;
       _micInvitePolling = false;
