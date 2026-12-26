@@ -971,10 +971,10 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   final Map<String, Timer> _reactionTimers = {};
 
   void _showRoomReaction(String uid, int reaction) {
-    if (!mounted || _roomClosing || uid.isEmpty || reaction < 0 || reaction > 14) return;
+    if (!mounted || _roomClosing || uid.isEmpty || reaction < 0 || reaction > 15) return;
     _reactionTimers.remove(uid)?.cancel();
     setState(() => _roomReactions[uid] = reaction);
-    _reactionTimers[uid] = Timer(const Duration(seconds: 4), () {
+    _reactionTimers[uid] = Timer(const Duration(seconds: 3), () {
       _reactionTimers.remove(uid);
       if (mounted && !_roomClosing) setState(() => _roomReactions.remove(uid));
     });
@@ -2911,10 +2911,10 @@ void _showSettings() {
                           ),
                         ),
                         if (occupied && _roomReactions.containsKey(occupantUid))
-                          Positioned(top: -20, right: -10,
+                          Positioned.fill(
                             child: IgnorePointer(child: _AnimatedRoomReaction(
                               key: ValueKey('$occupantUid:${_roomReactions[occupantUid]}'),
-                              index: _roomReactions[occupantUid]!, size: 42,
+                              index: _roomReactions[occupantUid]!, size: 70,
                             ))),
                       ],
                     ),
@@ -3998,8 +3998,8 @@ class _RoomComposerState extends State<_RoomComposer> with WidgetsBindingObserve
                     const Text('Reactions', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
                     Expanded(child: GridView.builder(
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 5),
-                      itemCount: 15,
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4),
+                      itemCount: 16,
                       itemBuilder: (context, index) => IconButton(
                         tooltip: _reactionNames[index],
                         onPressed: () => widget.onReaction(index),
@@ -4971,36 +4971,39 @@ class _RoomControlPageState extends State<_RoomControlPage> {
   }
 }
 
-const _reactionNames = <String>['Kiss', 'Angry', 'Attitude', 'Love', 'Laugh', 'Happy', 'Sad', 'Surprised', 'Clap', 'Fire', 'Cool', 'Cry', 'Wink', 'Heart eyes', 'Wow'];
-const _reactionGlyphs = <String>['😘', '😡', '😎', '❤️', '😂', '😊', '😢', '😮', '👏', '🔥', '😏', '😭', '😉', '😍', '🤩'];
+// Reaction IDs must match the Worker (0 through 15).
+const _reactionNames = <String>[
+  'Quiet', 'Wink', 'Pleading', 'Laugh', 'Eye roll', 'Surprised',
+  'Angry', 'Sneeze', 'Cool', 'Party', 'Cold', 'Thinking',
+  'Shush', 'Playful', 'Blush', 'Hug',
+];
 
-class _AnimatedRoomReaction extends StatefulWidget {
+// Add the matching animated GIF files to assets/reactions/ and pubspec.yaml.
+// Missing assets display a neutral placeholder, not a keyboard emoji.
+class _AnimatedRoomReaction extends StatelessWidget {
   final int index;
   final double size;
   const _AnimatedRoomReaction({super.key, required this.index, required this.size});
+
   @override
-  State<_AnimatedRoomReaction> createState() => _AnimatedRoomReactionState();
-}
-class _AnimatedRoomReactionState extends State<_AnimatedRoomReaction> with SingleTickerProviderStateMixin {
-  late final AnimationController _animation;
-  @override
-  void initState() {
-    super.initState();
-    _animation = AnimationController(vsync: this, duration: const Duration(milliseconds: 750))..repeat();
-  }
-  @override
-  void dispose() { _animation.dispose(); super.dispose(); }
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(animation: _animation, builder: (context, child) {
-    final t = _animation.value * 2 * math.pi;
-    final wave = math.sin(t);
-    final kiss = widget.index == 0;
-    final angry = widget.index == 1;
-    final attitude = widget.index == 2;
-    return Transform.translate(
-      offset: Offset(kiss ? 7 * wave : angry ? 3 * math.sin(t * 3) : 0, -3 * wave.abs()),
-      child: Transform.rotate(angle: attitude ? 0.22 * wave : angry ? 0.12 * wave : 0.09 * wave,
-        child: Transform.scale(scale: 1 + 0.09 * wave, child: child)),
+  Widget build(BuildContext context) {
+    if (index < 0 || index >= _reactionNames.length) {
+      return const SizedBox.shrink();
+    }
+    return ClipOval(
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: Image.asset(
+          'assets/reactions/cat_$index.gif',
+          fit: BoxFit.cover,
+          gaplessPlayback: false,
+          errorBuilder: (context, error, stackTrace) => const ColoredBox(
+            color: Color(0xFF173653),
+            child: Center(child: Icon(Icons.pets_rounded, color: Colors.white)),
+          ),
+        ),
+      ),
     );
-  }, child: Text(_reactionGlyphs[widget.index], style: TextStyle(fontSize: widget.size, height: 1.1)));
+  }
 }
