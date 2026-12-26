@@ -2574,15 +2574,28 @@ Future<void> _closeRoomLive() async {
       ),
     );
   }
+// ignore: unused_element
+void _showSettings() {
+  final permissions = _room?['my_permissions'] as List? ?? const [];
 
-  void _showSettings() {
-    final permissions = _room?['my_permissions'] as List? ?? const [];
-    Navigator.push(context, MaterialPageRoute(builder: (_) => _RoomControlPage(
-      roomId: widget.roomId,
-      members: [..._crewMembers, ..._visitors.where((v) => !_crewMembers.any((c) => c['user_uid'] == v['user_uid']))],
-      permissions: permissions,
-    )));
-  }
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => _RoomControlPage(
+        roomId: widget.roomId,
+        members: [
+          ..._crewMembers,
+          ..._visitors.where(
+            (v) => !_crewMembers.any(
+              (c) => c['user_uid'] == v['user_uid'],
+            ),
+          ),
+        ],
+        permissions: permissions,
+      ),
+    ),
+  );
+}
 
   bool get _canChangeMicLayout {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
