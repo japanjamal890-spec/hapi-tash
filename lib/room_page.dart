@@ -2307,14 +2307,6 @@ Future<void> _closeRoomLive() async {
             onTap: () => Navigator.pop(dialogContext, 'keep'),
           ),
           const SizedBox(height: 28),
-          if (_canChangeMicLayout) ...[
-            _RoomPowerOption(
-              icon: Icons.tune_rounded,
-              label: 'Sitting',
-              onTap: () => Navigator.pop(dialogContext, 'sitting'),
-            ),
-            const SizedBox(height: 28),
-          ],
           _RoomPowerOption(
             icon: Icons.power_settings_new_rounded,
             label: 'EXIT',
@@ -2326,8 +2318,6 @@ Future<void> _closeRoomLive() async {
     if (!mounted || action == null) return;
     if (action == 'exit') {
       Navigator.of(context).pop();
-    } else if (action == 'sitting') {
-      await _showMicLayout();
     } else if (action == 'keep') {
       await _keepRoomAndBrowse();
     }
@@ -2803,7 +2793,7 @@ Future<void> _closeRoomLive() async {
                   ]),
                 )),
                 _HeaderAction(icon: Icons.reply_rounded, flipHorizontal: true, onTap: _shareRoom),
-                _HeaderAction(icon: Icons.settings, onTap: _showSettings),
+                if (_canChangeMicLayout) _HeaderAction(icon: Icons.event_seat_rounded, onTap: _showMicLayout),
                 _HeaderAction(icon: Icons.power_settings_new_rounded, onTap: _showPowerOptions),
               ]),
             ),
