@@ -3849,13 +3849,27 @@ class _RoomComposer extends StatefulWidget {
   State<_RoomComposer> createState() => _RoomComposerState();
 }
 
-class _RoomComposerState extends State<_RoomComposer> {
+class _RoomComposerState extends State<_RoomComposer> with WidgetsBindingObserver {
+  bool _keyboardWasOpen = false;
   bool _emojiOpen = false;
   bool _editing = false;
   @override
   void initState() {
     super.initState();
     widget.focusNode.addListener(_focusChanged);
+    WidgetsBinding.instance.addObserver(this);
+  }
+  @override
+  void didChangeMetrics() {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return;
+    final open = views.first.viewInsets.bottom > 0;
+    if (_keyboardWasOpen && !open && widget.focusNode.hasFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.focusNode.hasFocus) widget.focusNode.unfocus();
+      });
+    }
+    _keyboardWasOpen = open;
   }
   void _focusChanged() {
     if (!mounted) return;
@@ -3875,6 +3889,7 @@ class _RoomComposerState extends State<_RoomComposer> {
   }
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.focusNode.removeListener(_focusChanged);
     super.dispose();
   }
@@ -3973,7 +3988,7 @@ class _RoomComposerState extends State<_RoomComposer> {
 
             if (_emojiOpen && widget.seated && !_editing)
               SizedBox(
-                height: MediaQuery.of(context).size.height * 0.42,
+                height: MediaQuery.of(context).size.height * 0.48,
                 child: Container(
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.all(12),
@@ -3995,91 +4010,66 @@ class _RoomComposerState extends State<_RoomComposer> {
                 ),
               ),
 
-            // MESSAGE BAR WITH MIC, SPEAKER, EMOJI, GIFT AND SEND
-            Container(
-              decoration: BoxDecoration(
-                color: const Color(0xB0101655),
-                border: Border.all(color: const Color(0xFF2588C9)),
-                borderRadius: BorderRadius.circular(28),
-              ),
-              constraints: const BoxConstraints(
-                minHeight: 48,
-                maxHeight: 116,
-              ),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 7,
-                vertical: 4,
-              ),
-
-              child: Row(
-                children: [
-                  if (!_editing && !_emojiOpen && widget.seated)
-                    _ComposerIcon(icon: widget.micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
-                      color: const Color(0xFF35E8F0), label: 'Mic', onTap: widget.onAction),
-                  if (!_editing && !_emojiOpen)
-                    _ComposerIcon(icon: Icons.volume_up_rounded, color: Colors.white,
-                      label: 'Speaker', onTap: widget.onAction),
-                  Expanded(
-                    child: TextField(
-                      controller: widget.controller,
-                      focusNode: widget.focusNode,
-                      minLines: 1,
-                      maxLines: 4,
-                      maxLength: 500,
-                      buildCounter: (
-                        context, {
-                        required currentLength,
-                        required isFocused,
-                                                  maxLength,
-                      }) => null,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => widget.onSend(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      cursorColor: const Color(0xFF35C9E8),
-                      decoration: const InputDecoration(
-                        filled: false,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        hintText: 'Message...',
-                        hintStyle: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 13,
-                        ),
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 8,
-                        ),
-                      ),
-                    ),
+            // The message field has its own border; controls are separate.
+            Row(
+              children: [
+                if (!_editing && !_emojiOpen && widget.seated)
+                  _ComposerIcon(
+                    icon: widget.micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+                    color: const Color(0xFF35E8F0), label: 'Mic', onTap: widget.onAction,
                   ),
-
-                  IconButton(
-                    onPressed: widget.onSend,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 34,
-                      minHeight: 38,
+                if (!_editing && !_emojiOpen)
+                  _ComposerIcon(icon: Icons.volume_up_rounded, color: Colors.white,
+                    label: 'Speaker', onTap: widget.onAction),
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xB0101655),
+                      border: Border.all(color: const Color(0xFF2588C9)),
+                      borderRadius: BorderRadius.circular(28),
                     ),
-                    icon: const Icon(
-                      Icons.send_rounded,
-                      color: Color(0xFF35C9E8),
-                      size: 22,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(children: [
+                      Expanded(child: TextField(
+                        controller: widget.controller,
+                        focusNode: widget.focusNode,
+                        minLines: 1, maxLines: 4, maxLength: 500,
+                        buildCounter: (context, {required currentLength, required isFocused, maxLength}) => null,
+                        textInputAction: TextInputAction.send,
+                        onTap: () {
+                          if (_emojiOpen) setState(() => _emojiOpen = false);
+                        },
+                        onTapOutside: (_) => widget.focusNode.unfocus(),
+                        onSubmitted: (_) {
+                          widget.focusNode.unfocus();
+                          widget.onSend();
+                        },
+                        style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+                        cursorColor: const Color(0xFF35C9E8),
+                        decoration: const InputDecoration(
+                          border: InputBorder.none, enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none, filled: false,
+                          hintText: 'Message...',
+                          hintStyle: TextStyle(color: Colors.white70, fontSize: 14),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                        ),
+                      )),
+                      IconButton(
+                        tooltip: 'Send',
+                        onPressed: () { widget.focusNode.unfocus(); widget.onSend(); },
+                        icon: const Icon(Icons.send_rounded, color: Color(0xFF35C9E8), size: 26),
+                      ),
+                    ]),
                   ),
-                  if (!_editing && widget.seated)
-                    _ComposerIcon(icon: Icons.favorite_rounded, color: const Color(0xFFFF73AD),
-                      label: 'Emoji', onTap: (_) => setState(() => _emojiOpen = !_emojiOpen)),
-                  if (!_editing && !_emojiOpen)
-                    _ComposerIcon(icon: Icons.card_giftcard_rounded, color: Colors.white,
-                      label: 'Gift', onTap: widget.onAction),
-                ],
-              ),
-                       ),
+                ),
+                if (!_editing && widget.seated)
+                  _ComposerIcon(icon: Icons.favorite_rounded, color: const Color(0xFFFF73AD),
+                    label: 'Emoji', onTap: (_) => setState(() => _emojiOpen = !_emojiOpen)),
+                if (!_editing && !_emojiOpen)
+                  _ComposerIcon(icon: Icons.card_giftcard_rounded, color: Colors.white,
+                    label: 'Gift', onTap: widget.onAction),
+              ],
+            ),
           ],
         ),
       ),
@@ -4238,13 +4228,24 @@ class _ComposerIcon extends StatelessWidget {
   const _ComposerIcon({required this.icon, required this.color, required this.label, required this.onTap});
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 38,
-    height: 38,
-    child: IconButton(
-      tooltip: label,
-      padding: EdgeInsets.zero,
-      onPressed: () => onTap(label),
-      icon: Icon(icon, color: color, size: 22),
+    width: 46,
+    height: 46,
+    child: Padding(
+      padding: const EdgeInsets.all(2),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: const RadialGradient(colors: [Color(0xFF364BA3), Color(0xFF10164E)]),
+          border: Border.all(color: const Color(0xFF688EFF)),
+          boxShadow: const [BoxShadow(color: Color(0x554B6EFF), blurRadius: 6)],
+        ),
+        child: IconButton(
+          tooltip: label,
+          padding: EdgeInsets.zero,
+          onPressed: () => onTap(label),
+          icon: Icon(icon, color: color, size: 26),
+        ),
+      ),
     ),
   );
 }
