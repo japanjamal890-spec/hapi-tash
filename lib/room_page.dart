@@ -2793,7 +2793,7 @@ Future<void> _closeRoomLive() async {
                   ]),
                 )),
                 _HeaderAction(icon: Icons.reply_rounded, flipHorizontal: true, onTap: _shareRoom),
-                if (_canChangeMicLayout) _HeaderAction(icon: Icons.event_seat_rounded, onTap: _showMicLayout),
+                if (_canChangeMicLayout) _HeaderAction(icon: Icons.tune_rounded, onTap: _showMicLayout),
                 _HeaderAction(icon: Icons.settings, onTap: _showSettings),
                 _HeaderAction(icon: Icons.power_settings_new_rounded, onTap: _showPowerOptions),
               ]),
