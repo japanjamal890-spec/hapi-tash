@@ -967,6 +967,39 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   }
   Map<String, dynamic>? _replyTo;
   bool _loadingChat = false;
+  final Map<String, int> _roomReactions = {};
+  final Map<String, Timer> _reactionTimers = {};
+
+  void _showRoomReaction(String uid, int reaction) {
+    if (!mounted || _roomClosing || uid.isEmpty || reaction < 0 || reaction > 14) return;
+    _reactionTimers.remove(uid)?.cancel();
+    setState(() => _roomReactions[uid] = reaction);
+    _reactionTimers[uid] = Timer(const Duration(seconds: 4), () {
+      _reactionTimers.remove(uid);
+      if (mounted && !_roomClosing) setState(() => _roomReactions.remove(uid));
+    });
+  }
+
+  Future<void> _sendRoomReaction(int reaction) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || _roomClosing) return;
+    try {
+      final token = await user.getIdToken();
+      if (token == null) throw Exception('Login required');
+      final response = await http.post(
+        Uri.https('hapi-tash-api.hamzajarar67.workers.dev', '/rooms/reaction'),
+        headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+        body: jsonEncode({'roomId': widget.roomId, 'reaction': reaction}),
+      ).timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200) throw Exception('Reaction unavailable');
+      _showRoomReaction(user.uid, reaction);
+    } catch (_) {
+      if (mounted && !_roomClosing) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reaction could not be shown. Try again.')));
+      }
+    }
+  }
+
   WebSocket? _liveSocket;
   StreamSubscription<dynamic>? _liveSubscription;
   Timer? _liveReconnectTimer;
@@ -1381,6 +1414,10 @@ void didChangeAppLifecycleState(AppLifecycleState state) {
     }
     _descriptionController.dispose();
     _chatController.dispose();
+    for (final timer in _reactionTimers.values) {
+      timer.cancel();
+    }
+    _reactionTimers.clear();
     _chatFocus.dispose();
     _roomContentScroll.dispose();
     super.dispose();
@@ -1480,6 +1517,14 @@ Future<void> _connectRoomLive() async {
           final decoded = jsonDecode(raw.toString());
           if (decoded is! Map) return;
 
+          if (decoded['type'] == 'room_reaction') {
+            final uid = decoded['uid']?.toString() ?? '';
+            final reaction = decoded['reaction'];
+            if (reaction is int && uid != (FirebaseAuth.instance.currentUser?.uid ?? '')) {
+              _showRoomReaction(uid, reaction);
+            }
+            return;
+          }
           final snapshot = decoded['snapshot'];
           if (snapshot is! Map) return;
 
@@ -2865,6 +2910,12 @@ void _showSettings() {
                             ),
                           ),
                         ),
+                        if (occupied && _roomReactions.containsKey(occupantUid))
+                          Positioned(top: -20, right: -10,
+                            child: IgnorePointer(child: _AnimatedRoomReaction(
+                              key: ValueKey('$occupantUid:${_roomReactions[occupantUid]}'),
+                              index: _roomReactions[occupantUid]!, size: 42,
+                            ))),
                       ],
                     ),
                   ),
@@ -3037,6 +3088,8 @@ builder: (context, value, child) {
             controller: _chatController, focusNode: _chatFocus, replyTo: _replyTo, onSend: _sendRoomMessage,
             onCancelReply: () => setState(() => _replyTo = null),
             micOn: myMicOn,
+            seated: myMicSeats.isNotEmpty,
+            onReaction: (index) => unawaited(_sendRoomReaction(index)),
             onAction: (label) {
               if (label == 'Message') {
                 _chatFocus.requestFocus();
@@ -3769,7 +3822,7 @@ class _MemberAvatar extends StatelessWidget {
 }
 
 
-class _RoomComposer extends StatelessWidget {
+class _RoomComposer extends StatefulWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final Map<String, dynamic>? replyTo;
@@ -3777,6 +3830,8 @@ class _RoomComposer extends StatelessWidget {
   final VoidCallback onCancelReply;
   final ValueChanged<String> onAction;
   final bool micOn;
+  final bool seated;
+  final ValueChanged<int> onReaction;
 
   const _RoomComposer({
     required this.controller,
@@ -3786,8 +3841,43 @@ class _RoomComposer extends StatelessWidget {
     required this.onCancelReply,
     required this.onAction,
     required this.micOn,
+    required this.seated,
+    required this.onReaction,
   });
 
+  @override
+  State<_RoomComposer> createState() => _RoomComposerState();
+}
+
+class _RoomComposerState extends State<_RoomComposer> {
+  bool _emojiOpen = false;
+  bool _editing = false;
+  @override
+  void initState() {
+    super.initState();
+    widget.focusNode.addListener(_focusChanged);
+  }
+  void _focusChanged() {
+    if (!mounted) return;
+    setState(() {
+      _editing = widget.focusNode.hasFocus;
+      if (_editing) _emojiOpen = false;
+    });
+  }
+  @override
+  void didUpdateWidget(covariant _RoomComposer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      oldWidget.focusNode.removeListener(_focusChanged);
+      widget.focusNode.addListener(_focusChanged);
+    }
+    if (!widget.seated) _emojiOpen = false;
+  }
+  @override
+  void dispose() {
+    widget.focusNode.removeListener(_focusChanged);
+    super.dispose();
+  }
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -3798,7 +3888,7 @@ class _RoomComposer extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (replyTo != null)
+            if (widget.replyTo != null)
               Container(
                 width: double.infinity,
                 margin: const EdgeInsets.only(bottom: 7),
@@ -3823,7 +3913,7 @@ class _RoomComposer extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            (replyTo!['sender_name'] ?? 'User').toString(),
+                            (widget.replyTo!['sender_name'] ?? 'User').toString(),
                             style: const TextStyle(
                               color: Color(0xFF35C9E8),
                               fontWeight: FontWeight.w900,
@@ -3831,7 +3921,7 @@ class _RoomComposer extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            (replyTo!['message'] ?? '').toString(),
+                            (widget.replyTo!['message'] ?? '').toString(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -3843,7 +3933,7 @@ class _RoomComposer extends StatelessWidget {
                       ),
                     ),
                     IconButton(
-                      onPressed: onCancelReply,
+                      onPressed: widget.onCancelReply,
                       icon: const Icon(
                         Icons.close_rounded,
                         color: Colors.white70,
@@ -3855,7 +3945,7 @@ class _RoomComposer extends StatelessWidget {
               ),
 
             // MUSIC, MORE AND MESSAGE - VERTICAL CONTROLS
-            Row(
+            if (!_editing && !_emojiOpen) Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 Column(
@@ -3865,13 +3955,13 @@ class _RoomComposer extends StatelessWidget {
                       icon: Icons.music_note_rounded,
                       color: Colors.white,
                       label: 'Music',
-                      onTap: onAction,
+                      onTap: widget.onAction,
                     ),
                     _ComposerIcon(
                       icon: Icons.more_horiz_rounded,
                       color: Colors.white,
                       label: 'More',
-                      onTap: onAction,
+                      onTap: widget.onAction,
                     ),
                     const RoomNotificationsButton(),
                   ],
@@ -3880,6 +3970,30 @@ class _RoomComposer extends StatelessWidget {
             ),
 
             const SizedBox(height: 5),
+
+            if (_emojiOpen && widget.seated && !_editing)
+              SizedBox(
+                height: MediaQuery.of(context).size.height * 0.42,
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: const Color(0xFF10164E),
+                    borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xFF458BFF))),
+                  child: Column(children: [
+                    const Text('Reactions', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    Expanded(child: GridView.builder(
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 5),
+                      itemCount: 15,
+                      itemBuilder: (context, index) => IconButton(
+                        tooltip: _reactionNames[index],
+                        onPressed: () => widget.onReaction(index),
+                        icon: _AnimatedRoomReaction(index: index, size: 38),
+                      ),
+                    )),
+                  ]),
+                ),
+              ),
 
             // MESSAGE BAR WITH MIC, SPEAKER, EMOJI, GIFT AND SEND
             Container(
@@ -3899,10 +4013,16 @@ class _RoomComposer extends StatelessWidget {
 
               child: Row(
                 children: [
+                  if (!_editing && !_emojiOpen && widget.seated)
+                    _ComposerIcon(icon: widget.micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+                      color: const Color(0xFF35E8F0), label: 'Mic', onTap: widget.onAction),
+                  if (!_editing && !_emojiOpen)
+                    _ComposerIcon(icon: Icons.volume_up_rounded, color: Colors.white,
+                      label: 'Speaker', onTap: widget.onAction),
                   Expanded(
                     child: TextField(
-                      controller: controller,
-                      focusNode: focusNode,
+                      controller: widget.controller,
+                      focusNode: widget.focusNode,
                       minLines: 1,
                       maxLines: 4,
                       maxLength: 500,
@@ -3913,7 +4033,7 @@ class _RoomComposer extends StatelessWidget {
                                                   maxLength,
                       }) => null,
                       textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => onSend(),
+                      onSubmitted: (_) => widget.onSend(),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 14,
@@ -3938,32 +4058,8 @@ class _RoomComposer extends StatelessWidget {
                     ),
                   ),
 
-                  _ComposerIcon(
-                    icon: micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
-                    color: micOn ? const Color(0xFF35E8F0) : Colors.white,
-                    label: 'Mic',
-                    onTap: onAction,
-                  ),
-                  _ComposerIcon(
-                    icon: Icons.volume_up_rounded,
-                    color: Colors.white,
-                    label: 'Speaker',
-                    onTap: onAction,
-                  ),
-                  _ComposerIcon(
-                    icon: Icons.emoji_emotions_rounded,
-                    color: Colors.white,
-                    label: 'Emoji',
-                    onTap: onAction,
-                  ),
-                  _ComposerIcon(
-                    icon: Icons.card_giftcard_rounded,
-                    color: Colors.white,
-                    label: 'Gift',
-                    onTap: onAction,
-                  ),
                   IconButton(
-                    onPressed: onSend,
+                    onPressed: widget.onSend,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(
                       minWidth: 34,
@@ -3975,6 +4071,12 @@ class _RoomComposer extends StatelessWidget {
                       size: 22,
                     ),
                   ),
+                  if (!_editing && widget.seated)
+                    _ComposerIcon(icon: Icons.favorite_rounded, color: const Color(0xFFFF73AD),
+                      label: 'Emoji', onTap: (_) => setState(() => _emojiOpen = !_emojiOpen)),
+                  if (!_editing && !_emojiOpen)
+                    _ComposerIcon(icon: Icons.card_giftcard_rounded, color: Colors.white,
+                      label: 'Gift', onTap: widget.onAction),
                 ],
               ),
                        ),
@@ -4866,4 +4968,38 @@ class _RoomControlPageState extends State<_RoomControlPage> {
     try { await call('action', {'action': action, 'userUid': uid, if (seat != null) 'seatNo': seat}); notice('Action saved'); }
     catch (e) { notice(e); }
   }
+}
+
+const _reactionNames = <String>['Kiss', 'Angry', 'Attitude', 'Love', 'Laugh', 'Happy', 'Sad', 'Surprised', 'Clap', 'Fire', 'Cool', 'Cry', 'Wink', 'Heart eyes', 'Wow'];
+const _reactionGlyphs = <String>['😘', '😡', '😎', '❤️', '😂', '😊', '😢', '😮', '👏', '🔥', '😏', '😭', '😉', '😍', '🤩'];
+
+class _AnimatedRoomReaction extends StatefulWidget {
+  final int index;
+  final double size;
+  const _AnimatedRoomReaction({super.key, required this.index, required this.size});
+  @override
+  State<_AnimatedRoomReaction> createState() => _AnimatedRoomReactionState();
+}
+class _AnimatedRoomReactionState extends State<_AnimatedRoomReaction> with SingleTickerProviderStateMixin {
+  late final AnimationController _animation;
+  @override
+  void initState() {
+    super.initState();
+    _animation = AnimationController(vsync: this, duration: const Duration(milliseconds: 750))..repeat();
+  }
+  @override
+  void dispose() { _animation.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(animation: _animation, builder: (context, child) {
+    final t = _animation.value * 2 * math.pi;
+    final wave = math.sin(t);
+    final kiss = widget.index == 0;
+    final angry = widget.index == 1;
+    final attitude = widget.index == 2;
+    return Transform.translate(
+      offset: Offset(kiss ? 7 * wave : angry ? 3 * math.sin(t * 3) : 0, -3 * wave.abs()),
+      child: Transform.rotate(angle: attitude ? 0.22 * wave : angry ? 0.12 * wave : 0.09 * wave,
+        child: Transform.scale(scale: 1 + 0.09 * wave, child: child)),
+    );
+  }, child: Text(_reactionGlyphs[widget.index], style: TextStyle(fontSize: widget.size, height: 1.1)));
 }
