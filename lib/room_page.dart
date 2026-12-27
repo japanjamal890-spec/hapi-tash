@@ -3144,9 +3144,18 @@ void _showSettings() {
                             height: 70,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              gradient: const RadialGradient(colors: [Color(0xFF8B8BFF), Color(0xFF252A9A), Color(0xFF10164E)]),
-                              border: Border.all(color: const Color(0xFF9AAEFF), width: 1.4),
-                              boxShadow: const [BoxShadow(color: Color(0x883A6CFF), blurRadius: 12)],
+                              gradient: const RadialGradient(
+                                center: Alignment(-.35, -.55),
+                                colors: [Color(0xFF405F87), Color(0xFF1C3455), Color(0xFF101C33)],
+                              ),
+                              border: Border.all(
+                                color: occupied ? const Color(0xFF62D5F5) : const Color(0xFF56799E),
+                                width: 2,
+                              ),
+                              boxShadow: const [
+                                BoxShadow(color: Color(0x662D8CBF), blurRadius: 9),
+                                BoxShadow(color: Color(0xAA020812), blurRadius: 5, offset: Offset(0, 3)),
+                              ],
                             ),
                             child: ClipOval(
                               child: occupied && photoUrl.isNotEmpty
@@ -4019,7 +4028,37 @@ class _RoomStarPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0x6689DFFF);
+    // A lightweight, resolution-independent room stage. No image downloads
+    // or animation timers are needed, so the room can open immediately.
+    final bounds = Offset.zero & size;
+    final backdrop = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF101D3B), Color(0xFF08142C), Color(0xFF050A19)],
+      ).createShader(bounds);
+    canvas.drawRect(bounds, backdrop);
+    final halo = Paint()
+      ..shader = RadialGradient(
+        colors: [const Color(0x663467AC), const Color(0x003467AC)],
+      ).createShader(Rect.fromCircle(
+        center: Offset(size.width * .5, size.height * .23),
+        radius: size.width * .75,
+      ));
+    canvas.drawRect(bounds, halo);
+    final stage = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = const Color(0x333B82C4);
+    for (var i = 0; i < 3; i++) {
+      final y = size.height * (.32 + i * .025);
+      final path = Path()
+        ..moveTo(0, y)
+        ..quadraticBezierTo(size.width * .5, y + size.height * .045,
+            size.width, y);
+      canvas.drawPath(path, stage);
+    }
+    final paint = Paint()..color = const Color(0x5589DFFF);
     const stars = <Offset>[
       Offset(.08, .10), Offset(.22, .18), Offset(.39, .07),
       Offset(.57, .15), Offset(.76, .08), Offset(.91, .21),
