@@ -1702,7 +1702,8 @@ Future<void> _closeRoomLive() async {
   );
 }
 
-  Future<void> _showNextJoinBanner() async {
+  // ignore: unused_element
+Future<void> _showNextJoinBanner() async {
     if (!mounted) return;
     _joinBannerTimer?.cancel();
     if (_joinBannerQueue.isEmpty) {
