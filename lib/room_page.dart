@@ -2211,25 +2211,6 @@ void _onMicSeatTap(int index) {
 }
 
 
-    // Moving from an occupied mic to another empty mic is a direct transfer.
-    final alreadyOnMic = _micSeats.any((item) =>
-        (item['user_uid'] ?? '').toString() == currentUid && item['empty'] != true);
-    if (alreadyOnMic) {
-      unawaited(_sendMicAction('take', seatNo: index + 1));
-      return;
-    }
-
-    // First-time take requires an explicit Take Mic / Cancel popup.
-    unawaited(() async {
-      final choice = await _confirmMicAction(leave: false);
-      if (!mounted || _roomClosing) return;
-      if (choice == 1) {
-        await _sendMicAction('take', seatNo: index + 1);
-      } else if (choice == 2) {
-        await _chooseMicInvite(index + 1);
-      }
-    }());
-  }
 
   Future<void> _toggleMyMic() async {
     if (_roomClosing || !mounted) return;
@@ -3152,14 +3133,28 @@ void _showSettings() {
                           ),
                         ),
                         if (occupied && _roomReactions.containsKey(occupantUid))
-                          Positioned.fill(
-                            child: IgnorePointer(child: _AnimatedRoomReaction(
-                              key: ValueKey('$occupantUid:${_roomReactions[occupantUid]}'),
-                              index: _roomReactions[occupantUid]!, size: 70,
-                            ))),
-                      ],
-                    ),
-                  ),
+  Positioned.fill(
+    child: IgnorePointer(
+      child: _AnimatedRoomReaction(
+        key: ValueKey('$occupantUid:${_roomReactions[occupantUid]}'),
+        index: _roomReactions[occupantUid]!,
+        size: 70,
+      ),
+    ),
+  ),
+
+if (occupied &&
+    (seat['is_banned'] == 1 || seat['is_banned'] == true))
+  const Positioned(
+    top: 0,
+    right: 0,
+    child: Text(
+      '🚫',
+      style: TextStyle(fontSize: 19),
+    ),
+  ),
+
+                  
                   const SizedBox(height: 4),
                   Text(
                     occupied && displayName.isNotEmpty ? displayName : '${index + 1}',
