@@ -2082,24 +2082,134 @@ Future<void> _showNextJoinBanner() async {
     return result ?? 0;
   }
 
-  void _onMicSeatTap(int index) {
-    if (_roomClosing || !mounted || index < 0 || index >= 15) return;
-    final seat = _micSeats[index];
-    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
-    final occupantUid = (seat['user_uid'] ?? '').toString();
-    final occupied = occupantUid.isNotEmpty && seat['empty'] != true;
+  
+void _onMicSeatTap(int index) {
+  if (_roomClosing || !mounted || index < 0 || index >= 15) return;
 
-    // Never allow taking another user's occupied microphone.
-    if (occupied && occupantUid != currentUid) return;
+  final seat = _micSeats[index];
+  final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+  final occupantUid = (seat['user_uid'] ?? '').toString();
+  final occupied = occupantUid.isNotEmpty && seat['empty'] != true;
 
-    if (occupied && occupantUid == currentUid) {
-      unawaited(() async {
-        if (await _confirmMicAction(leave: true) == 1 && mounted && !_roomClosing) {
-          await _sendMicAction('leave');
+  // Apni mic leave karna.
+  if (occupied && occupantUid == currentUid) {
+    unawaited(() async {
+      if (await _confirmMicAction(leave: true) == 1 &&
+          mounted &&
+          !_roomClosing) {
+        await _sendMicAction('leave');
+      }
+    }());
+    return;
+  }
+
+  // Doosre user ki occupied mic: moderator ko Remove Mic ka option.
+  if (occupied && occupantUid != currentUid) {
+    if (seat['is_owner'] == 1 || seat['is_owner'] == true) return;
+
+    unawaited(() async {
+      try {
+        final access =
+            await _roomControlHttp(widget.roomId, 'access', {});
+
+        if (!mounted || _roomClosing) return;
+
+        final perms = List<dynamic>.from(
+          access['permissions'] as List? ?? const [],
+        );
+
+        if (!perms.contains('remove_mic')) return;
+
+        final confirm = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: const Color(0xFF10183B),
+            title: Text(
+              (seat['name'] ?? 'Member').toString(),
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            content: const Text(
+              'Do you want to remove this user from the microphone?',
+              style: TextStyle(color: Colors.white70),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(color: Colors.white70),
+                ),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFFC928),
+                  foregroundColor: const Color(0xFF171020),
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text(
+                  'Remove Mic',
+                  style: TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+            ],
+          ),
+        );
+
+        if (confirm != true || !mounted || _roomClosing) return;
+
+        await _roomControlHttp(
+          widget.roomId,
+          'action',
+          {
+            'action': 'remove_mic',
+            'userUid': occupantUid,
+          },
+        );
+
+        if (mounted && !_roomClosing) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('User removed from mic')),
+          );
+          unawaited(_refreshRoomPresence());
         }
-      }());
-      return;
+      } catch (e) {
+        if (mounted && !_roomClosing) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.toString())),
+          );
+        }
+      }
+    }());
+    return;
+  }
+
+  // Empty mic par existing Take Mic behavior.
+  final alreadyOnMic = _micSeats.any(
+    (item) =>
+        (item['user_uid'] ?? '').toString() == currentUid &&
+        item['empty'] != true,
+  );
+
+  if (alreadyOnMic) {
+    unawaited(_sendMicAction('take', seatNo: index + 1));
+    return;
+  }
+
+  unawaited(() async {
+    final choice = await _confirmMicAction(leave: false);
+    if (!mounted || _roomClosing) return;
+
+    if (choice == 1) {
+      await _sendMicAction('take', seatNo: index + 1);
+    } else if (choice == 2) {
+      await _chooseMicInvite(index + 1);
     }
+  }());
+}
+
 
     // Moving from an occupied mic to another empty mic is a direct transfer.
     final alreadyOnMic = _micSeats.any((item) =>
@@ -2529,65 +2639,176 @@ Future<void> _showNextJoinBanner() async {
         .toList();
   }
 
-  Future<void> _moderateMember(Map<String, dynamic> member) async {
-    final uid = (member['user_uid'] ?? '').toString();
-    if (uid.isEmpty || member['is_me'] == 1 || member['is_me'] == true ||
-        member['is_owner'] == 1 || member['is_owner'] == true) {
-      widget.onMemberTap?.call(member);
-      return;
-    }
-    try {
-      final access = await _roomControlHttp(widget.roomId, 'access', {});
-      if (!mounted || _roomClosing) return;
-      final perms = List<dynamic>.from(access['permissions'] as List? ?? const []);
-      final action = await showDialog<String>(context: context, builder: (ctx) => SimpleDialog(
-        title: Text((member['name'] ?? 'Member').toString()),
-        children: [
-          if (perms.contains('remove_mic')) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'remove_mic'), child: const Text('Take Mic')),
-          if (perms.contains('invite_mic')) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'invite'), child: const Text('Invite Mic')),
-          if (perms.contains('kick')) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'kick'), child: const Text('Kick')),
-          if (perms.contains('ban')) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'ban'), child: const Text('Band')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-        ],
-      ));
-      if (action == null || !mounted || _roomClosing) return;
-      if (action == 'invite') {
-        final free = _micSeats.where((m) => m['empty'] == true).toList();
-        if (free.isEmpty) throw Exception('No empty mic seat.');
-        final seat = await showDialog<int>(context: context, builder: (ctx) => SimpleDialog(
-          title: const Text('Choose mic seat'),
-          children: [for (final m in free) SimpleDialogOption(
-            onPressed: () => Navigator.pop(ctx, m['seat_no'] as int),
-            child: Text("Mic ${m['seat_no']}"))],
-        ));
-        if (seat == null || !mounted) return;
-        await _roomControlHttp(widget.roomId, 'send', {'userUid': uid, 'seatNo': seat}, path: '/rooms/mic/invites');
-      } else {
-        await _roomControlHttp(widget.roomId, 'action', {'action': action, 'userUid': uid});
-      }
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Action saved')));
-        unawaited(_refreshRoomPresence());
-      }
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-    }
+  
+Future<void> _moderateMember(Map<String, dynamic> member) async {
+  final uid = (member['user_uid'] ?? '').toString();
+
+  if (uid.isEmpty ||
+      member['is_me'] == 1 ||
+      member['is_me'] == true ||
+      member['is_owner'] == 1 ||
+      member['is_owner'] == true) {
+    widget.onMemberTap?.call(member);
+    return;
   }
 
-  void _showMembers() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => _RoomMembersPage(
-          members: _visitors,
-          onModerate: _moderateMember,
-          onMemberTap: widget.onMemberTap,
-          onControls: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
-            _RoomControlPage(roomId: widget.roomId, members: [..._crewMembers, ..._visitors.where((v) => !_crewMembers.any((c) => c['user_uid'] == v['user_uid']))], permissions: _room?['my_permissions'] as List? ?? const []))),
+  try {
+    final access = await _roomControlHttp(widget.roomId, 'access', {});
+    if (!mounted || _roomClosing) return;
+
+    final perms = List<dynamic>.from(
+      access['permissions'] as List? ?? const [],
+    );
+
+    final isOnMic = _micSeats.any(
+      (seat) =>
+          (seat['user_uid'] ?? '').toString() == uid &&
+          seat['empty'] != true,
+    );
+
+    final isBanned =
+        member['is_banned'] == 1 || member['is_banned'] == true;
+
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: const Color(0xFF10183B),
+        title: Text(
+          (member['name'] ?? 'Member').toString(),
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w900,
+          ),
         ),
+        children: [
+          if (isOnMic && perms.contains('remove_mic'))
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, 'remove_mic'),
+              child: _moderationOption('Remove Mic'),
+            ),
+
+          if (!isOnMic && perms.contains('give_mic'))
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, 'give_mic'),
+              child: _moderationOption('Give Mic'),
+            ),
+
+          if (perms.contains('kick'))
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, 'kick'),
+              child: _moderationOption('Kick'),
+            ),
+
+          if (!isBanned && perms.contains('ban'))
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, 'ban'),
+              child: _moderationOption('Ban'),
+            ),
+
+          if (isBanned && perms.contains('unban'))
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, 'unban'),
+              child: _moderationOption('Unban'),
+            ),
+
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx),
+            child: _moderationOption('Cancel'),
+          ),
+        ],
       ),
     );
+
+    if (action == null || !mounted || _roomClosing) return;
+
+    if (action == 'give_mic') {
+      final free = _micSeats
+          .where((seat) => seat['empty'] == true)
+          .toList();
+
+      if (free.isEmpty) {
+        throw Exception('No empty mic seat.');
+      }
+
+      final seat = await showDialog<int>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          backgroundColor: const Color(0xFF10183B),
+          title: const Text(
+            'Choose Mic Seat',
+            style: TextStyle(color: Colors.white),
+          ),
+          children: [
+            for (final m in free)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(
+                  ctx,
+                  m['seat_no'] as int,
+                ),
+                child: _moderationOption('Mic ${m['seat_no']}'),
+              ),
+          ],
+        ),
+      );
+
+      if (seat == null || !mounted || _roomClosing) return;
+
+      await _roomControlHttp(
+        widget.roomId,
+        'action',
+        {
+          'action': 'give_mic',
+          'userUid': uid,
+          'seatNo': seat,
+        },
+      );
+    } else {
+      await _roomControlHttp(
+        widget.roomId,
+        'action',
+        {
+          'action': action,
+          'userUid': uid,
+        },
+      );
+    }
+
+    if (mounted && !_roomClosing) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Action saved')),
+      );
+      unawaited(_refreshRoomPresence());
+    }
+  } catch (e) {
+    if (mounted && !_roomClosing) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    }
   }
+}
+
+Widget _moderationOption(String title) {
+  return Container(
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(
+      horizontal: 14,
+      vertical: 11,
+    ),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFC928),
+      borderRadius: BorderRadius.circular(9),
+    ),
+    child: Text(
+      title,
+      style: const TextStyle(
+        color: Color(0xFF171020),
+        fontWeight: FontWeight.w900,
+      ),
+    ),
+  );
+}
+
 
   Future<void> _openRoomProfile() async {
     final room = _room ?? <String, dynamic>{};
