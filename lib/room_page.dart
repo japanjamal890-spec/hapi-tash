@@ -3514,24 +3514,26 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
                             ),
                             child: const Text('LEADER', style: TextStyle(color: Colors.white, fontSize: 10, letterSpacing: .8, fontWeight: FontWeight.w900)),
                           ),
-                          _roleBadge(
-  'deputy',
-  widget.isOwner
-      ? () => _openCrewMemberActions(
-          member,
-          currentRole: 'deputy',
-        )
-      : null,
-),
-                          _roleBadge(
-  'incharge',
-  widget.isOwner
-      ? () => _openCrewMemberActions(
-          member,
-          currentRole: 'incharge',
-        )
-      : null,
-),
+                          if (isDeputy)
+  _roleBadge(
+    'deputy',
+    widget.isOwner
+        ? () => _openCrewMemberActions(
+            member,
+            currentRole: 'deputy',
+          )
+        : null,
+  ),
+                          if (isIncharge)
+  _roleBadge(
+    'incharge',
+    widget.isOwner
+        ? () => _openCrewMemberActions(
+            member,
+            currentRole: 'incharge',
+          )
+        : null,
+  ),
                           if (!isLeader && !isDeputy && !isIncharge)
                             Padding(
                               padding: const EdgeInsets.only(left: 9),
