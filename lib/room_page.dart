@@ -3429,28 +3429,7 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
   void _notice(String message) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message))); }
 
 
-void _showMembers() {
-  final members = [
-    ..._crewMembers,
-    ..._visitors.where(
-      (visitor) => !_crewMembers.any(
-        (crew) => crew['user_uid'] == visitor['user_uid'],
-      ),
-    ),
-  ];
 
-  Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (_) => _RoomMembersPage(
-        members: members,
-        onMemberTap: widget.onMemberTap,
-        onControls: _showSettings,
-        onModerate: _moderateMember,
-      ),
-    ),
-  );
-}
   
   void _showSettings() {
     Navigator.push(context, MaterialPageRoute(builder: (_) =>
