@@ -2841,6 +2841,32 @@ Widget _moderationOption(String title) {
       ),
     );
   }
+
+
+  void _showMembers() {
+    final members = [
+      ..._crewMembers,
+      ..._visitors.where(
+        (visitor) => !_crewMembers.any(
+          (crew) => crew['user_uid'] == visitor['user_uid'],
+        ),
+      ),
+    ];
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _RoomMembersPage(
+          members: members,
+          onMemberTap: widget.onMemberTap,
+          onControls: _showSettings,
+          onModerate: _moderateMember,
+        ),
+      ),
+    );
+  }
+
+  
 // ignore: unused_element
 void _showSettings() {
   final permissions = _room?['my_permissions'] as List? ?? const [];
@@ -3158,9 +3184,10 @@ void _showSettings() {
             fontSize: 10,
             fontWeight: FontWeight.w900,
           ),
-        ),
+                ),
       ]);
     })),
+  ])),
   ])),
             Expanded(child: SingleChildScrollView(
               controller: _roomContentScroll,
