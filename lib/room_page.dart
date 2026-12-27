@@ -3131,43 +3131,37 @@ void _showSettings() {
                                       : const Icon(Icons.mic_rounded, color: Colors.white, size: 35),
                             ),
                           ),
-                        ),
-                        if (occupied && _roomReactions.containsKey(occupantUid))
-  Positioned.fill(
-    child: IgnorePointer(
-      child: _AnimatedRoomReaction(
-        key: ValueKey('$occupantUid:${_roomReactions[occupantUid]}'),
-        index: _roomReactions[occupantUid]!,
-        size: 70,
-      ),
-    ),
-  ),
-
-if (occupied &&
-    (seat['is_banned'] == 1 || seat['is_banned'] == true))
-  const Positioned(
-    top: 0,
-    right: 0,
-    child: Text(
-      '🚫',
-      style: TextStyle(fontSize: 19),
-    ),
-  ),
-
-                  
-                  const SizedBox(height: 4),
-                  Text(
-                    occupied && displayName.isNotEmpty ? displayName : '${index + 1}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900),
+                        ),              if (occupied &&
+                  (seat['is_banned'] == 1 ||
+                      seat['is_banned'] == true))
+                const Positioned(
+                  top: 0,
+                  right: 0,
+                  child: Text(
+                    '🚫',
+                    style: TextStyle(fontSize: 19),
                   ),
-                ]);
-              })),
-                ])),
-              ],
-            )),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          occupied && displayName.isNotEmpty
+              ? displayName
+              : '${index + 1}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 10,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+      ]);
+    })),
+  ])),
             Expanded(child: SingleChildScrollView(
               controller: _roomContentScroll,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
@@ -3407,6 +3401,30 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
 
   void _notice(String message) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message))); }
 
+
+void _showMembers() {
+  final members = [
+    ..._crewMembers,
+    ..._visitors.where(
+      (visitor) => !_crewMembers.any(
+        (crew) => crew['user_uid'] == visitor['user_uid'],
+      ),
+    ),
+  ];
+
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => _RoomMembersPage(
+        members: members,
+        onMemberTap: widget.onMemberTap,
+        onControls: _showSettings,
+        onModerate: _moderateMember,
+      ),
+    ),
+  );
+}
+  
   void _showSettings() {
     Navigator.push(context, MaterialPageRoute(builder: (_) =>
       _RoomControlPage(
