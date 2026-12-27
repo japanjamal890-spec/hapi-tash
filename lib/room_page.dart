@@ -1677,11 +1677,30 @@ Future<void> _closeRoomLive() async {
     }
   }
 
-  void _showMemberJoinedToast(Map<String, dynamic> visitor) {
-    if (!mounted) return;
-    _joinBannerQueue.add(Map<String, dynamic>.from(visitor));
-    if (_activeJoinedVisitor == null) _showNextJoinBanner();
-  }
+  void _showMemberJoinedToast(
+    Map<String, dynamic> visitor) {
+  if (!mounted || _roomClosing) return;
+
+  _joinBannerTimer?.cancel();
+  _joinBannerQueue.clear();
+
+  final incoming = _normalizeVisitor(visitor);
+
+  setState(() {
+    _activeJoinedVisitor = incoming;
+  });
+
+  _joinBannerTimer = Timer(
+    const Duration(seconds: 3),
+    () {
+      if (!mounted || _roomClosing) return;
+
+      setState(() {
+        _activeJoinedVisitor = null;
+      });
+    },
+  );
+}
 
   Future<void> _showNextJoinBanner() async {
     if (!mounted) return;
@@ -3410,7 +3429,7 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
     } catch (_) {}
   }
 
-  Widget _roleBadge(String role, VoidCallback onTap) {
+  Widget _roleBadge(String role, VoidCallback? onTap) {
     final deputy = role == 'deputy';
     final colors = deputy
       ? const [Color(0xFF390016), Color(0xFFB0003A), Color(0xFF4A001B)]
@@ -3494,15 +3513,31 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
                             ),
                             child: const Text('LEADER', style: TextStyle(color: Colors.white, fontSize: 10, letterSpacing: .8, fontWeight: FontWeight.w900)),
                           ),
-                          if (!isLeader && isDeputy)
-                            _roleBadge('deputy', () => _openCrewMemberActions(member, currentRole: 'deputy')),
-                          if (!isLeader && isIncharge)
-                            _roleBadge('incharge', () => _openCrewMemberActions(member, currentRole: 'incharge')),
-                          if (widget.isOwner && !isLeader && !isDeputy && !isIncharge)
+                          _roleBadge(
+  'deputy',
+  widget.isOwner
+      ? () => _openCrewMemberActions(
+          member,
+          currentRole: 'deputy',
+        )
+      : null,
+),
+                          _roleBadge(
+  'incharge',
+  widget.isOwner
+      ? () => _openCrewMemberActions(
+          member,
+          currentRole: 'incharge',
+        )
+      : null,
+),
+                          if (!isLeader && !isDeputy && !isIncharge)
                             Padding(
                               padding: const EdgeInsets.only(left: 9),
                               child: InkWell(
-                                onTap: () => _openCrewMemberActions(member),
+                                onTap: widget.isOwner
+    ? () => _openCrewMemberActions(member)
+    : null,
                                 borderRadius: BorderRadius.circular(30),
                                 child: Container(
                                   width: 40, height: 40,
