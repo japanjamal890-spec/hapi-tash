@@ -3999,11 +3999,11 @@ class _RoomComposerState extends State<_RoomComposer> with WidgetsBindingObserve
                     const SizedBox(height: 8),
                     Expanded(child: GridView.builder(
                       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4),
-                      itemCount: 16,
+                      itemCount: _availableReactionIds.length,
                       itemBuilder: (context, index) => IconButton(
-                        tooltip: _reactionNames[index],
-                        onPressed: () => widget.onReaction(index),
-                        icon: _AnimatedRoomReaction(index: index, size: 38),
+                        tooltip: _reactionNames[_availableReactionIds[index]],
+                        onPressed: () => widget.onReaction(_availableReactionIds[index]),
+                        icon: _AnimatedRoomReaction(index: _availableReactionIds[index], size: 38),
                       ),
                     )),
                   ]),
@@ -4978,7 +4978,15 @@ const _reactionNames = <String>[
   'Shush', 'Playful', 'Blush', 'Hug',
 ];
 
-// Add the matching animated GIF files to assets/reactions/ and pubspec.yaml.
+// Keep these IDs consistent with the Worker. Only show installed GIFs.
+const _availableReactionIds = <int>[3, 7, 6, 8, 2];
+const _reactionAssets = <int, String>{
+  3: 'assets/reactions/cat_laugh.gif',
+  7: 'assets/reactions/cat_sneeze.gif',
+  6: 'assets/reactions/cat_furious.gif',
+  8: 'assets/reactions/cat_cool.gif',
+  2: 'assets/reactions/cat_sad.gif',
+};
 // Missing assets display a neutral placeholder, not a keyboard emoji.
 class _AnimatedRoomReaction extends StatelessWidget {
   final int index;
@@ -4987,7 +4995,7 @@ class _AnimatedRoomReaction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (index < 0 || index >= _reactionNames.length) {
+    if (!_reactionAssets.containsKey(index)) {
       return const SizedBox.shrink();
     }
     return ClipOval(
@@ -4995,7 +5003,7 @@ class _AnimatedRoomReaction extends StatelessWidget {
         width: size,
         height: size,
         child: Image.asset(
-          'assets/reactions/cat_$index.gif',
+          _reactionAssets[index] ?? '',
           fit: BoxFit.cover,
           gaplessPlayback: false,
           errorBuilder: (context, error, stackTrace) => const ColoredBox(
