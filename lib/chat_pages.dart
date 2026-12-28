@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'friend_api.dart';
+import 'profile_api.dart';
 import 'room_page.dart';
 
 const _chatBlue = Color(0xFF064A96);
@@ -91,12 +92,37 @@ class _ChatPageState extends State<ChatPage> {
   List<Map<String, dynamic>> messages = [];
   final Set<String> rejected = {};
   Timer? timer;
-  bool refreshing = false, loaded = false, sending = false;
+  bool refreshing = false, loaded = false;
+  final Map<String, Map<String, dynamic>> _pending = {};
+  Map<String, dynamic> _myProfile = {};
+  bool get sending => false;
+  Future<void> _loadMyProfile() async {
+    final profile = await ProfileApi.getCachedMyProfile();
+    if (mounted && profile != null) setState(() => _myProfile = profile);
+  }
+  String _time(dynamic raw) {
+    if (raw == null) return '';
+    final text = raw.toString().trim();
+    if (text.isEmpty) return '';
+    DateTime? date;
+    final number = int.tryParse(text);
+    if (number != null) {
+      date = DateTime.fromMillisecondsSinceEpoch(number < 100000000000 ? number * 1000 : number);
+    } else {
+      final normalized = text.replaceFirst(' ', 'T');
+      final hasZone = RegExp(r'(Z|[+-]\d\d:?\d\d)$', caseSensitive: false).hasMatch(normalized);
+      date = DateTime.tryParse(hasZone ? normalized : '${normalized}Z');
+    }
+    if (date == null) return '';
+    final local = date.toLocal();
+    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    return '$hour:${local.minute.toString().padLeft(2, '0')} ${local.hour < 12 ? 'AM' : 'PM'}';
+  }
   String get publicId => '${widget.friend['public_id'] ?? widget.friend['publicId'] ?? ''}';
   String get friendName => '${widget.friend['name'] ?? 'Friend'}';
   String _key(Map<String, dynamic> m) => '${m['id'] ?? m['client_message_id'] ?? ''}';
   @override
-  void initState() { super.initState(); _refresh(); _loadRejected(); timer = Timer.periodic(const Duration(seconds: 2), (_) => _refresh()); }
+  void initState() { super.initState(); _loadMyProfile(); _refresh(); _loadRejected(); timer = Timer.periodic(const Duration(seconds: 2), (_) => _refresh()); }
   Future<void> _loadRejected() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
@@ -120,24 +146,52 @@ class _ChatPageState extends State<ChatPage> {
       final list = (r['messages'] as List? ?? []).map((e) => Map<String, dynamic>.from(e)).toList();
       if (!mounted) return;
       final stick = !loaded || !scroll.hasClients || scroll.position.extentAfter < 120;
-      setState(() { messages = list; loaded = true; });
-      if (stick) _bottom();
-      try { await FriendApi.markChatRead(publicId); } catch (_) {}
+      final oldLength = messages.length;
+      setState(() {
+        for (final m in list) {
+          final clientId = (m['client_message_id'] ?? '').toString();
+          if (clientId.isNotEmpty) _pending.remove(clientId);
+        }
+        messages = [...list, ..._pending.values];
+        loaded = true;
+      });
+      if (stick && messages.length != oldLength) _bottom();
+      // Read receipts must not block the next refresh or sending.
+      if (list.any((m) => m['is_mine'] != 1 && m['is_mine'] != true)) {
+        unawaited(FriendApi.markChatRead(publicId).then<void>((_) {}).catchError((Object _) {}));
+      }
     } catch (_) {} finally { refreshing = false; }
   }
   Future<void> _send() async {
     final value = controller.text.trim();
-    if (value.isEmpty || publicId.isEmpty || sending) return;
-    setState(() => sending = true);
+    if (value.isEmpty || publicId.isEmpty) return;
+    final clientId = DateTime.now().microsecondsSinceEpoch.toString();
+    final local = <String, dynamic>{
+      'client_message_id': clientId,
+      'message': value,
+      'is_mine': 1,
+      'sender_name': _myProfile['name'] ?? 'You',
+      'sender_photo_url': _myProfile['photo_url'] ?? '',
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    };
+    controller.clear();
+    setState(() {
+      _pending[clientId] = local;
+      messages = [...messages, local];
+    });
+    _bottom();
     try {
-      await FriendApi.sendMessage(receiverPublicId: publicId, message: value, clientMessageId: DateTime.now().microsecondsSinceEpoch.toString());
-      if (!mounted) return;
-      controller.clear();
-      await _refresh();
-      _bottom();
+      await FriendApi.sendMessage(receiverPublicId: publicId, message: value, clientMessageId: clientId);
+      if (mounted) unawaited(_refresh());
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message not sent: $e')));
-    } finally { if (mounted) setState(() => sending = false); }
+      if (!mounted) return;
+      setState(() {
+        _pending.remove(clientId);
+        messages.removeWhere((m) => m['client_message_id'] == clientId);
+      });
+      if (controller.text.isEmpty) controller.text = value;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message not sent: $e')));
+    }
   }
   final Map<String, Future<String>> _roomPublicIds = {};
   Future<String> _roomPublicId(String id) => _roomPublicIds.putIfAbsent(id, () async {
@@ -209,14 +263,28 @@ class _ChatPageState extends State<ChatPage> {
     final mine = m['is_mine'] == 1 || m['is_mine'] == true;
     final value = '${m['message'] ?? ''}';
     final invite = _invite(value);
+    final sender = (m['sender_name'] ?? (mine ? _myProfile['name'] ?? 'You' : friendName)).toString();
+    final photo = _photo(m);
+    final time = _time(m['created_at']);
     final child = invite != null ? _inviteCard(m, invite, mine) : Container(
-      constraints: const BoxConstraints(maxWidth: 290), padding: const EdgeInsets.all(12),
+      constraints: const BoxConstraints(maxWidth: 260), padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(color: mine ? _chatBlue : Colors.white, borderRadius: BorderRadius.circular(16)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(mine ? 'You' : '${m['sender_name'] ?? friendName}', style: TextStyle(fontWeight: FontWeight.bold, color: mine ? _chatAqua : _chatBlue, fontSize: 12)),
-        const SizedBox(height: 4), Text(value, style: TextStyle(color: mine ? Colors.white : const Color(0xFF173653), fontSize: 15)),
+        Text(sender, style: TextStyle(fontWeight: FontWeight.bold, color: mine ? _chatAqua : _chatBlue, fontSize: 12)),
+        const SizedBox(height: 4),
+        Text(value, style: TextStyle(color: mine ? Colors.white : const Color(0xFF173653), fontSize: 15)),
+        if (time.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(time, style: TextStyle(fontSize: 10, color: mine ? Colors.white70 : Colors.black54)),
+        ],
       ]));
-    return Align(alignment: mine ? Alignment.centerRight : Alignment.centerLeft, child: Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: child));
+    return Align(alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+          if (!mine) ...[_avatar(photo.isEmpty ? _photo(widget.friend) : photo, 16), const SizedBox(width: 6)],
+          Flexible(child: child),
+          if (mine) ...[const SizedBox(width: 6), _avatar(photo.isEmpty ? _photo(_myProfile) : photo, 16)],
+        ])));
   }
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -226,7 +294,7 @@ class _ChatPageState extends State<ChatPage> {
       Expanded(child: ListView.builder(controller: scroll, padding: const EdgeInsets.all(14), itemCount: messages.length, itemBuilder: (_, i) => _message(messages[i]))),
       SafeArea(top: false, child: Container(color: Colors.white, padding: const EdgeInsets.all(10), child: Row(children: [
         Expanded(child: TextField(controller: controller, minLines: 1, maxLines: 4, decoration: const InputDecoration(hintText: 'Write a message...', border: OutlineInputBorder()), onSubmitted: (_) => _send())),
-        IconButton(onPressed: sending ? null : _send, icon: const Icon(Icons.send_rounded, color: _chatBlue)),
+        IconButton(onPressed: _send, icon: const Icon(Icons.send_rounded, color: _chatBlue)),
       ]))),
     ]));
 }
