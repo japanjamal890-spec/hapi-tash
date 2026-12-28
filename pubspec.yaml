@@ -35,6 +35,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/reactions/
+    - assets/frames/
 
 flutter_launcher_icons:
   android: true
