@@ -139,6 +139,27 @@ class _ChatPageState extends State<ChatPage> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Message not sent: $e')));
     } finally { if (mounted) setState(() => sending = false); }
   }
+  final Map<String, Future<String>> _roomPublicIds = {};
+  Future<String> _roomPublicId(String id) => _roomPublicIds.putIfAbsent(id, () async {
+    try {
+      final result = await FriendApi.getRoomDetails(id);
+      final room = result['room'];
+      if (room is Map) return (room['owner_public_id'] ?? '').toString();
+    } catch (_) {}
+    return '';
+  });
+  Widget _roomIdLabel(Map<String, dynamic> invite, String id) {
+    final publicId = (invite['public_id'] ?? '').toString().trim();
+    const style = TextStyle(fontSize: 12, color: Colors.black54);
+    if (publicId.isNotEmpty) return Text('Room ID: $publicId', style: style);
+    return FutureBuilder<String>(
+      future: _roomPublicId(id),
+      builder: (_, snapshot) {
+        final value = snapshot.data ?? '';
+        return Text(value.isEmpty ? 'Room invitation' : 'Room ID: $value', style: style);
+      },
+    );
+  }
   bool _openingInvite = false;
   Future<void> _openInvite(String id) async {
     if (_openingInvite || id.trim().isEmpty) return;
@@ -177,10 +198,10 @@ class _ChatPageState extends State<ChatPage> {
           style: const TextStyle(fontSize: 14, color: Color(0xFF173653))),
       ],
       const SizedBox(height: 4),
-      Text('Room ID: $id', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+      _roomIdLabel(invite, id),
       if (!mine && !hidden) ...[const SizedBox(height: 8), Row(children: [
-        Expanded(child: ElevatedButton(onPressed: _openingInvite ? null : () => _openInvite(id), child: const Text('Enter'))),
-        const SizedBox(width: 6), Expanded(child: OutlinedButton(onPressed: () => _reject(m), child: const Text('Reject'))),
+        Expanded(child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: _chatBlue, foregroundColor: Colors.white), onPressed: _openingInvite ? null : () => _openInvite(id), child: const Text('Enter'))),
+        const SizedBox(width: 6), Expanded(child: ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: _chatBlue, foregroundColor: Colors.white), onPressed: () => _reject(m), child: const Text('Reject'))),
       ])],
     ]));
   }
