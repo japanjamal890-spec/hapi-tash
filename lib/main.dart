@@ -1936,6 +1936,12 @@ void initState() {
   }
 }
 
+  void _openCollection(String section) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => HapiCollectionPage(section: section, photoUrl: photoUrl),
+    ));
+  }
+
   void _openEdit() async {
     final result = await Navigator.of(context).push<ProfileEditResult>(
       MaterialPageRoute(
@@ -2079,10 +2085,9 @@ void initState() {
                       children: [
                         _sectionHeading('PROFILE COLLECTION'),
                         const SizedBox(height: 10),
-                        _ProfileMenuTile(icon: Icons.style_rounded, title: 'Card', subtitle: 'Choose your card style', onTap: () => _comingSoon(context, 'Card')),
-                        _ProfileMenuTile(icon: Icons.crop_portrait_rounded, title: 'Frame', subtitle: 'Profile picture frames', onTap: () => _comingSoon(context, 'Frame')),
-                        _ProfileMenuTile(icon: Icons.palette_rounded, title: 'Themes', subtitle: 'Personalise your profile', onTap: () => _comingSoon(context, 'Themes')),
-                        _ProfileMenuTile(icon: Icons.auto_awesome_rounded, title: 'Ornament', subtitle: 'Decorative profile effects', onTap: () => _comingSoon(context, 'Ornament')),
+                        _ProfileMenuTile(icon: Icons.crop_portrait_rounded, title: 'Frame', subtitle: 'Profile picture frames', onTap: () => _openCollection('Frame')),
+                        _ProfileMenuTile(icon: Icons.palette_rounded, title: 'Themes', subtitle: 'Personalise your profile', onTap: () => _openCollection('Themes')),
+                        _ProfileMenuTile(icon: Icons.auto_awesome_rounded, title: 'Ornament', subtitle: 'Decorative profile effects', onTap: () => _openCollection('Ornament')),
                         _ProfileMenuTile(icon: Icons.login_rounded, title: 'Entry', subtitle: 'Room entry effects', onTap: () => _comingSoon(context, 'Entry')),
                         _ProfileMenuTile(icon: Icons.account_balance_wallet_rounded, title: 'My Wallet', subtitle: 'Wallet overview', onTap: () => _comingSoon(context, 'My Wallet')),
                         const SizedBox(height: 12),
@@ -4782,6 +4787,123 @@ class EmptyBluePage extends StatelessWidget {
     return const ColoredBox(
       color: Color(0xFF123B70),
       child: SizedBox.expand(),
+    );
+  }
+}
+
+
+// Profile collection previews. Each section has its own names and grid.
+// Artwork and equip/unlock logic can be added later.
+class HapiCollectionPage extends StatelessWidget {
+  const HapiCollectionPage({super.key, required this.section, this.photoUrl});
+
+  final String section;
+  final String? photoUrl;
+
+  static const List<String> _frames = [
+    'Royal Crown', 'Golden Empire', 'Diamond King', 'Silver Knight',
+    'Royal Phoenix', 'Dragon Fire', 'Ice Dragon', 'Blue Thunder',
+    'Black Panther', 'Golden Lion', 'Shadow Wolf', 'Royal Eagle',
+    'Mystic Moon', 'Solar Flame', 'Cosmic Star', 'Galaxy King',
+    'Neon Blaze', 'Crystal Ice', 'Emerald Crown', 'Hapi Legend',
+  ];
+  static const List<String> _themes = [
+    'Ocean Depths', 'Sunset Horizon', 'Aurora Sky', 'Midnight City',
+    'Desert Dunes', 'Forest Mist', 'Tropical Lagoon', 'Volcanic Island',
+    'Starlit Nebula', 'Winter Wonderland', 'Sakura Garden', 'Thunder Coast',
+    'Golden Palace', 'Lunar Eclipse', 'Coral Reef', 'Emerald Valley',
+    'Neon Skyline', 'Crimson Canyon', 'Arctic Aurora', 'Celestial Dawn',
+  ];
+  static const List<String> _ornaments = [
+    'Angel Feathers', 'Royal Scepter', 'Mystic Butterfly', 'Ruby Pendant',
+    'Golden Laurel', 'Silver Halo', 'Dragon Claws', 'Pearl Necklace',
+    'Star Confetti', 'Crystal Vines', 'Phoenix Plume', 'Moonstone Charm',
+    'Diamond Sparkles', 'Viking Horns', 'Sapphire Jewels', 'Floral Garland',
+    'Electric Sparks', 'Obsidian Spikes', 'Enchanted Runes', 'Titan Crest',
+  ];
+
+  List<String> get _names => section == 'Frame' ? _frames : section == 'Themes' ? _themes : _ornaments;
+
+  Widget _preview(String name, {bool large = false}) {
+    final index = _names.indexOf(name);
+    final hue = ((index < 0 ? 0 : index) * 37.0 + 200) % 360;
+    final accent = HSVColor.fromAHSV(1, hue, .65, .95).toColor();
+    final dark = HSVColor.fromAHSV(1, hue, .75, .32).toColor();
+    final isTheme = section == 'Themes';
+    final isFrame = section == 'Frame';
+    return AspectRatio(
+      aspectRatio: isFrame ? 1 : 1.12,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(isFrame ? 18 : 16),
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: isTheme ? [accent, dark] : [const Color(0xFF17334E), const Color(0xFF09192D)]),
+        ),
+        child: LayoutBuilder(builder: (context, constraints) {
+          final side = constraints.maxWidth < constraints.maxHeight ? constraints.maxWidth : constraints.maxHeight;
+          final dpSize = side * (isTheme ? .52 : .66);
+          return Stack(alignment: Alignment.center, children: [
+            if (section == 'Ornament') ...[
+              Positioned(top: side * .05, child: Icon(Icons.auto_awesome_rounded, color: accent, size: side * .20)),
+              Positioned(bottom: side * .05, child: Icon(Icons.diamond_outlined, color: accent, size: side * .17)),
+            ],
+            Container(
+              width: dpSize + (isFrame ? side * .12 : 0),
+              height: dpSize + (isFrame ? side * .12 : 0),
+              padding: EdgeInsets.all(isFrame ? side * .045 : 0),
+              decoration: BoxDecoration(shape: BoxShape.circle,
+                gradient: isFrame ? LinearGradient(colors: [accent, Colors.white70, dark, accent]) : null),
+              child: ClipOval(child: ColoredBox(
+                color: const Color(0xFF294763),
+                child: photoUrl != null && photoUrl!.trim().isNotEmpty
+                  ? Image.network(photoUrl!, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const FittedBox(fit: BoxFit.contain, child: Icon(Icons.person_rounded, color: Colors.white70)))
+                  : const FittedBox(fit: BoxFit.contain, child: Icon(Icons.person_rounded, color: Colors.white70)),
+              )),
+            ),
+          ]);
+        }),
+      ),
+    );
+  }
+
+  void _showPreview(BuildContext context, String name) {
+    showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+      title: Text(name),
+      content: SizedBox(width: 300, child: _preview(name, large: true)),
+      actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Close'))],
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final columns = section == 'Frame' ? 3 : 2;
+    return Scaffold(
+      backgroundColor: const Color(0xFFF1F6FC),
+      appBar: AppBar(title: Text(section), backgroundColor: blueDark, foregroundColor: Colors.white),
+      body: GridView.builder(
+        padding: const EdgeInsets.all(12),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns, crossAxisSpacing: 10, mainAxisSpacing: 12,
+          childAspectRatio: section == 'Frame' ? .76 : .79,
+        ),
+        itemCount: _names.length,
+        itemBuilder: (context, index) {
+          final name = _names[index];
+          return Material(
+            color: Colors.white, borderRadius: BorderRadius.circular(16),
+            child: InkWell(borderRadius: BorderRadius.circular(16), onTap: () => _showPreview(context, name),
+              child: Padding(padding: const EdgeInsets.all(6), child: Column(children: [
+                Expanded(child: Center(child: _preview(name))),
+                const SizedBox(height: 6),
+                SizedBox(height: 32, child: Center(child: Text(name, textAlign: TextAlign.center,
+                  maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Color(0xFF173653), fontSize: 12, fontWeight: FontWeight.w800)))),
+              ])),
+            ),
+          );
+        },
+      ),
     );
   }
 }
