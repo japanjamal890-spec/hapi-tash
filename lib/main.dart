@@ -1730,14 +1730,25 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
   String birthDate = 'Not set';
   String publicId = 'ID PENDING';
   String? photoUrl;
+  String? selectedProfileFrame;
   final ImagePicker _imagePicker = ImagePicker();
 
 @override
 void initState() {
   super.initState();
   _loadCachedThenCloudProfile();
+  _loadSelectedProfileFrame();
 }
 
+Future<void> _loadSelectedProfileFrame() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final frame = prefs.getString('hapi_collection_Frame');
+    if (!mounted) return;
+    setState(() => selectedProfileFrame = frame);
+  } catch (_) {}
+}
+  
   String _stringValue(Map<String, dynamic> profile, List<String> keys, String fallback) {
     for (final key in keys) {
       final value = profile[key];
@@ -1937,11 +1948,22 @@ void initState() {
   }
 }
 
-  void _openCollection(String section) {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => HapiCollectionPage(section: section, photoUrl: photoUrl),
-    ));
+  Future<void> _openCollection(String section) async {
+  final result = await Navigator.of(context).push<String>(
+    MaterialPageRoute<String>(
+      builder: (_) => HapiCollectionPage(
+        section: section,
+        photoUrl: photoUrl,
+      ),
+    ),
+  );
+
+  if (!mounted || result == null) return;
+
+  if (section == 'Frame') {
+    setState(() => selectedProfileFrame = result);
   }
+}
 
   void _openEdit() async {
     final result = await Navigator.of(context).push<ProfileEditResult>(
@@ -1994,14 +2016,59 @@ void initState() {
                   begin: Alignment.topLeft, end: Alignment.bottomRight),
                 borderRadius: BorderRadius.vertical(bottom: Radius.circular(26))),
               child: Column(children: [
-                Container(width: 96, height: 96,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white,
-                    border: Border.all(color: gold, width: 3),
-                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .2), blurRadius: 12)]),
-                  child: ClipOval(child: photoUrl != null && photoUrl!.isNotEmpty
-                    ? Image.network(photoUrl!, fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(Icons.person, color: blueDark, size: 52))
-                    : const Icon(Icons.person, color: blueDark, size: 52))),
+                SizedBox(
+  width: selectedProfileFrame == 'Royal Crown' ? 142 : 96,
+  height: selectedProfileFrame == 'Royal Crown' ? 142 : 96,
+  child: Stack(
+    alignment: Alignment.center,
+    children: [
+      Container(
+        width: 96,
+        height: 96,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white,
+          border: selectedProfileFrame == 'Royal Crown'
+              ? null
+              : Border.all(color: gold, width: 3),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: .2),
+              blurRadius: 12,
+            ),
+          ],
+        ),
+        child: ClipOval(
+          child: photoUrl != null && photoUrl!.isNotEmpty
+              ? Image.network(
+                  photoUrl!,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const Icon(
+                    Icons.person,
+                    color: blueDark,
+                    size: 52,
+                  ),
+                )
+              : const Icon(
+                  Icons.person,
+                  color: blueDark,
+                  size: 52,
+                ),
+        ),
+      ),
+      if (selectedProfileFrame == 'Royal Crown')
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Image.asset(
+              'assets/frames/royal_crown_video_reference_motion.gif',
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+            ),
+          ),
+        ),
+    ],
+  ),
+),
                 const SizedBox(height: 10),
                 Text(name, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
@@ -4817,18 +4884,53 @@ class HapiCollectionPage extends StatelessWidget {
             Container(
               width: dpSize + (isFrame ? side * .12 : 0),
               height: dpSize + (isFrame ? side * .12 : 0),
-              padding: EdgeInsets.all(isFrame ? side * .045 : 0),
-              decoration: BoxDecoration(shape: BoxShape.circle,
-                gradient: isFrame ? LinearGradient(colors: [accent, Colors.white70, dark, accent]) : null),
-              child: ClipOval(child: ColoredBox(
-                color: const Color(0xFF294763),
-                child: photoUrl != null && photoUrl!.trim().isNotEmpty
-                  ? Image.network(photoUrl!, fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const FittedBox(fit: BoxFit.contain, child: Icon(Icons.person_rounded, color: Colors.white70)))
-                  : const FittedBox(fit: BoxFit.contain, child: Icon(Icons.person_rounded, color: Colors.white70)),
-              )),
+              Container(
+  width: dpSize,
+  height: dpSize,
+  decoration: BoxDecoration(
+    shape: BoxShape.circle,
+    color: const Color(0xFF294763),
+    boxShadow: isFrame
+        ? const []
+        : [
+            BoxShadow(
+              color: Colors.black26,
+              blurRadius: 8,
             ),
-          ]);
+          ],
+  ),
+  child: ClipOval(
+    child: photoUrl != null && photoUrl!.trim().isNotEmpty
+        ? Image.network(
+            photoUrl!,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const FittedBox(
+              fit: BoxFit.contain,
+              child: Icon(
+                Icons.person_rounded,
+                color: Colors.white70,
+              ),
+            ),
+          )
+        : const FittedBox(
+            fit: BoxFit.contain,
+            child: Icon(
+              Icons.person_rounded,
+              color: Colors.white70,
+            ),
+          ),
+  ),
+),
+if (isFrame && name == 'Royal Crown')
+  Positioned.fill(
+    child: IgnorePointer(
+      child: Image.asset(
+        'assets/frames/royal_crown_video_reference_motion.gif',
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+      ),
+    ),
+  ),
         }),
       ),
     );
@@ -4858,13 +4960,53 @@ class _HapiCollectionPickerState extends State<_HapiCollectionPicker> {
   void initState() {
     super.initState();
     selected = HapiCollectionPage._selected[widget.section] ?? collection._names.first;
+    _loadSavedSelection();
   }
 
-  void _save() {
+Future<void> _loadSavedSelection() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(
+      'hapi_collection_${widget.section}',
+    );
+
+    if (!mounted ||
+        saved == null ||
+        !collection._names.contains(saved)) {
+      return;
+    }
+
+    setState(() => selected = saved);
+  } catch (_) {}
+}
+
+  
+  Future<void> _save() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setString(
+      'hapi_collection_${widget.section}',
+      selected,
+    );
+
     HapiCollectionPage._selected[widget.section] = selected;
+
+    if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$selected selected')));
+      SnackBar(content: Text('$selected saved')),
+    );
+
+    Navigator.of(context).pop<String>(selected);
+  } catch (error) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Could not save $selected: $error')),
+    );
   }
+}
 
   @override
   Widget build(BuildContext context) {
