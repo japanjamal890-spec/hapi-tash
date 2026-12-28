@@ -4881,56 +4881,46 @@ class HapiCollectionPage extends StatelessWidget {
                   ),
                 ),
               ), 
-            Container(
-              width: dpSize + (isFrame ? side * .12 : 0),
-              height: dpSize + (isFrame ? side * .12 : 0),
-              Container(
-  width: dpSize,
-  height: dpSize,
-  decoration: BoxDecoration(
-    shape: BoxShape.circle,
-    color: const Color(0xFF294763),
-    boxShadow: isFrame
-        ? const []
-        : [
-            BoxShadow(
-              color: Colors.black26,
-              blurRadius: 8,
-            ),
-          ],
-  ),
-  child: ClipOval(
-    child: photoUrl != null && photoUrl!.trim().isNotEmpty
-        ? Image.network(
-            photoUrl!,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const FittedBox(
-              fit: BoxFit.contain,
-              child: Icon(
-                Icons.person_rounded,
-                color: Colors.white70,
+                        Container(
+              width: dpSize,
+              height: dpSize,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0xFF294763),
+              ),
+              child: ClipOval(
+                child: photoUrl != null && photoUrl!.trim().isNotEmpty
+                    ? Image.network(
+                        photoUrl!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const FittedBox(
+                          fit: BoxFit.contain,
+                          child: Icon(
+                            Icons.person_rounded,
+                            color: Colors.white70,
+                          ),
+                        ),
+                      )
+                    : const FittedBox(
+                        fit: BoxFit.contain,
+                        child: Icon(
+                          Icons.person_rounded,
+                          color: Colors.white70,
+                        ),
+                      ),
               ),
             ),
-          )
-        : const FittedBox(
-            fit: BoxFit.contain,
-            child: Icon(
-              Icons.person_rounded,
-              color: Colors.white70,
-            ),
-          ),
-  ),
-),
-if (isFrame && name == 'Royal Crown')
-  Positioned.fill(
-    child: IgnorePointer(
-      child: Image.asset(
-        'assets/frames/royal_crown_video_reference_motion.gif',
-        fit: BoxFit.contain,
-        gaplessPlayback: true,
-      ),
-    ),
-  ),
+            if (isFrame && name == 'Royal Crown')
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Image.asset(
+                    'assets/frames/royal_crown_video_reference_motion.gif',
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true,
+                  ),
+                ),
+              ),
+          ]);
         }),
       ),
     );
