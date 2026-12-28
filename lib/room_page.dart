@@ -2844,22 +2844,14 @@ Widget _moderationOption(String title) {
 
 
   void _showMembers() {
-    // Presence is the source of truth. Crew membership alone does not
-    // mean that a user is currently inside the room.
-    final crewByUid = <String, Map<String, dynamic>>{
-      for (final crew in _crewMembers)
-        if ((crew['user_uid'] ?? '').toString().isNotEmpty)
-          crew['user_uid'].toString(): crew,
-    };
-    final seen = <String>{};
-    final members = <Map<String, dynamic>>[];
-    for (final raw in (_room?['visitors'] as List? ?? const []).whereType<Map>()) {
-      final visitor = Map<String, dynamic>.from(raw);
-      final uid = (visitor['user_uid'] ?? '').toString();
-      if (uid.isEmpty || !seen.add(uid)) continue;
-      final crew = crewByUid[uid];
-      members.add(<String, dynamic>{...visitor, if (crew != null) ...crew});
-    }
+    final members = [
+      ..._crewMembers,
+      ..._visitors.where(
+        (visitor) => !_crewMembers.any(
+          (crew) => crew['user_uid'] == visitor['user_uid'],
+        ),
+      ),
+    ];
 
     Navigator.push(
       context,
@@ -2912,32 +2904,52 @@ void _showSettings() {
     return [5, 10, 11, 12, 15].contains(n) ? n : 15;
   }
 
+  String get _currentMicMode {
+    final mode = (_room?['mic_mode'] ?? '').toString();
+    if (['chat5','broadcast5','chat10','team10','broadcast11','chat15'].contains(mode)) return mode;
+    return {5:'chat5',10:'chat10',11:'broadcast11',15:'chat15'}[_layoutCount] ?? 'chat15';
+  }
+
+  int _modeSeats(String mode) => const {
+    'chat5':5,'broadcast5':5,'chat10':10,'team10':10,'broadcast11':11,'chat15':15,
+  }[mode] ?? 15;
+
   Future<void> _showMicLayout() async {
     if (!_canChangeMicLayout) return;
-    int selected = _layoutCount;
-    final choice = await showDialog<int>(context: context, builder: (ctx) => StatefulBuilder(
+    String selected = _currentMicMode;
+    const modes = <String,String>{
+      'chat5':'Chat - 5 Mics','broadcast5':'Broadcast - 5 Mics',
+      'chat10':'Chat - 10 Mics','team10':'Team - 10 Mics',
+      'broadcast11':'Broadcast - 11 Mics','chat15':'Chat - 15 Mics',
+    };
+    final choice = await showDialog<String>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, refresh) => AlertDialog(
-        title: const Text('Sitting'),
-        content: SizedBox(width: double.maxFinite, child: SingleChildScrollView(child: Column(
-          mainAxisSize: MainAxisSize.min, children: [
-            for (final n in [5, 10, 11, 12, 15])
-              Padding(padding: const EdgeInsets.only(bottom: 8), child: InkWell(
-                onTap: () => refresh(() => selected = n),
-                child: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12), border: Border.all(
-                    color: selected == n ? Colors.blue : Colors.grey, width: selected == n ? 2 : 1)),
-                  child: Column(children: [Text('$n Mic', style: const TextStyle(fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 6), _layoutPreview(n)]),
-                ),
-              )),
+        backgroundColor: const Color(0xFF122449),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: const Text('Mic Mode', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        content: SizedBox(width: 420, child: SingleChildScrollView(child: Wrap(
+          spacing: 8, runSpacing: 8, children: [
+            for (final entry in modes.entries) SizedBox(width: 150, child: InkWell(
+              onTap: () => refresh(() => selected = entry.key),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(
+                color: const Color(0xFF203A61), borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: selected == entry.key ? Colors.cyanAccent : Colors.blueGrey, width: selected == entry.key ? 2 : 1)),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Row(children: [Expanded(child: Text(entry.value, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12))),
+                    if (selected == entry.key) const Icon(Icons.check_circle, color: Colors.cyanAccent, size: 16)]),
+                  const SizedBox(height: 8), _modePreview(entry.key),
+                ])),
+            )),
           ],
         ))),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, selected), child: const Text('Apply'))],
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, selected), child: const Text('Confirm'))],
       ),
     ));
-    if (choice == null || choice == _layoutCount || !mounted) return;
-    if (_micSeats.any((s) => (s['seat_no'] as int? ?? 0) > choice && s['empty'] != true && (s['user_uid'] ?? '').toString().isNotEmpty)) {
+    if (choice == null || choice == _currentMicMode || !mounted) return;
+    final seats = _modeSeats(choice);
+    if (_micSeats.any((s) => (s['seat_no'] as int? ?? 0) > seats && s['empty'] != true && (s['user_uid'] ?? '').toString().isNotEmpty)) {
       final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
         title: const Text('Change sitting?'), content: const Text('People on removed mic seats will leave the mic.'),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
@@ -2945,27 +2957,33 @@ void _showSettings() {
       if (ok != true || !mounted) return;
     }
     try {
-      await _roomControlHttp(widget.roomId, 'layout', {'seats': choice}, path: '/rooms/mic-layout');
-      if (mounted) setState(() => _room?['mic_layout'] = choice);
+      await _roomControlHttp(widget.roomId, 'layout', {'seats': seats, 'mode': choice}, path: '/rooms/mic-layout');
+      if (mounted) setState(() { _room?['mic_layout'] = seats; _room?['mic_mode'] = choice; });
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
 
-  List<List<int>> _layoutRows(int n) {
-    if (n == 5) return [[1,2,3,4,5]];
-    if (n == 10) return [[1,2],[3,4,0,5,6],[7,8,0,9,10]];
-    if (n == 11) return [[1],[2,3,4,5,6],[7,8,9,10,11]];
-    if (n == 12) return [[1,2,3,4],[5,6,7,8],[9,10,11,12]];
+  List<List<int>> _modeRows(String mode) {
+    if (mode == 'chat5') return [[1,2,3,4,5]];
+    if (mode == 'broadcast5') return [[1],[2,3,4,5]];
+    if (mode == 'chat10') return [[1,2,3,4,5],[6,7,8,9,10]];
+    if (mode == 'team10') return [[1,2],[3,4,0,5,6],[7,8,0,9,10]];
+    if (mode == 'broadcast11') return [[1],[2,3,4,5,6],[7,8,9,10,11]];
     return [[1,2,3,4,5],[6,7,8,9,10],[11,12,13,14,15]];
   }
 
-  Widget _layoutPreview(int n) => Column(mainAxisSize: MainAxisSize.min, children: [
-    for (final row in _layoutRows(n)) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-      for (final seat in row) SizedBox(width: 32, height: 26, child: seat == 0 ? null : Center(
-        child: CircleAvatar(radius: 10, child: Text('$seat', style: const TextStyle(fontSize: 10))))),
+  Widget _modePreview(String mode) => Column(mainAxisSize: MainAxisSize.min, children: [
+    for (final row in _modeRows(mode)) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      for (final seat in row) SizedBox(width: 20, height: 20, child: seat == 0 ? null :
+        const Icon(Icons.mic_rounded, color: Colors.cyanAccent, size: 16)),
     ]),
   ]);
+
+  List<List<int>> _layoutRows(int n) {
+    if (n == 12) return [[1,2,3,4],[5,6,7,8],[9,10,11,12]];
+    return _modeRows(_currentMicMode);
+  }
 
   Future<void> _shareRoom() async {
     List<Map<String, dynamic>> friends = [];
@@ -3007,7 +3025,7 @@ void _showSettings() {
                       update(() => sending.add(id));
                       try {
                         await FriendApi.sendMessage(receiverPublicId: id,
-                          message: 'HAPI_ROOM_INVITE_V1:${jsonEncode({'id': widget.roomId, 'public_id': (_room?['owner_public_id'] ?? '').toString(), 'name': roomName, 'photo': (_room?['room_photo_url'] ?? _room?['owner_photo_url'] ?? '').toString()})}',
+                          message: 'HAPI_ROOM_INVITE_V1:${jsonEncode({'id': widget.roomId, 'name': roomName, 'photo': (_room?['room_photo_url'] ?? _room?['owner_photo_url'] ?? '').toString()})}',
                           clientMessageId: DateTime.now().microsecondsSinceEpoch.toString());
                         if (context.mounted) update(() { sending.remove(id); sent.add(id); });
                       } catch (_) {
@@ -3037,12 +3055,9 @@ void _showSettings() {
 
     final crewMembers = _crewMembers;
     final visitors = _visitors;
-    final onlineCount = (_room!['visitors'] as List? ?? const [])
-        .whereType<Map>()
-        .map((member) => (member['user_uid'] ?? '').toString())
-        .where((uid) => uid.isNotEmpty)
-        .toSet()
-        .length;
+    final onlineCount = _room!['online_count'] is num
+        ? (_room!['online_count'] as num).toInt()
+        : (_room!['visitors'] as List? ?? const []).length;
     Map<String, dynamic>? me;
     for (final member in crewMembers) {
       if (member['is_me'] == true || member['is_me'] == 1) { me = member; break; }
@@ -3765,7 +3780,7 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
                           Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900))),
                           if (member['is_banned'] == 1 || member['is_banned'] == true) const Text('🚫'),
-                          if (isLeader) Container(
+                  if (isLeader) Container(
                             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                             decoration: BoxDecoration(
                               gradient: const LinearGradient(colors: [Color(0xFF090711), Color(0xFF3A155B), Color(0xFF160D25)]),
@@ -4000,7 +4015,6 @@ class _RoomMembersPage extends StatelessWidget {
       itemBuilder: (context, index) {
         final member = members[index];
         final isLeader = member['is_owner'] == true || member['is_owner'] == 1;
-        final role = isLeader ? 'LEADER' : member['is_deputy'] == 'deputy' ? 'DEPUTY' : member['is_incharge'] == 'incharge' ? 'INCHARGE' : '';
         return Container(
           margin: const EdgeInsets.only(bottom: 9),
           decoration: BoxDecoration(color: const Color(0xCC111653), border: Border.all(color: const Color(0xFF384DCC)), borderRadius: BorderRadius.circular(15)),
@@ -4015,14 +4029,14 @@ class _RoomMembersPage extends StatelessWidget {
                   const SizedBox(width: 11),
                   Expanded(child: Text((member['name'] ?? 'Player').toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
                   if (member['is_banned'] == 1 || member['is_banned'] == true) const Text('🚫'),
-                  if (role.isNotEmpty) Container(
+                  if (isLeader) Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(colors: [Color(0xFF090711), Color(0xFF3A155B), Color(0xFF160D25)]),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: const Color(0xFFB78AE8)),
                     ),
-                    child: Text(role, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+                    child: const Text('LEADER', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
                   ),
                 ]),
               ),
