@@ -1976,137 +1976,83 @@ void initState() {
     final user = FirebaseAuth.instance.currentUser;
     final emailName = user?.email?.split('@').first;
     final name = displayName == 'Hapi Tash User' && emailName != null
-        ? emailName
-        : displayName;
+        ? emailName : displayName;
     return Scaffold(
       backgroundColor: const Color(0xFFF4F8FC),
       body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            SliverAppBar(
-              pinned: true,
-              backgroundColor: blueDark,
-              foregroundColor: Colors.white,
-              title: const Text('My Profile', style: TextStyle(fontWeight: FontWeight.w900)),
-              actions: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 10),
-                  child: TextButton.icon(
-                    onPressed: _openEdit,
-                    icon: const Icon(Icons.edit_outlined, color: Colors.white, size: 18),
-                    label: const Text('Edit Profile', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                  ),
-                ),
-              ],
+        child: CustomScrollView(slivers: [
+          const SliverAppBar(pinned: true, backgroundColor: blueDark,
+            foregroundColor: Colors.white,
+            title: Text('My Profile', style: TextStyle(fontWeight: FontWeight.w900))),
+          SliverToBoxAdapter(child: Column(children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(colors: [blueDark, blueMid, blueLight],
+                  begin: Alignment.topLeft, end: Alignment.bottomRight),
+                borderRadius: BorderRadius.vertical(bottom: Radius.circular(26))),
+              child: Column(children: [
+                Container(width: 96, height: 96,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white,
+                    border: Border.all(color: gold, width: 3),
+                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .2), blurRadius: 12)]),
+                  child: ClipOval(child: photoUrl != null && photoUrl!.isNotEmpty
+                    ? Image.network(photoUrl!, fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.person, color: blueDark, size: 52))
+                    : const Icon(Icons.person, color: blueDark, size: 52))),
+                const SizedBox(height: 10),
+                Text(name, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 6),
+                _PublicIdBadge(value: publicId, premium: publicId == '111123' || publicId == '111124'),
+                const SizedBox(height: 8),
+                Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8, children: [
+                  Icon(gender.toLowerCase() == 'female' ? Icons.female_rounded :
+                    gender.toLowerCase() == 'male' ? Icons.male_rounded : Icons.person_outline_rounded,
+                    color: aqua, size: 18),
+                  Text(gender, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                  Text(country, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                ]),
+                const SizedBox(height: 10),
+                Text(bio, textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4)),
+                const SizedBox(height: 16),
+                Container(padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+                  child: const Row(children: [
+                    _ProfileStat(value: '0', label: 'Followers'),
+                    _ProfileStat(value: '0', label: 'Following'),
+                    _ProfileStat(value: '0', label: 'Visitors'),
+                  ])),
+              ]),
             ),
-            SliverToBoxAdapter(
-              child: Column(
-                children: [
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(18, 26, 18, 22),
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [blueDark, blueMid, blueLight],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Container(
-                              width: 86, height: 86,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.white,
-                                border: Border.all(color: gold, width: 3),
-                                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .2), blurRadius: 12)],
-                              ),
-                              child: ClipOval(
-                                child: photoUrl != null && photoUrl!.isNotEmpty
-                                    ? Image.network(photoUrl!, fit: BoxFit.cover, width: 86, height: 86, errorBuilder: (_, __, ___) => const Icon(Icons.person, color: blueDark, size: 48))
-                                    : const Icon(Icons.person, color: blueDark, size: 48),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
-                                  const SizedBox(height: 9),
-                                  _PublicIdBadge(value: publicId, premium: publicId == '111123' || publicId == '111124'),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    children: [
-                                      Icon(gender.toLowerCase() == 'female' ? Icons.female_rounded : gender.toLowerCase() == 'male' ? Icons.male_rounded : Icons.person_outline_rounded, color: aqua, size: 17),
-                                      const SizedBox(width: 4),
-                                      Text(gender, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-                                      const SizedBox(width: 12),
-                                      Text(country.split(' ').first, style: const TextStyle(fontSize: 17)),
-                                      const SizedBox(width: 5),
-                                      Expanded(child: Text(country.replaceFirst(RegExp(r'^\S+\s*'), ''), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700))),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(bio, style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4)),
-                        ),
-                        const SizedBox(height: 18),
-                        Container(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: .13), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white24)),
-                          child: const Row(
-                            children: [
-                              _ProfileStat(value: '0', label: 'Followers'),
-                              _ProfileStat(value: '0', label: 'Following'),
-                              _ProfileStat(value: '0', label: 'Visitors'),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 28),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _sectionHeading('PROFILE COLLECTION'),
-                        const SizedBox(height: 10),
-                        _ProfileMenuTile(icon: Icons.crop_portrait_rounded, title: 'Frame', subtitle: 'Profile picture frames', onTap: () => _openCollection('Frame')),
-                        _ProfileMenuTile(icon: Icons.palette_rounded, title: 'Themes', subtitle: 'Personalise your profile', onTap: () => _openCollection('Themes')),
-                        _ProfileMenuTile(icon: Icons.auto_awesome_rounded, title: 'Ornament', subtitle: 'Decorative profile effects', onTap: () => _openCollection('Ornament')),
-                        _ProfileMenuTile(icon: Icons.login_rounded, title: 'Entry', subtitle: 'Room entry effects', onTap: () => _comingSoon(context, 'Entry')),
-                        _ProfileMenuTile(icon: Icons.account_balance_wallet_rounded, title: 'My Wallet', subtitle: 'Wallet overview', onTap: () => _comingSoon(context, 'My Wallet')),
-                        const SizedBox(height: 12),
-                        _sectionHeading('BADGES'),
-                        const SizedBox(height: 10),
-                        _ProfileMenuTile(icon: Icons.card_giftcard_rounded, title: 'Gifting Badge', onTap: () => _comingSoon(context, 'Gifting Badge')),
-                        _ProfileMenuTile(icon: Icons.workspace_premium_rounded, title: 'Royal Badge', onTap: () => _comingSoon(context, 'Royal Badge')),
-                        _ProfileMenuTile(icon: Icons.diamond_rounded, title: 'HVIP', onTap: () => _comingSoon(context, 'HVIP')),
-                        _ProfileMenuTile(icon: Icons.monetization_on_rounded, title: 'Money Badge', onTap: () => _comingSoon(context, 'Money Badge')),
-                        _ProfileMenuTile(icon: Icons.sports_esports_rounded, title: 'Game Badge', onTap: () => _comingSoon(context, 'Game Badge')),
-                        _ProfileMenuTile(icon: Icons.meeting_room_rounded, title: 'Room Badge', onTap: () => _comingSoon(context, 'Room Badge')),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+            Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _ProfileMenuTile(icon: Icons.edit_outlined, title: 'Edit Profile',
+                  subtitle: 'Update your profile', onTap: _openEdit),
+                const SizedBox(height: 12),
+                _sectionHeading('PROFILE COLLECTION'),
+                const SizedBox(height: 10),
+                _ProfileMenuTile(icon: Icons.style_rounded, title: 'Card', subtitle: 'Profile cards', onTap: () => _openCollection('Card')),
+                _ProfileMenuTile(icon: Icons.crop_portrait_rounded, title: 'Frame', subtitle: 'Profile picture frames', onTap: () => _openCollection('Frame')),
+                _ProfileMenuTile(icon: Icons.palette_rounded, title: 'Themes', subtitle: 'Personalise your profile', onTap: () => _openCollection('Themes')),
+                _ProfileMenuTile(icon: Icons.auto_awesome_rounded, title: 'Ornament', subtitle: 'Decorative profile effects', onTap: () => _openCollection('Ornament')),
+                _ProfileMenuTile(icon: Icons.login_rounded, title: 'Entry', subtitle: 'Room entry effects', onTap: () => _comingSoon(context, 'Entry')),
+                _ProfileMenuTile(icon: Icons.account_balance_wallet_rounded, title: 'My Wallet', subtitle: 'Wallet overview', onTap: () => _comingSoon(context, 'My Wallet')),
+                const SizedBox(height: 12),
+                _sectionHeading('BADGES'),
+                const SizedBox(height: 10),
+                _ProfileMenuTile(icon: Icons.card_giftcard_rounded, title: 'Gifting Badge', onTap: () => _comingSoon(context, 'Gifting Badge')),
+                _ProfileMenuTile(icon: Icons.workspace_premium_rounded, title: 'Royal Badge', onTap: () => _comingSoon(context, 'Royal Badge')),
+                _ProfileMenuTile(icon: Icons.diamond_rounded, title: 'HVIP', onTap: () => _comingSoon(context, 'HVIP')),
+                _ProfileMenuTile(icon: Icons.monetization_on_rounded, title: 'Money Badge', onTap: () => _comingSoon(context, 'Money Badge')),
+                _ProfileMenuTile(icon: Icons.sports_esports_rounded, title: 'Game Badge', onTap: () => _comingSoon(context, 'Game Badge')),
+                _ProfileMenuTile(icon: Icons.meeting_room_rounded, title: 'Room Badge', onTap: () => _comingSoon(context, 'Room Badge')),
+              ])),
+          ])),
+        ]),
       ),
     );
   }
@@ -4800,6 +4746,15 @@ class HapiCollectionPage extends StatelessWidget {
   final String section;
   final String? photoUrl;
 
+  static final Map<String, String> _selected = {};
+  static const List<String> _cards = [
+    'Royal Gold', 'Diamond Elite', 'Silver Crown', 'Crystal Palace',
+    'Golden Phoenix', 'Dragon Empire', 'Ocean Pearl', 'Midnight Velvet',
+    'Emerald King', 'Ruby Flame', 'Sapphire Sky', 'Galaxy Legend',
+    'Shadow Crown', 'Mystic Moon', 'Neon City', 'Ice Kingdom',
+    'Titanium Black', 'Celestial Star', 'Imperial Gold', 'Hapi Royal',
+  ];
+
   static const List<String> _frames = [
     'Royal Crown', 'Golden Empire', 'Diamond King', 'Silver Knight',
     'Royal Phoenix', 'Dragon Fire', 'Ice Dragon', 'Blue Thunder',
@@ -4822,7 +4777,7 @@ class HapiCollectionPage extends StatelessWidget {
     'Electric Sparks', 'Obsidian Spikes', 'Enchanted Runes', 'Titan Crest',
   ];
 
-  List<String> get _names => section == 'Frame' ? _frames : section == 'Themes' ? _themes : _ornaments;
+  List<String> get _names => section == 'Card' ? _cards : section == 'Frame' ? _frames : section == 'Themes' ? _themes : _ornaments;
 
   Widget _preview(String name, {bool large = false}) {
     final index = _names.indexOf(name);
@@ -4867,43 +4822,86 @@ class HapiCollectionPage extends StatelessWidget {
     );
   }
 
-  void _showPreview(BuildContext context, String name) {
-    showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
-      title: Text(name),
-      content: SizedBox(width: 300, child: _preview(name, large: true)),
-      actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Close'))],
-    ));
+  @override
+  Widget build(BuildContext context) {
+    return _HapiCollectionPicker(section: section, photoUrl: photoUrl);
+  }
+}
+
+class _HapiCollectionPicker extends StatefulWidget {
+  const _HapiCollectionPicker({required this.section, this.photoUrl});
+  final String section;
+  final String? photoUrl;
+
+  @override
+  State<_HapiCollectionPicker> createState() => _HapiCollectionPickerState();
+}
+
+class _HapiCollectionPickerState extends State<_HapiCollectionPicker> {
+  late String selected;
+  HapiCollectionPage get collection => HapiCollectionPage(
+    section: widget.section, photoUrl: widget.photoUrl);
+
+  @override
+  void initState() {
+    super.initState();
+    selected = HapiCollectionPage._selected[widget.section] ?? collection._names.first;
+  }
+
+  void _save() {
+    HapiCollectionPage._selected[widget.section] = selected;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$selected selected')));
   }
 
   @override
   Widget build(BuildContext context) {
-    final columns = section == 'Frame' ? 3 : 2;
+    final columns = widget.section == 'Frame' ? 3 : 2;
     return Scaffold(
       backgroundColor: const Color(0xFFF1F6FC),
-      appBar: AppBar(title: Text(section), backgroundColor: blueDark, foregroundColor: Colors.white),
-      body: GridView.builder(
-        padding: const EdgeInsets.all(12),
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: columns, crossAxisSpacing: 10, mainAxisSpacing: 12,
-          childAspectRatio: section == 'Frame' ? .76 : .79,
+      appBar: AppBar(title: Text(widget.section), backgroundColor: blueDark, foregroundColor: Colors.white),
+      body: Column(children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          color: Colors.white,
+          child: Column(children: [
+            SizedBox(height: 140, width: 180, child: collection._preview(selected, large: true)),
+            const SizedBox(height: 6),
+            Text(selected, style: const TextStyle(fontWeight: FontWeight.w900, color: blueDark)),
+            const SizedBox(height: 6),
+            FilledButton.icon(onPressed: _save, icon: const Icon(Icons.save_outlined), label: const Text('Save')),
+          ]),
         ),
-        itemCount: _names.length,
-        itemBuilder: (context, index) {
-          final name = _names[index];
-          return Material(
-            color: Colors.white, borderRadius: BorderRadius.circular(16),
-            child: InkWell(borderRadius: BorderRadius.circular(16), onTap: () => _showPreview(context, name),
-              child: Padding(padding: const EdgeInsets.all(6), child: Column(children: [
-                Expanded(child: Center(child: _preview(name))),
-                const SizedBox(height: 6),
-                SizedBox(height: 32, child: Center(child: Text(name, textAlign: TextAlign.center,
-                  maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Color(0xFF173653), fontSize: 12, fontWeight: FontWeight.w800)))),
-              ])),
-            ),
-          );
-        },
-      ),
+        Expanded(child: GridView.builder(
+          padding: const EdgeInsets.all(12),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns, crossAxisSpacing: 10, mainAxisSpacing: 12,
+            childAspectRatio: widget.section == 'Frame' ? .76 : .79,
+          ),
+          itemCount: collection._names.length,
+          itemBuilder: (context, index) {
+            final name = collection._names[index];
+            final active = selected == name;
+            return Material(
+              color: Colors.white, borderRadius: BorderRadius.circular(16),
+              child: InkWell(borderRadius: BorderRadius.circular(16),
+                onTap: () => setState(() => selected = name),
+                child: Container(
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: active ? blueMid : Colors.transparent, width: 2)),
+                  padding: const EdgeInsets.all(6), child: Column(children: [
+                    Expanded(child: Center(child: collection._preview(name))),
+                    const SizedBox(height: 6),
+                    SizedBox(height: 32, child: Center(child: Text(name, textAlign: TextAlign.center,
+                      maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Color(0xFF173653), fontSize: 12, fontWeight: FontWeight.w800)))),
+                  ]),
+                )),
+            );
+          },
+        )),
+      ]),
     );
   }
 }
