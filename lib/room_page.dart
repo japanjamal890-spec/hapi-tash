@@ -2844,14 +2844,22 @@ Widget _moderationOption(String title) {
 
 
   void _showMembers() {
-    final members = [
-      ..._crewMembers,
-      ..._visitors.where(
-        (visitor) => !_crewMembers.any(
-          (crew) => crew['user_uid'] == visitor['user_uid'],
-        ),
-      ),
-    ];
+    // Presence is the source of truth. Crew membership alone does not
+    // mean that a user is currently inside the room.
+    final crewByUid = <String, Map<String, dynamic>>{
+      for (final crew in _crewMembers)
+        if ((crew['user_uid'] ?? '').toString().isNotEmpty)
+          crew['user_uid'].toString(): crew,
+    };
+    final seen = <String>{};
+    final members = <Map<String, dynamic>>[];
+    for (final raw in (_room?['visitors'] as List? ?? const []).whereType<Map>()) {
+      final visitor = Map<String, dynamic>.from(raw);
+      final uid = (visitor['user_uid'] ?? '').toString();
+      if (uid.isEmpty || !seen.add(uid)) continue;
+      final crew = crewByUid[uid];
+      members.add(<String, dynamic>{...visitor, if (crew != null) ...crew});
+    }
 
     Navigator.push(
       context,
@@ -2999,7 +3007,7 @@ void _showSettings() {
                       update(() => sending.add(id));
                       try {
                         await FriendApi.sendMessage(receiverPublicId: id,
-                          message: 'HAPI_ROOM_INVITE_V1:${jsonEncode({'id': widget.roomId, 'name': roomName, 'photo': (_room?['room_photo_url'] ?? _room?['owner_photo_url'] ?? '').toString()})}',
+                          message: 'HAPI_ROOM_INVITE_V1:${jsonEncode({'id': widget.roomId, 'public_id': (_room?['owner_public_id'] ?? '').toString(), 'name': roomName, 'photo': (_room?['room_photo_url'] ?? _room?['owner_photo_url'] ?? '').toString()})}',
                           clientMessageId: DateTime.now().microsecondsSinceEpoch.toString());
                         if (context.mounted) update(() { sending.remove(id); sent.add(id); });
                       } catch (_) {
@@ -3029,9 +3037,12 @@ void _showSettings() {
 
     final crewMembers = _crewMembers;
     final visitors = _visitors;
-    final onlineCount = _room!['online_count'] is num
-        ? (_room!['online_count'] as num).toInt()
-        : (_room!['visitors'] as List? ?? const []).length;
+    final onlineCount = (_room!['visitors'] as List? ?? const [])
+        .whereType<Map>()
+        .map((member) => (member['user_uid'] ?? '').toString())
+        .where((uid) => uid.isNotEmpty)
+        .toSet()
+        .length;
     Map<String, dynamic>? me;
     for (final member in crewMembers) {
       if (member['is_me'] == true || member['is_me'] == 1) { me = member; break; }
@@ -3754,7 +3765,7 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
                           Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900))),
                           if (member['is_banned'] == 1 || member['is_banned'] == true) const Text('🚫'),
-                  if (isLeader) Container(
+                          if (isLeader) Container(
                             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                             decoration: BoxDecoration(
                               gradient: const LinearGradient(colors: [Color(0xFF090711), Color(0xFF3A155B), Color(0xFF160D25)]),
@@ -3989,6 +4000,7 @@ class _RoomMembersPage extends StatelessWidget {
       itemBuilder: (context, index) {
         final member = members[index];
         final isLeader = member['is_owner'] == true || member['is_owner'] == 1;
+        final role = isLeader ? 'LEADER' : member['is_deputy'] == 'deputy' ? 'DEPUTY' : member['is_incharge'] == 'incharge' ? 'INCHARGE' : '';
         return Container(
           margin: const EdgeInsets.only(bottom: 9),
           decoration: BoxDecoration(color: const Color(0xCC111653), border: Border.all(color: const Color(0xFF384DCC)), borderRadius: BorderRadius.circular(15)),
@@ -4003,14 +4015,14 @@ class _RoomMembersPage extends StatelessWidget {
                   const SizedBox(width: 11),
                   Expanded(child: Text((member['name'] ?? 'Player').toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
                   if (member['is_banned'] == 1 || member['is_banned'] == true) const Text('🚫'),
-                  if (isLeader) Container(
+                  if (role.isNotEmpty) Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(colors: [Color(0xFF090711), Color(0xFF3A155B), Color(0xFF160D25)]),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: const Color(0xFFB78AE8)),
                     ),
-                    child: const Text('LEADER', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+                    child: Text(role, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
                   ),
                 ]),
               ),
