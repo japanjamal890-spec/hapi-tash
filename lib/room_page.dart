@@ -3201,7 +3201,7 @@ void _showSettings() {
             Expanded(child: SingleChildScrollView(
               controller: _roomContentScroll,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
-              padding: EdgeInsets.only(bottom: 190 + keyboardInset),
+              padding: EdgeInsets.only(bottom: 260 + keyboardInset),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const SizedBox(height: 20),
             Align(alignment: Alignment.centerLeft, child: Container(
@@ -4276,28 +4276,15 @@ class _RoomComposerState extends State<_RoomComposer> with WidgetsBindingObserve
                 ),
               ),
 
-            // MUSIC, MORE AND MESSAGE - VERTICAL CONTROLS
+            // Compact room tools, without an enclosing panel.
             if (!_editing && !_emojiOpen) Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _ComposerIcon(
-                      icon: Icons.music_note_rounded,
-                      color: Colors.white,
-                      label: 'Music',
-                      onTap: widget.onAction,
-                    ),
-                    _ComposerIcon(
-                      icon: Icons.more_horiz_rounded,
-                      color: Colors.white,
-                      label: 'More',
-                      onTap: widget.onAction,
-                    ),
-                    const RoomNotificationsButton(),
-                  ],
-                ),
+                _ComposerIcon(icon: Icons.music_note_rounded,
+                  color: const Color(0xFFB7A2FF), label: 'Music', onTap: widget.onAction),
+                _ComposerIcon(icon: Icons.more_horiz_rounded,
+                  color: const Color(0xFFB9E9FF), label: 'More', onTap: widget.onAction),
+                const RoomNotificationsButton(),
               ],
             ),
 
@@ -4327,19 +4314,8 @@ class _RoomComposerState extends State<_RoomComposer> with WidgetsBindingObserve
                 ),
               ),
 
-            // The message field has its own border; controls are separate.
-            Row(
-              children: [
-                if (!_editing && !_emojiOpen && widget.seated)
-                  _ComposerIcon(
-                    icon: widget.micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
-                    color: const Color(0xFF35E8F0), label: 'Mic', onTap: widget.onAction,
-                  ),
-                if (!_editing && !_emojiOpen)
-                  _ComposerIcon(icon: Icons.volume_up_rounded, color: Colors.white,
-                    label: 'Speaker', onTap: widget.onAction),
-                Expanded(
-                  child: Container(
+            // Full-width message field and larger, separate touch controls.
+            Container(
                     decoration: BoxDecoration(
                       color: const Color(0xB0101655),
                       border: Border.all(color: const Color(0xFF2588C9)),
@@ -4361,32 +4337,43 @@ class _RoomComposerState extends State<_RoomComposer> with WidgetsBindingObserve
                           widget.focusNode.unfocus();
                           widget.onSend();
                         },
-                        style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+                        style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600),
                         cursorColor: const Color(0xFF35C9E8),
                         decoration: const InputDecoration(
                           border: InputBorder.none, enabledBorder: InputBorder.none,
                           focusedBorder: InputBorder.none, filled: false,
                           hintText: 'Message...',
-                          hintStyle: TextStyle(color: Colors.white70, fontSize: 14),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                          hintStyle: TextStyle(color: Colors.white70, fontSize: 16),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 15),
                         ),
                       )),
                       IconButton(
                         tooltip: 'Send',
                         onPressed: () { widget.focusNode.unfocus(); widget.onSend(); },
-                        icon: const Icon(Icons.send_rounded, color: Color(0xFF35C9E8), size: 26),
+                        icon: const Icon(Icons.send_rounded, color: Color(0xFF35C9E8), size: 30),
                       ),
                     ]),
-                  ),
-                ),
-                if (!_editing && widget.seated)
-                  _ComposerIcon(icon: Icons.favorite_rounded, color: const Color(0xFFFF73AD),
-                    label: 'Emoji', onTap: (_) => setState(() => _emojiOpen = !_emojiOpen)),
-                if (!_editing && !_emojiOpen)
-                  _ComposerIcon(icon: Icons.card_giftcard_rounded, color: Colors.white,
-                    label: 'Gift', onTap: widget.onAction),
-              ],
             ),
+            if (!_editing) ...[
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  if (widget.seated && !_emojiOpen)
+                    _ComposerIcon(icon: widget.micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+                      color: const Color(0xFF35E8F0), label: 'Mic', onTap: widget.onAction),
+                  if (!_emojiOpen)
+                    _ComposerIcon(icon: Icons.volume_up_rounded, color: Colors.white,
+                      label: 'Speaker', onTap: widget.onAction),
+                  if (widget.seated)
+                    _ComposerIcon(icon: Icons.emoji_emotions_rounded, color: const Color(0xFFFF73AD),
+                      label: 'Emoji', onTap: (_) => setState(() => _emojiOpen = !_emojiOpen)),
+                  if (!_emojiOpen)
+                    _ComposerIcon(icon: Icons.card_giftcard_rounded, color: Colors.white,
+                      label: 'Gift', onTap: widget.onAction),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -4543,28 +4530,35 @@ class _ComposerIcon extends StatelessWidget {
   final String label;
   final ValueChanged<String> onTap;
   const _ComposerIcon({required this.icon, required this.color, required this.label, required this.onTap});
+
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 46,
-    height: 46,
-    child: Padding(
-      padding: const EdgeInsets.all(2),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: const RadialGradient(colors: [Color(0xFF364BA3), Color(0xFF10164E)]),
-          border: Border.all(color: const Color(0xFF688EFF)),
-          boxShadow: const [BoxShadow(color: Color(0x554B6EFF), blurRadius: 6)],
-        ),
-        child: IconButton(
-          tooltip: label,
-          padding: EdgeInsets.zero,
-          onPressed: () => onTap(label),
-          icon: Icon(icon, color: color, size: 26),
+  Widget build(BuildContext context) {
+    final accent = label == 'Gift' ? const Color(0xFFFFC36A)
+        : label == 'Emoji' ? const Color(0xFFFF75BA)
+        : label == 'Speaker' ? const Color(0xFF75DFFF)
+        : label == 'Mic' ? const Color(0xFF45F2D0) : color;
+    return SizedBox(
+      width: 56, height: 56,
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [Color(0xFF344C68), Color(0xFF14243B), Color(0xFF0A1529)]),
+            border: Border.all(color: accent.withOpacity(.7), width: 1),
+            boxShadow: [BoxShadow(color: accent.withOpacity(.22), blurRadius: 7, offset: const Offset(0, 2))],
+          ),
+          child: IconButton(
+            tooltip: label, padding: EdgeInsets.zero,
+            onPressed: () => onTap(label),
+            icon: Icon(icon, color: accent, size: 32,
+              shadows: [Shadow(color: accent.withOpacity(.55), blurRadius: 6)]),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 
