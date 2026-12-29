@@ -1731,6 +1731,7 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
   String publicId = 'ID PENDING';
   String? photoUrl;
   String? selectedProfileFrame;
+  String? selectedProfileCard;
   final ImagePicker _imagePicker = ImagePicker();
 
 @override
@@ -1743,21 +1744,18 @@ void initState() {
 Future<void> _loadSelectedProfileFrame() async {
   try {
     final prefs = await SharedPreferences.getInstance();
+
     final frame = prefs.getString('hapi_collection_Frame');
+    final card = prefs.getString('hapi_collection_Card');
+
     if (!mounted) return;
-    setState(() => selectedProfileFrame = frame);
+
+    setState(() {
+      selectedProfileFrame = frame;
+      selectedProfileCard = card;
+    });
   } catch (_) {}
 }
-  
-  String _stringValue(Map<String, dynamic> profile, List<String> keys, String fallback) {
-    for (final key in keys) {
-      final value = profile[key];
-      if (value != null && value.toString().trim().isNotEmpty) {
-        return value.toString();
-      }
-    }
-    return fallback;
-  }
 
   Future<void> _loadCachedThenCloudProfile() async {
   // Load the saved profile first.
@@ -1962,6 +1960,10 @@ Future<void> _loadSelectedProfileFrame() async {
 
   if (section == 'Frame') {
     setState(() => selectedProfileFrame = result);
+  }
+
+  if (section == 'Card') {
+    setState(() => selectedProfileCard = result);
   }
 }
 
