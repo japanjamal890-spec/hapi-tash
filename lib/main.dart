@@ -2046,7 +2046,7 @@ String _stringValue(
                 image: selectedProfileTheme == 'King Lion Lava'
                     ? const DecorationImage(
                         image: AssetImage('assets/themes/king_lion_lava_theme.png'),
-                        fit: BoxFit.contain,
+                        fit: BoxFit.cover,
                         alignment: Alignment.topCenter,
                       )
                     : null,
@@ -2064,7 +2064,7 @@ String _stringValue(
                   final hasFrame = selectedProfileFrame == 'Royal Crown';
                   final dpSize = hasCard ? width * .20 : 96.0;
                   final frameSize = hasCard ? width * .28 : 142.0;
-                  final height = hasCard ? width * .62 : (hasFrame ? 142.0 : 96.0);
+                  final height = hasCard ? width * .78 : (hasFrame ? 142.0 : 96.0);
                   final artSize = hasFrame ? frameSize : dpSize;
                   return SizedBox(
                     width: double.infinity, height: height,
@@ -2075,7 +2075,7 @@ String _stringValue(
                           alignment: Alignment.bottomCenter)),
                       if (hasOrnament)
                         Positioned(left: 0, right: 0, top: 0,
-                          child: IgnorePointer(child: SizedBox(height: width * .34,
+                          child: IgnorePointer(child: SizedBox(height: width * .42,
                             child: Image.asset('assets/ornaments/royal_gold_ornament.png',
                               fit: BoxFit.contain, alignment: Alignment.topCenter)))),
                       Positioned(bottom: 0, width: artSize, height: artSize,
@@ -4900,7 +4900,7 @@ final isOrnament = section == 'Ornament';
 
 if (isTheme) {
   return AspectRatio(
-    aspectRatio: 1.12,
+    aspectRatio: .76,
     child: ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: name == 'King Lion Lava'
@@ -4908,7 +4908,8 @@ if (isTheme) {
               'assets/themes/king_lion_lava_theme.png',
               width: double.infinity,
               height: double.infinity,
-              fit: BoxFit.contain,
+              fit: BoxFit.cover,
+              alignment: Alignment.topCenter,
               errorBuilder: (_, __, ___) => Container(
                 color: const Color(0xFF170A08),
                 alignment: Alignment.center,
@@ -5159,7 +5160,7 @@ Future<void> _loadSavedSelection() async {
                   : widget.section == 'Ornament'
                       ? 170
                       : widget.section == 'Themes'
-                          ? 240
+                          ? 300
                           : 140,
               width: widget.section == 'Card' || widget.section == 'Themes'
                   ? double.infinity
@@ -5178,7 +5179,7 @@ Future<void> _loadSavedSelection() async {
           padding: const EdgeInsets.all(12),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns, crossAxisSpacing: 10, mainAxisSpacing: 12,
-            childAspectRatio: widget.section == 'Card' || widget.section == 'Themes' ? 1.12 : widget.section == 'Frame' ? .76 : .88,
+            childAspectRatio: widget.section == 'Themes' ? .76 : widget.section == 'Card' ? 1.12 : widget.section == 'Frame' ? .76 : .88,
           ),
           itemCount: collection._names.length,
           itemBuilder: (context, index) {
