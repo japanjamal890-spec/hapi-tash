@@ -38,6 +38,7 @@ flutter:
     - assets/frames/
     - assets/cards/
     - assets/ornaments/
+    - assets/themes/
 
 flutter_launcher_icons:
   android: true
