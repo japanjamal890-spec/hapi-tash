@@ -2057,50 +2057,56 @@ String _stringValue(
               ),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 LayoutBuilder(builder: (context, constraints) {
-                  final width = constraints.maxWidth;
                   final hasCard = selectedProfileCard == 'Royal Gold';
-                  final hasOrnament = selectedProfileOrnament == 'Royal Gold Ornament';
+                  final width = constraints.maxWidth;
+                  final artHeight = width * .62;
                   final dpSize = hasCard ? width * .20 : 96.0;
                   final frameSize = hasCard ? width * .28 : 142.0;
-                  final hasFrame = selectedProfileFrame == 'Royal Crown';
-                  final height = hasCard ? width * .62 : (hasFrame ? 142.0 : 96.0);
+                  final height = hasCard ? artHeight :
+                      selectedProfileFrame == 'Royal Crown' ? 142.0 : 96.0;
                   return SizedBox(
-                    width: double.infinity, height: height,
-                    child: ClipRect(child: Stack(alignment: Alignment.center, children: [
+                    width: double.infinity,
+                    height: height,
+                    child: Stack(alignment: Alignment.center, children: [
                       if (hasCard)
                         Positioned.fill(child: Image.asset(
                           'assets/cards/fire_wings_card.png', fit: BoxFit.contain)),
-                      if (hasOrnament)
-                        Positioned(left: 0, right: 0, bottom: 0,
-                          child: SizedBox(height: width * .34,
-                            child: Image.asset('assets/ornaments/royal_gold_ornament.png',
-                              fit: BoxFit.contain, alignment: Alignment.bottomCenter))),
-                      Align(
-                        alignment: hasOrnament ? Alignment.bottomCenter : Alignment.center,
-                        child: Padding(
-                          padding: EdgeInsets.only(bottom: hasOrnament
-                            ? ((width * .34 - (hasFrame ? frameSize : dpSize)) / 2).clamp(0.0, height).toDouble() : 0),
-                          child: SizedBox(
-                        width: hasFrame ? frameSize : dpSize,
-                        height: hasFrame ? frameSize : dpSize,
+                      SizedBox(
+                        width: selectedProfileFrame == 'Royal Crown' ? frameSize : dpSize,
+                        height: selectedProfileFrame == 'Royal Crown' ? frameSize : dpSize,
                         child: Stack(alignment: Alignment.center, children: [
-                          Container(width: dpSize, height: dpSize,
-                            decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white,
-                              border: hasCard || hasFrame ? null : Border.all(color: gold, width: 3)),
+                          Container(
+                            width: dpSize, height: dpSize,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle, color: Colors.white,
+                              border: hasCard || selectedProfileFrame == 'Royal Crown'
+                                  ? null : Border.all(color: gold, width: 3),
+                            ),
                             child: ClipOval(child: photoUrl != null && photoUrl!.isNotEmpty
                               ? Image.network(photoUrl!, fit: BoxFit.cover,
                                   errorBuilder: (_, __, ___) => const Icon(Icons.person, color: blueDark))
-                              : const Icon(Icons.person, color: blueDark))),
-                          if (hasFrame)
+                              : const Icon(Icons.person, color: blueDark)),
+                          ),
+                          if (selectedProfileFrame == 'Royal Crown')
                             Positioned.fill(child: IgnorePointer(child: Image.asset(
                               'assets/frames/royal_crown_video_reference_motion.gif',
                               fit: BoxFit.contain, gaplessPlayback: true))),
-                        ])),
-                        ),
+                        ]),
                       ),
-                    ])),
+                    ]),
                   );
                 }),
+                if (selectedProfileOrnament == 'Royal Gold Ornament') ...[
+                  SizedBox(
+                    width: double.infinity,
+                    height: (MediaQuery.of(context).size.width - 36) * .30,
+                    child: Image.asset(
+                      'assets/ornaments/royal_gold_ornament.png',
+                      fit: BoxFit.fitWidth,
+                      alignment: Alignment.center,
+                    ),
+                  ),
+                ],
                 Container(height: 2, width: double.infinity,
                   color: blueMid),
               ]),
@@ -4906,7 +4912,7 @@ final isOrnament = section == 'Ornament';
 
 if (isTheme) {
   return AspectRatio(
-    aspectRatio: 1.12,
+    aspectRatio: 1.35,
     child: ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: name == 'King Lion Lava'
@@ -5184,7 +5190,7 @@ Future<void> _loadSavedSelection() async {
           padding: const EdgeInsets.all(12),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns, crossAxisSpacing: 10, mainAxisSpacing: 12,
-            childAspectRatio: widget.section == 'Card' || widget.section == 'Themes' ? 1.12 : widget.section == 'Frame' ? .76 : .88,
+            childAspectRatio: widget.section == 'Card' || widget.section == 'Themes' ? 1.35 : widget.section == 'Frame' ? .76 : .88,
           ),
           itemCount: collection._names.length,
           itemBuilder: (context, index) {
