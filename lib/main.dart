@@ -2034,55 +2034,82 @@ String _stringValue(
                 borderRadius: BorderRadius.vertical(bottom: Radius.circular(26))),
               child: Column(children: [
                 SizedBox(
-  width: selectedProfileFrame == 'Royal Crown' ? 142 : 96,
-  height: selectedProfileFrame == 'Royal Crown' ? 142 : 96,
+  width: selectedProfileCard == 'Royal Gold'
+      ? double.infinity
+      : selectedProfileFrame == 'Royal Crown' ? 142 : 96,
+  height: selectedProfileCard == 'Royal Gold'
+      ? 190
+      : selectedProfileFrame == 'Royal Crown' ? 142 : 96,
   child: Stack(
     alignment: Alignment.center,
     children: [
-      Container(
-        width: 96,
-        height: 96,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white,
-          border: selectedProfileFrame == 'Royal Crown'
-              ? null
-              : Border.all(color: gold, width: 3),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: .2),
-              blurRadius: 12,
-            ),
-          ],
-        ),
-        child: ClipOval(
-          child: photoUrl != null && photoUrl!.isNotEmpty
-              ? Image.network(
-                  photoUrl!,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const Icon(
-                    Icons.person,
-                    color: blueDark,
-                    size: 52,
-                  ),
-                )
-              : const Icon(
-                  Icons.person,
-                  color: blueDark,
-                  size: 52,
-                ),
-        ),
-      ),
-      if (selectedProfileFrame == 'Royal Crown')
+      if (selectedProfileCard == 'Royal Gold')
         Positioned.fill(
-          child: IgnorePointer(
-            child: Image.asset(
-              'assets/frames/royal_crown_video_reference_motion.gif',
-              fit: BoxFit.contain,
-              gaplessPlayback: true,
-            ),
+          child: Image.asset(
+            'assets/cards/fire_wings_card.png',
+            fit: BoxFit.contain,
           ),
         ),
+
+      Transform.translate(
+        offset: Offset(
+          0,
+          selectedProfileCard == 'Royal Gold' ? 15 : 0,
+        ),
+        child: SizedBox(
+          width: 142,
+          height: 142,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white,
+                  border: selectedProfileFrame == 'Royal Crown'
+                      ? null
+                      : Border.all(color: gold, width: 3),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: .2),
+                      blurRadius: 12,
+                    ),
+                  ],
+                ),
+                child: ClipOval(
+                  child: photoUrl != null && photoUrl!.isNotEmpty
+                      ? Image.network(
+                          photoUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const Icon(
+                            Icons.person,
+                            color: blueDark,
+                            size: 52,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.person,
+                          color: blueDark,
+                          size: 52,
+                        ),
+                ),
+              ),
+              if (selectedProfileFrame == 'Royal Crown')
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Image.asset(
+                      'assets/frames/royal_crown_video_reference_motion.gif',
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     ],
   ),
 ),
