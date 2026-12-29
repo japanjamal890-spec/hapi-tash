@@ -1733,6 +1733,7 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
   String? selectedProfileFrame;
   String? selectedProfileCard;
   String? selectedProfileOrnament;
+  String? selectedProfileTheme;
   final ImagePicker _imagePicker = ImagePicker();
 
 @override
@@ -1749,6 +1750,7 @@ Future<void> _loadSelectedProfileFrame() async {
     final frame = prefs.getString('hapi_collection_Frame');
     final card = prefs.getString('hapi_collection_Card');
     final ornament = prefs.getString('hapi_collection_Ornament');
+    final theme = prefs.getString('hapi_collection_Themes');
 
     if (!mounted) return;
 
@@ -1756,6 +1758,7 @@ Future<void> _loadSelectedProfileFrame() async {
       selectedProfileFrame = frame;
       selectedProfileCard = card;
       selectedProfileOrnament = ornament;
+      selectedProfileTheme = theme;
     });
   } catch (_) {}
 }
@@ -1987,6 +1990,10 @@ String _stringValue(
   if (section == 'Ornament') {
     setState(() => selectedProfileOrnament = result);
   }
+
+  if (section == 'Themes') {
+    setState(() => selectedProfileTheme = result);
+  }
 }
 
   void _openEdit() async {
@@ -2035,10 +2042,24 @@ String _stringValue(
             Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(colors: [blueDark, blueMid, blueLight],
-                  begin: Alignment.topLeft, end: Alignment.bottomRight),
-                borderRadius: BorderRadius.vertical(bottom: Radius.circular(26))),
+              decoration: BoxDecoration(
+                image: selectedProfileTheme == 'King Lion Lava'
+                    ? const DecorationImage(
+                        image: AssetImage('assets/themes/king_lion_lava_theme.png'),
+                        fit: BoxFit.cover,
+                      )
+                    : null,
+                gradient: selectedProfileTheme == 'King Lion Lava'
+                    ? null
+                    : const LinearGradient(
+                        colors: [blueDark, blueMid, blueLight],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(26),
+                ),
+              ),
               child: Column(children: [
                 if (selectedProfileOrnament == 'Royal Gold Ornament') ...[
                   SizedBox(
@@ -4857,7 +4878,7 @@ class HapiCollectionPage extends StatelessWidget {
     'Neon Blaze', 'Crystal Ice', 'Emerald Crown', 'Hapi Legend',
   ];
   static const List<String> _themes = [
-    'Ocean Depths', 'Sunset Horizon', 'Aurora Sky', 'Midnight City',
+    'King Lion Lava', 'Ocean Depths', 'Sunset Horizon', 'Aurora Sky', 'Midnight City',
     'Desert Dunes', 'Forest Mist', 'Tropical Lagoon', 'Volcanic Island',
     'Starlit Nebula', 'Winter Wonderland', 'Sakura Garden', 'Thunder Coast',
     'Golden Palace', 'Lunar Eclipse', 'Coral Reef', 'Emerald Valley',
@@ -4883,6 +4904,53 @@ class HapiCollectionPage extends StatelessWidget {
 
 final isCard = section == 'Card';
 final isOrnament = section == 'Ornament';
+
+if (isTheme) {
+  return AspectRatio(
+    aspectRatio: large ? .78 : .78,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: name == 'King Lion Lava'
+          ? Image.asset(
+              'assets/themes/king_lion_lava_theme.png',
+              width: double.infinity,
+              height: double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
+                color: const Color(0xFF170A08),
+                alignment: Alignment.center,
+                child: const Text(
+                  'King Lion Lava',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Color(0xFFFFB347),
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            )
+          : Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [accent, dark, const Color(0xFF090B12)],
+                ),
+              ),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.all(10),
+              child: Text(
+                name,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+    ),
+  );
+}
 
 if (isOrnament) {
   return AspectRatio(
@@ -5093,8 +5161,18 @@ Future<void> _loadSavedSelection() async {
           color: Colors.white,
           child: Column(children: [
             SizedBox(
-              height: widget.section == 'Card' ? 180 : widget.section == 'Ornament' ? 170 : 140,
-              width: widget.section == 'Card' ? double.infinity : widget.section == 'Ornament' ? 220 : 180,
+              height: widget.section == 'Card'
+                  ? 180
+                  : widget.section == 'Ornament'
+                      ? 170
+                      : widget.section == 'Themes'
+                          ? 190
+                          : 140,
+              width: widget.section == 'Card' || widget.section == 'Themes'
+                  ? double.infinity
+                  : widget.section == 'Ornament'
+                      ? 220
+                      : 180,
               child: collection._preview(selected, large: true),
             ),
             const SizedBox(height: 6),
