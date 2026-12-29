@@ -1757,6 +1757,21 @@ Future<void> _loadSelectedProfileFrame() async {
   } catch (_) {}
 }
 
+String _stringValue(
+  Map<String, dynamic> profile,
+  List<String> keys,
+  String fallback,
+) {
+  for (final key in keys) {
+    final value = profile[key];
+    if (value != null && value.toString().trim().isNotEmpty) {
+      return value.toString();
+    }
+  }
+  return fallback;
+}
+
+  
   Future<void> _loadCachedThenCloudProfile() async {
   // Load the saved profile first.
   try {
