@@ -4530,251 +4530,338 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final name = _value(['name'], 'Friend');
-    final photoUrl = _value(['photo_url', 'photoUrl', 'avatar_url', 'dp']);
-    final publicId = _value(['public_id'], '${widget.friend['public_id'] ?? ''}');
-    final bio = _value(['bio']);
-    final country = _value(['country']);
-    final gender = _value(['gender'], '');
+  final name = _value(['name'], 'Friend');
+  final photoUrl = _value(['photo_url', 'photoUrl', 'avatar_url', 'dp']);
+  final publicId = _value(['public_id']);
+  final bio = _value(['bio']);
+  final country = _value(['country']);
+  final gender = _value(['gender']);
 
-    return Scaffold(
-  backgroundColor: const Color(0xFFF4F8FC),
-  appBar: AppBar(
-    title: const Text('Friend Profile'),
-    backgroundColor: blueDark,
-  ),
-  body: SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(14, 16, 14, 28),
-    child: Column(
-      children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [blueDark, blueMid, blueLight],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+  final cosmetics = profile['cosmetics'] is Map
+      ? Map<String, dynamic>.from(profile['cosmetics'])
+      : <String, dynamic>{};
+
+  final hasFrame = cosmetics['frame'] == 'Royal Crown';
+  final hasCard = cosmetics['card'] == 'Royal Gold';
+  final hasOrnament =
+      cosmetics['ornament'] == 'Royal Gold Ornament';
+  final hasTheme = cosmetics['theme'] == 'King Lion Lava';
+
+  Widget stat(String label, dynamic value) {
+    final count = int.tryParse('$value') ?? 0;
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            '$count',
+            style: const TextStyle(
+              color: blueDark,
+              fontSize: 20,
+              fontWeight: FontWeight.w900,
             ),
-            borderRadius: BorderRadius.circular(24),
-            boxShadow: [
-              BoxShadow(
-                color: blueDark.withValues(alpha: .18),
-                blurRadius: 15,
-                offset: const Offset(0, 6),
-              ),
-            ],
           ),
-          child: Column(
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 88,
-                    height: 88,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.center,
-                      children: [
-                        Container(
-                          width: 88,
-                          height: 88,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.white,
-                            border: Border.all(
-                              color: gold,
-                              width: 3,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: .2),
-                                blurRadius: 12,
+          const SizedBox(height: 3),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.black87,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  return Scaffold(
+    backgroundColor: const Color(0xFFF4F8FC),
+    appBar: AppBar(
+      title: const Text('Friend Profile'),
+      backgroundColor: blueDark,
+      foregroundColor: Colors.white,
+    ),
+    body: SingleChildScrollView(
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+            decoration: BoxDecoration(
+              image: hasTheme
+                  ? const DecorationImage(
+                      image: AssetImage(
+                        'assets/themes/king_lion_lava_theme.png',
+                      ),
+                      fit: BoxFit.cover,
+                      alignment: Alignment.topCenter,
+                    )
+                  : null,
+              gradient: hasTheme
+                  ? null
+                  : const LinearGradient(
+                      colors: [blueDark, blueMid, blueLight],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(20),
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth;
+                    final dpSize = hasCard ? width * .20 : 96.0;
+                    final frameSize =
+                        hasCard ? width * .28 : 142.0;
+                    final height = hasCard
+                        ? width * .78
+                        : (hasFrame ? 142.0 : 96.0);
+                    final artSize =
+                        hasFrame ? frameSize : dpSize;
+
+                    return SizedBox(
+                      width: double.infinity,
+                      height: height,
+                      child: ClipRect(
+                        child: Stack(
+                          alignment: Alignment.bottomCenter,
+                          children: [
+                            if (hasCard)
+                              Positioned.fill(
+                                child: Image.asset(
+                                  'assets/cards/fire_wings_card.png',
+                                  fit: BoxFit.contain,
+                                  alignment: Alignment.bottomCenter,
+                                ),
                               ),
-                            ],
-                          ),
-                          child: ClipOval(
-                            child: photoUrl.isNotEmpty
-                                ? Image.network(
-                                    photoUrl,
-                                    width: 88,
-                                    height: 88,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) =>
-                                        const Icon(
-                                      Icons.person,
-                                      color: blueDark,
-                                      size: 48,
+                            if (hasOrnament)
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                top: 0,
+                                child: IgnorePointer(
+                                  child: SizedBox(
+                                    height: width * .42,
+                                    child: Image.asset(
+                                      'assets/ornaments/royal_gold_ornament.png',
+                                      fit: BoxFit.contain,
+                                      alignment: Alignment.topCenter,
                                     ),
-                                  )
-                                : const Icon(
-                                    Icons.person,
-                                    color: blueDark,
-                                    size: 48,
                                   ),
-                          ),
-                        ),
-                        if (profile['cosmetics'] is Map &&
-                            profile['cosmetics']['frame'] == 'Royal Crown')
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: Image.asset(
-                                'assets/frames/royal_crown_video_reference_motion.gif',
-                                fit: BoxFit.contain,
-                                gaplessPlayback: true,
+                                ),
+                              ),
+                            Positioned(
+                              bottom: 0,
+                              width: artSize,
+                              height: artSize,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  Container(
+                                    width: dpSize,
+                                    height: dpSize,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: Colors.white,
+                                      border: hasCard || hasFrame
+                                          ? null
+                                          : Border.all(
+                                              color: gold,
+                                              width: 3,
+                                            ),
+                                    ),
+                                    child: ClipOval(
+                                      child: photoUrl.isNotEmpty
+                                          ? Image.network(
+                                              photoUrl,
+                                              fit: BoxFit.cover,
+                                              errorBuilder:
+                                                  (_, __, ___) =>
+                                                      const Icon(
+                                                Icons.person,
+                                                color: blueDark,
+                                                size: 48,
+                                              ),
+                                            )
+                                          : const Icon(
+                                              Icons.person,
+                                              color: blueDark,
+                                              size: 48,
+                                            ),
+                                    ),
+                                  ),
+                                  if (hasFrame)
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: Image.asset(
+                                          'assets/frames/royal_crown_video_reference_motion.gif',
+                                          fit: BoxFit.contain,
+                                          alignment:
+                                              Alignment.bottomCenter,
+                                          gaplessPlayback: true,
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
-                          ),
-                      ],
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                Container(
+                  height: 2,
+                  width: double.infinity,
+                  color: blueMid,
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    name,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Public ID: $publicId',
                           style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 21,
+                            color: blueDark,
                             fontWeight: FontWeight.w900,
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        _profilePublicIdLabel(publicId),
-                        if (gender.isNotEmpty) ...[
-                          const SizedBox(height: 7),
-                          Text(
-                            gender,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                        if (country.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            '${_countryFlag(country)}  $country',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (!isOwnProfile)
-                    PopupMenuButton<String>(
-                      tooltip: 'More options',
-                      icon: const Icon(
-                        Icons.more_vert_rounded,
-                        color: Colors.white,
-                        size: 27,
                       ),
-                      onSelected: (value) async {
-                        if (value == 'rename') {
-                          await _renameFriend();
-                        } else {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                '$value feature is coming soon.',
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                      itemBuilder: (_) => widget.reportOnly
-                          ? const [
-                              PopupMenuItem(
-                                value: 'report',
-                                child: Text('Report'),
-                              ),
-                            ]
-                          : const [
-                              PopupMenuItem(
-                                value: 'block',
-                                child: Text('Block'),
-                              ),
-                              PopupMenuItem(
-                                value: 'report',
-                                child: Text('Report'),
-                              ),
-                              PopupMenuItem(
-                                value: 'rename',
-                                child: Text('Rename'),
-                              ),
-                            ],
+                      IconButton(
+                        tooltip: 'Copy Public ID',
+                        onPressed: publicId.isEmpty
+                            ? null
+                            : () => Clipboard.setData(
+                                  ClipboardData(text: publicId),
+                                ),
+                        icon: const Icon(
+                          Icons.copy_rounded,
+                          color: blueDark,
+                          size: 18,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    children: [
+                      if (gender.isNotEmpty) ...[
+                        Icon(
+                          gender.toLowerCase() == 'female'
+                              ? Icons.female_rounded
+                              : gender.toLowerCase() == 'male'
+                                  ? Icons.male_rounded
+                                  : Icons.person_outline_rounded,
+                          color: blueMid,
+                          size: 18,
+                        ),
+                        Text(
+                          gender,
+                          style: const TextStyle(
+                            color: Colors.black,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                      if (country.isNotEmpty)
+                        Text(
+                          '${_countryFlag(country)}  $country',
+                          style: const TextStyle(
+                            color: Colors.black,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (bio.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      bio,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.black,
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
                     ),
+                  ],
+                  if ((profile['nickname'] ?? '')
+                      .toString()
+                      .isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Your private nickname: ${profile['nickname']}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: blueDark),
+                    ),
+                  ],
                 ],
               ),
-              if (bio.isNotEmpty) ...[
-                const SizedBox(height: 18),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    bio,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      height: 1.4,
-                    ),
-                  ),
-                ),
-              ],
-              if ((profile['nickname'] ?? '').toString().isNotEmpty) ...[
-                const SizedBox(height: 9),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Your private nickname: ${profile['nickname']}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .13),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white24),
-                ),
-                child: Row(
-                  children: [
-                    _friendStat('Followers', profile['followers_count']),
-                    _friendStat('Following', profile['following_count']),
-                    _friendStat('Visitors', profile['visitors_count']),
-                  ],
-                ),
-              ),
-              if (widget.showAddFriendAction) ...[
-                const SizedBox(height: 16),
-                _profileFriendAction(),
-              ],
-            ],
+            ),
           ),
-        ),
-      ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: blueMid, width: 1.5),
+              ),
+              child: Row(
+                children: [
+                  stat('Followers', profile['followers_count']),
+                  stat('Following', profile['following_count']),
+                  stat('Visitors', profile['visitors_count']),
+                ],
+              ),
+            ),
+          ),
+          if (widget.showAddFriendAction)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: _profileFriendAction(),
+            ),
+        ],
+      ),
     ),
-  ),
-      
-    );
-  }
+  );
+}                          
+                
 }
 
 Widget _profilePublicIdLabel(String id) {
