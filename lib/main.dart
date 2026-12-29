@@ -4854,6 +4854,65 @@ class HapiCollectionPage extends StatelessWidget {
     final dark = HSVColor.fromAHSV(1, hue, .75, .32).toColor();
     final isTheme = section == 'Themes';
     final isFrame = section == 'Frame';
+
+final isCard = section == 'Card';
+
+if (isCard && name == 'Royal Gold') {
+  return AspectRatio(
+    aspectRatio: 1.12,
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final dpSize = constraints.maxWidth * .36;
+
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: Image.asset(
+                'assets/cards/fire_wings_card.png',
+                fit: BoxFit.contain,
+              ),
+            ),
+            Transform.translate(
+              offset: Offset(
+                0,
+                constraints.maxHeight * .10,
+              ),
+              child: Container(
+                width: dpSize,
+                height: dpSize,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFF294763),
+                ),
+                child: ClipOval(
+                  child: photoUrl != null &&
+                          photoUrl!.trim().isNotEmpty
+                      ? Image.network(
+                          photoUrl!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) =>
+                              const Icon(
+                            Icons.person_rounded,
+                            color: Colors.white70,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.person_rounded,
+                          color: Colors.white70,
+                        ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+
+    
     return AspectRatio(
       aspectRatio: isFrame ? 1 : 1.12,
       child: Container(
@@ -4870,17 +4929,7 @@ class HapiCollectionPage extends StatelessWidget {
               Positioned(top: side * .05, child: Icon(Icons.auto_awesome_rounded, color: accent, size: side * .20)),
               Positioned(bottom: side * .05, child: Icon(Icons.diamond_outlined, color: accent, size: side * .17)),
             ],
-                       if (isFrame && name == 'Royal Crown')
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: Image.asset(
-                    'assets/frames/royal_crown_video_reference_motion.gif',
-                    fit: BoxFit.contain,
-                    cacheWidth: 512,
-                    gaplessPlayback: true,
-                  ),
-                ),
-              ), 
+                       
                         Container(
               width: dpSize,
               height: dpSize,
