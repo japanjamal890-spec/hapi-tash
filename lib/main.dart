@@ -5124,6 +5124,17 @@ Future<void> _loadSavedSelection() async {
       selected,
     );
 
+    final cosmetics = {
+      'frame': prefs.getString('hapi_collection_Frame') ?? '',
+      'card': prefs.getString('hapi_collection_Card') ?? '',
+      'ornament': prefs.getString('hapi_collection_Ornament') ?? '',
+      'theme': prefs.getString('hapi_collection_Themes') ?? '',
+    };
+
+    await ProfileApi.updateMyProfile(
+      fields: {'cosmetics': cosmetics},
+    );
+
     HapiCollectionPage._selected[widget.section] = selected;
 
     if (!mounted) return;
@@ -5137,7 +5148,7 @@ Future<void> _loadSavedSelection() async {
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Could not save $selected: $error')),
+      SnackBar(content: Text('Save failed: $error')),
     );
   }
 }
