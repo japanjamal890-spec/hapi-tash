@@ -98,29 +98,50 @@ class HapiGamePage extends StatelessWidget {
         backgroundColor: const Color(0xFF075B9F),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(
+          14, 6, 14, 14,
+        ),
         child: Column(
           children: [
             Row(
               children: [
-                gameBox(context, '2 Players',
-                    Icons.style_rounded, large: true),
+                gameBox(
+                  context,
+                  '2 Players',
+                  Icons.style_rounded,
+                  large: true,
+                ),
                 const SizedBox(width: 12),
-                gameBox(context, 'Team',
-                    Icons.groups_rounded, large: true),
+                gameBox(
+                  context,
+                  'Team',
+                  Icons.groups_rounded,
+                  large: true,
+                ),
               ],
             ),
-            const SizedBox(height: 16),
+
+            const SizedBox(height: 32),
+
             Row(
               children: [
-                gameBox(context, '4 Players',
-                    Icons.people_rounded),
+                gameBox(
+                  context,
+                  '4 Players',
+                  Icons.people_rounded,
+                ),
                 const SizedBox(width: 8),
-                gameBox(context, 'Private',
-                    Icons.lock_rounded),
+                gameBox(
+                  context,
+                  'Private',
+                  Icons.lock_rounded,
+                ),
                 const SizedBox(width: 8),
-                gameBox(context, 'Tournament',
-                    Icons.emoji_events_rounded),
+                gameBox(
+                  context,
+                  'Tournament',
+                  Icons.emoji_events_rounded,
+                ),
               ],
             ),
           ],
