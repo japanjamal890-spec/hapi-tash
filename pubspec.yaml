@@ -36,6 +36,7 @@ flutter:
   assets:
     - assets/reactions/
     - assets/frames/
+    - assets/cards/
 
 flutter_launcher_icons:
   android: true
