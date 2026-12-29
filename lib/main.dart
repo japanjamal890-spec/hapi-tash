@@ -2043,19 +2043,19 @@ String _stringValue(
                 if (selectedProfileOrnament == 'Royal Gold Ornament') ...[
                   SizedBox(
                     width: double.infinity,
-                    height: 76,
+                    height: (MediaQuery.of(context).size.width - 36) * .30,
                     child: Image.asset(
                       'assets/ornaments/royal_gold_ornament.png',
-                      fit: BoxFit.contain,
-                      alignment: Alignment.topCenter,
+                      fit: BoxFit.fitWidth,
+                      alignment: Alignment.center,
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
                 ],
                 LayoutBuilder(builder: (context, constraints) {
                   final hasCard = selectedProfileCard == 'Royal Gold';
                   final width = constraints.maxWidth;
-                  final artHeight = width / 1.12;
+                  final artHeight = width * .62;
                   final dpSize = hasCard ? width * .20 : 96.0;
                   final frameSize = hasCard ? width * .28 : 142.0;
                   final height = hasCard ? artHeight :
@@ -2092,7 +2092,7 @@ String _stringValue(
                     ]),
                   );
                 }),
-                const SizedBox(height: 28),
+                const SizedBox(height: 8),
                 Container(height: 1, width: double.infinity,
                   color: Colors.white.withValues(alpha: .65)),
                 const SizedBox(height: 12),
@@ -4899,11 +4899,11 @@ if (isOrnament) {
       ),
       child: Column(children: [
         Expanded(
-          flex: 5,
+          flex: 6,
           child: name == 'Royal Gold Ornament'
               ? Image.asset(
                   'assets/ornaments/royal_gold_ornament.png',
-                  fit: BoxFit.contain,
+                  fit: BoxFit.fitWidth,
                   width: double.infinity,
                 )
               : Center(child: Icon(Icons.auto_awesome_rounded, color: accent, size: 42)),
