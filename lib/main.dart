@@ -2033,87 +2033,63 @@ String _stringValue(
                   begin: Alignment.topLeft, end: Alignment.bottomRight),
                 borderRadius: BorderRadius.vertical(bottom: Radius.circular(26))),
               child: Column(children: [
-                SizedBox(
-  width: selectedProfileCard == 'Royal Gold'
-      ? double.infinity
-      : selectedProfileFrame == 'Royal Crown' ? 142 : 96,
-  height: selectedProfileCard == 'Royal Gold'
-      ? MediaQuery.sizeOf(context).width * .85
-      : selectedProfileFrame == 'Royal Crown' ? 142 : 96,
-  child: Stack(
-    alignment: Alignment.center,
-    children: [
-      if (selectedProfileCard == 'Royal Gold')
-        Positioned.fill(
-          child: Image.asset(
-            'assets/cards/fire_wings_card.png',
-            fit: BoxFit.contain,
-          ),
-        ),
-
-      Transform.translate(
-        offset: Offset(
-          0,
-          selectedProfileCard == 'Royal Gold' ? 15 : 0,
-        ),
-        child: SizedBox(
-          width: 142,
-          height: 142,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Container(
-                width: 96,
-                height: 96,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white,
-                  border: selectedProfileFrame == 'Royal Crown'
-                      ? null
-                      : Border.all(color: gold, width: 3),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: .2),
-                      blurRadius: 12,
-                    ),
-                  ],
-                ),
-                child: ClipOval(
-                  child: photoUrl != null && photoUrl!.isNotEmpty
-                      ? Image.network(
-                          photoUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const Icon(
-                            Icons.person,
-                            color: blueDark,
-                            size: 52,
+                LayoutBuilder(builder: (context, constraints) {
+                  final hasCard = selectedProfileCard == 'Royal Gold';
+                  final width = constraints.maxWidth;
+                  final artHeight = width / 1.12;
+                  final frameSize = hasCard ? width * .27 : 142.0;
+                  final dpSize = hasCard ? width * .19 : 96.0;
+                  final height = hasCard ? width * .48 :
+                      selectedProfileFrame == 'Royal Crown' ? 142.0 : 96.0;
+                  return SizedBox(
+                    width: double.infinity,
+                    height: height,
+                    child: ClipRect(child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        if (hasCard)
+                          Positioned(
+                            left: 0, right: 0,
+                            top: (height - artHeight) / 2,
+                            height: artHeight,
+                            child: Image.asset('assets/cards/fire_wings_card.png',
+                              fit: BoxFit.contain),
                           ),
-                        )
-                      : const Icon(
-                          Icons.person,
-                          color: blueDark,
-                          size: 52,
+                        Transform.translate(
+                          offset: Offset(0, hasCard ? artHeight * .10 : 0),
+                          child: SizedBox(
+                            width: hasCard ? frameSize :
+                                selectedProfileFrame == 'Royal Crown' ? 142 : 96,
+                            height: hasCard ? frameSize :
+                                selectedProfileFrame == 'Royal Crown' ? 142 : 96,
+                            child: Stack(alignment: Alignment.center, children: [
+                              Container(
+                                width: dpSize, height: dpSize,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle, color: Colors.white,
+                                  border: selectedProfileFrame == 'Royal Crown' ? null : Border.all(color: gold, width: 3),
+                                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .2), blurRadius: 12)],
+                                ),
+                                child: ClipOval(child: photoUrl != null && photoUrl!.isNotEmpty
+                                  ? Image.network(photoUrl!, fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => const Icon(Icons.person, color: blueDark, size: 52))
+                                  : const Icon(Icons.person, color: blueDark, size: 52)),
+                              ),
+                              if (selectedProfileFrame == 'Royal Crown')
+                                Positioned.fill(child: IgnorePointer(child: Image.asset(
+                                  'assets/frames/royal_crown_video_reference_motion.gif',
+                                  fit: BoxFit.contain, gaplessPlayback: true))),
+                            ]),
+                          ),
                         ),
-                ),
-              ),
-              if (selectedProfileFrame == 'Royal Crown')
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: Image.asset(
-                      'assets/frames/royal_crown_video_reference_motion.gif',
-                      fit: BoxFit.contain,
-                      gaplessPlayback: true,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    ],
-  ),
-),
-                const SizedBox(height: 10),
+                      ],
+                    )),
+                  );
+                }),
+                const SizedBox(height: 8),
+                Container(height: 1, width: double.infinity,
+                  color: Colors.white.withValues(alpha: .65)),
+                const SizedBox(height: 8),
                 Text(name, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 6),
@@ -4903,39 +4879,30 @@ final isCard = section == 'Card';
 
 if (isCard && name == 'Royal Gold') {
   return AspectRatio(
-    aspectRatio: .52,
+    aspectRatio: 1.8,
     child: LayoutBuilder(builder: (context, constraints) {
-      final artWidth = constraints.maxWidth;
-      final artHeight = artWidth / 1.12;
-      final dpSize = artWidth * .36;
-      return Center(
-        child: SizedBox(
-          width: artWidth,
-          height: artHeight,
-          child: Stack(alignment: Alignment.center, children: [
-            Positioned.fill(child: Image.asset(
-              'assets/cards/fire_wings_card.png', fit: BoxFit.contain,
-            )),
-            Transform.translate(
-              offset: Offset(0, artHeight * .10),
-              child: Container(
-                width: dpSize, height: dpSize,
-                decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF294763)),
-                child: ClipOval(child: photoUrl != null && photoUrl!.trim().isNotEmpty
-                  ? Image.network(photoUrl!, fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Icon(Icons.person_rounded, color: Colors.white70))
-                  : const Icon(Icons.person_rounded, color: Colors.white70)),
-              ),
-            ),
-          ]),
+      final width = constraints.maxWidth;
+      final height = constraints.maxHeight;
+      final artHeight = width / 1.12;
+      final dpSize = width * .19;
+      return ClipRect(child: Stack(alignment: Alignment.center, children: [
+        Positioned(left: 0, right: 0, top: (height - artHeight) / 2,
+          height: artHeight, child: Image.asset('assets/cards/fire_wings_card.png', fit: BoxFit.contain)),
+        Transform.translate(offset: Offset(0, artHeight * .10),
+          child: Container(width: dpSize, height: dpSize,
+            decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF294763)),
+            child: ClipOval(child: photoUrl != null && photoUrl!.trim().isNotEmpty
+              ? Image.network(photoUrl!, fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const Icon(Icons.person_rounded, color: Colors.white70))
+              : const Icon(Icons.person_rounded, color: Colors.white70))),
         ),
-      );
+      ]));
     }),
   );
 }
 
     return AspectRatio(
-      aspectRatio: isCard ? .52 : isFrame ? 1 : 1.12,
+      aspectRatio: isCard ? 1.8 : isFrame ? 1 : 1.12,
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(isFrame ? 18 : 16),
@@ -5081,7 +5048,7 @@ Future<void> _loadSavedSelection() async {
           color: Colors.white,
           child: Column(children: [
             SizedBox(
-              height: widget.section == 'Card' ? 240 : 140,
+              height: widget.section == 'Card' ? 180 : 140,
               width: widget.section == 'Card' ? double.infinity : 180,
               child: collection._preview(selected, large: true),
             ),
@@ -5095,7 +5062,7 @@ Future<void> _loadSavedSelection() async {
           padding: const EdgeInsets.all(12),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns, crossAxisSpacing: 10, mainAxisSpacing: 12,
-            childAspectRatio: widget.section == 'Card' ? .52 : widget.section == 'Frame' ? .76 : .79,
+            childAspectRatio: widget.section == 'Card' ? 1.35 : widget.section == 'Frame' ? .76 : .79,
           ),
           itemCount: collection._names.length,
           itemBuilder: (context, index) {
