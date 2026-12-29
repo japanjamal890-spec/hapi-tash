@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'friend_api.dart';
 import 'chat_pages.dart';
 import 'room_page.dart';
+import 'game_page.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -1304,7 +1305,7 @@ Widget build(BuildContext context) {
             ),
           );
         }),
-        const EmptyBluePage(),
+        const HapiGamePage(),
         const EmptyBluePage(),
         FriendPage(
           onUnreadCountChanged: (count) {
