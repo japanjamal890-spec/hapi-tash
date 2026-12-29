@@ -2041,7 +2041,7 @@ String _stringValue(
           SliverToBoxAdapter(child: Column(children: [
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(18, 22, 18, 20),
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
               decoration: BoxDecoration(
                 image: selectedProfileTheme == 'King Lion Lava'
                     ? const DecorationImage(
@@ -2051,16 +2051,11 @@ String _stringValue(
                     : null,
                 gradient: selectedProfileTheme == 'King Lion Lava'
                     ? null
-                    : const LinearGradient(
-                        colors: [blueDark, blueMid, blueLight],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                borderRadius: const BorderRadius.vertical(
-                  bottom: Radius.circular(26),
-                ),
+                    : const LinearGradient(colors: [blueDark, blueMid, blueLight],
+                        begin: Alignment.topLeft, end: Alignment.bottomRight),
+                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
               ),
-              child: Column(children: [
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
                 if (selectedProfileOrnament == 'Royal Gold Ornament') ...[
                   SizedBox(
                     width: double.infinity,
@@ -2113,12 +2108,20 @@ String _stringValue(
                     ]),
                   );
                 }),
-                const SizedBox(height: 8),
                 Container(height: 1, width: double.infinity,
-                  color: Colors.white.withValues(alpha: .65)),
-                const SizedBox(height: 12),
+                  color: Colors.white.withValues(alpha: .85)),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: Colors.white,
+                  borderRadius: BorderRadius.circular(16)),
+                child: Column(children: [
                 Text(name, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+                  style: const TextStyle(color: Color(0xFF173653), fontSize: 22, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 6),
                 _PublicIdBadge(value: publicId, premium: publicId == '111123' || publicId == '111124'),
                 const SizedBox(height: 8),
@@ -2126,22 +2129,25 @@ String _stringValue(
                   spacing: 8, children: [
                   Icon(gender.toLowerCase() == 'female' ? Icons.female_rounded :
                     gender.toLowerCase() == 'male' ? Icons.male_rounded : Icons.person_outline_rounded,
-                    color: aqua, size: 18),
-                  Text(gender, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                  Text(country, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                    color: blueMid, size: 18),
+                  Text(gender, style: const TextStyle(color: Color(0xFF173653), fontWeight: FontWeight.w700)),
+                  Text(country, style: const TextStyle(color: Color(0xFF173653), fontWeight: FontWeight.w700)),
                 ]),
                 const SizedBox(height: 10),
                 Text(bio, textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4)),
-                const SizedBox(height: 16),
-                Container(padding: const EdgeInsets.symmetric(vertical: 12),
+                  style: const TextStyle(color: Color(0xFF173653), fontSize: 13, height: 1.4)),
+                ]),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Container(padding: const EdgeInsets.symmetric(vertical: 12),
                   decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
                   child: const Row(children: [
                     _ProfileStat(value: '0', label: 'Followers'),
                     _ProfileStat(value: '0', label: 'Following'),
                     _ProfileStat(value: '0', label: 'Visitors'),
                   ])),
-              ]),
             ),
             Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
