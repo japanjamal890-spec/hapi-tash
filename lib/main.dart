@@ -2038,7 +2038,7 @@ String _stringValue(
       ? double.infinity
       : selectedProfileFrame == 'Royal Crown' ? 142 : 96,
   height: selectedProfileCard == 'Royal Gold'
-      ? 190
+      ? MediaQuery.sizeOf(context).width * .85
       : selectedProfileFrame == 'Royal Crown' ? 142 : 96,
   child: Stack(
     alignment: Alignment.center,
@@ -2714,9 +2714,9 @@ class _ProfileStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Expanded(
     child: Column(children: [
-      Text(value, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+      Text(value, style: const TextStyle(color: blueDark, fontSize: 20, fontWeight: FontWeight.w900)),
       const SizedBox(height: 3),
-      Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600)),
+      Text(label, style: const TextStyle(color: blueDark, fontSize: 11, fontWeight: FontWeight.w600)),
     ]),
   );
 }
@@ -4903,62 +4903,39 @@ final isCard = section == 'Card';
 
 if (isCard && name == 'Royal Gold') {
   return AspectRatio(
-    aspectRatio: 1.12,
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final dpSize = constraints.maxWidth * .36;
-
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            Positioned.fill(
-              child: Image.asset(
-                'assets/cards/fire_wings_card.png',
-                fit: BoxFit.contain,
-              ),
-            ),
+    aspectRatio: .52,
+    child: LayoutBuilder(builder: (context, constraints) {
+      final artWidth = constraints.maxWidth;
+      final artHeight = artWidth / 1.12;
+      final dpSize = artWidth * .36;
+      return Center(
+        child: SizedBox(
+          width: artWidth,
+          height: artHeight,
+          child: Stack(alignment: Alignment.center, children: [
+            Positioned.fill(child: Image.asset(
+              'assets/cards/fire_wings_card.png', fit: BoxFit.contain,
+            )),
             Transform.translate(
-              offset: Offset(
-                0,
-                constraints.maxHeight * .10,
-              ),
+              offset: Offset(0, artHeight * .10),
               child: Container(
-                width: dpSize,
-                height: dpSize,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(0xFF294763),
-                ),
-                child: ClipOval(
-                  child: photoUrl != null &&
-                          photoUrl!.trim().isNotEmpty
-                      ? Image.network(
-                          photoUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) =>
-                              const Icon(
-                            Icons.person_rounded,
-                            color: Colors.white70,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.person_rounded,
-                          color: Colors.white70,
-                        ),
-                ),
+                width: dpSize, height: dpSize,
+                decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF294763)),
+                child: ClipOval(child: photoUrl != null && photoUrl!.trim().isNotEmpty
+                  ? Image.network(photoUrl!, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.person_rounded, color: Colors.white70))
+                  : const Icon(Icons.person_rounded, color: Colors.white70)),
               ),
             ),
-          ],
-        );
-      },
-    ),
+          ]),
+        ),
+      );
+    }),
   );
 }
 
-
-    
     return AspectRatio(
-      aspectRatio: isFrame ? 1 : 1.12,
+      aspectRatio: isCard ? .52 : isFrame ? 1 : 1.12,
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(isFrame ? 18 : 16),
@@ -5103,7 +5080,11 @@ Future<void> _loadSavedSelection() async {
           padding: const EdgeInsets.all(12),
           color: Colors.white,
           child: Column(children: [
-            SizedBox(height: 140, width: 180, child: collection._preview(selected, large: true)),
+            SizedBox(
+              height: widget.section == 'Card' ? 240 : 140,
+              width: widget.section == 'Card' ? double.infinity : 180,
+              child: collection._preview(selected, large: true),
+            ),
             const SizedBox(height: 6),
             Text(selected, style: const TextStyle(fontWeight: FontWeight.w900, color: blueDark)),
             const SizedBox(height: 6),
@@ -5114,7 +5095,7 @@ Future<void> _loadSavedSelection() async {
           padding: const EdgeInsets.all(12),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns, crossAxisSpacing: 10, mainAxisSpacing: 12,
-            childAspectRatio: widget.section == 'Frame' ? .76 : .79,
+            childAspectRatio: widget.section == 'Card' ? .52 : widget.section == 'Frame' ? .76 : .79,
           ),
           itemCount: collection._names.length,
           itemBuilder: (context, index) {
