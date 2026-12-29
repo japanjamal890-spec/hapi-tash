@@ -1744,21 +1744,27 @@ void initState() {
 }
 
 Future<void> _loadSelectedProfileFrame() async {
+  final uid = FirebaseAuth.instance.currentUser?.uid;
+  if (uid == null) return;
+
   try {
-    final prefs = await SharedPreferences.getInstance();
+    final profile = await ProfileApi.createOrGetMyProfile();
+    final raw = profile['cosmetics'];
 
-    final frame = prefs.getString('hapi_collection_Frame');
-    final card = prefs.getString('hapi_collection_Card');
-    final ornament = prefs.getString('hapi_collection_Ornament');
-    final theme = prefs.getString('hapi_collection_Themes');
+    final cosmetics = raw is Map
+        ? Map<String, dynamic>.from(raw)
+        : <String, dynamic>{};
 
-    if (!mounted) return;
+    if (!mounted ||
+        FirebaseAuth.instance.currentUser?.uid != uid) {
+      return;
+    }
 
     setState(() {
-      selectedProfileFrame = frame;
-      selectedProfileCard = card;
-      selectedProfileOrnament = ornament;
-      selectedProfileTheme = theme;
+      selectedProfileFrame = cosmetics['frame']?.toString();
+      selectedProfileCard = cosmetics['card']?.toString();
+      selectedProfileOrnament = cosmetics['ornament']?.toString();
+      selectedProfileTheme = cosmetics['theme']?.toString();
     });
   } catch (_) {}
 }
@@ -5294,46 +5300,62 @@ class _HapiCollectionPickerState extends State<_HapiCollectionPicker> {
   }
 
 Future<void> _loadSavedSelection() async {
+  final uid = FirebaseAuth.instance.currentUser?.uid;
+  if (uid == null) return;
+
   try {
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString(
-      'hapi_collection_${widget.section}',
-    );
+    final profile = await ProfileApi.createOrGetMyProfile();
+    final raw = profile['cosmetics'];
+
+    final cosmetics = raw is Map
+        ? Map<String, dynamic>.from(raw)
+        : <String, dynamic>{};
+
+    final key = widget.section == 'Themes'
+        ? 'theme'
+        : widget.section.toLowerCase();
+
+    final saved = cosmetics[key]?.toString() ?? '';
 
     if (!mounted ||
-        saved == null ||
-        !collection._names.contains(saved)) {
+        FirebaseAuth.instance.currentUser?.uid != uid) {
       return;
     }
 
-    setState(() => selected = saved);
+    setState(() {
+      selected = collection._names.contains(saved) ? saved : '';
+    });
   } catch (_) {}
 }
 
-  
-  Future<void> _save() async {
+Future<void> _save() async {
+  final uid = FirebaseAuth.instance.currentUser?.uid;
+  if (uid == null || selected.isEmpty) return;
+
   try {
-    final prefs = await SharedPreferences.getInstance();
+    final profile = await ProfileApi.createOrGetMyProfile();
+    final raw = profile['cosmetics'];
 
-    await prefs.setString(
-      'hapi_collection_${widget.section}',
-      selected,
-    );
+    final cosmetics = raw is Map
+        ? Map<String, dynamic>.from(raw)
+        : <String, dynamic>{};
 
-    final cosmetics = {
-      'frame': prefs.getString('hapi_collection_Frame') ?? '',
-      'card': prefs.getString('hapi_collection_Card') ?? '',
-      'ornament': prefs.getString('hapi_collection_Ornament') ?? '',
-      'theme': prefs.getString('hapi_collection_Themes') ?? '',
-    };
+    final key = widget.section == 'Themes'
+        ? 'theme'
+        : widget.section.toLowerCase();
+
+    cosmetics[key] = selected;
+
+    if (FirebaseAuth.instance.currentUser?.uid != uid) return;
 
     await ProfileApi.updateMyProfile(
       fields: {'cosmetics': cosmetics},
     );
 
-    HapiCollectionPage._selected[widget.section] = selected;
-
-    if (!mounted) return;
+    if (!mounted ||
+        FirebaseAuth.instance.currentUser?.uid != uid) {
+      return;
+    }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$selected saved')),
@@ -5374,10 +5396,18 @@ Future<void> _loadSavedSelection() async {
                   : widget.section == 'Ornament'
                       ? 220
                       : 180,
-              child: collection._preview(selected, large: true),
+              child: selected.isEmpty
+    ? const Center(child: Text('No selection'))
+    : collection._preview(selected, large: true),
             ),
             const SizedBox(height: 6),
-            Text(selected, style: const TextStyle(fontWeight: FontWeight.w900, color: blueDark)),
+            Text(
+  selected.isEmpty ? 'None' : selected,
+  style: const TextStyle(
+    fontWeight: FontWeight.w900,
+    color: blueDark,
+  ),
+),
             const SizedBox(height: 6),
             FilledButton.icon(onPressed: _save, icon: const Icon(Icons.save_outlined), label: const Text('Save')),
           ]),
