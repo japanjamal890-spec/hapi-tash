@@ -1732,6 +1732,7 @@ class _HapiProfilePageState extends State<HapiProfilePage> {
   String? photoUrl;
   String? selectedProfileFrame;
   String? selectedProfileCard;
+  String? selectedProfileOrnament;
   final ImagePicker _imagePicker = ImagePicker();
 
 @override
@@ -1747,12 +1748,14 @@ Future<void> _loadSelectedProfileFrame() async {
 
     final frame = prefs.getString('hapi_collection_Frame');
     final card = prefs.getString('hapi_collection_Card');
+    final ornament = prefs.getString('hapi_collection_Ornament');
 
     if (!mounted) return;
 
     setState(() {
       selectedProfileFrame = frame;
       selectedProfileCard = card;
+      selectedProfileOrnament = ornament;
     });
   } catch (_) {}
 }
@@ -1980,6 +1983,10 @@ String _stringValue(
   if (section == 'Card') {
     setState(() => selectedProfileCard = result);
   }
+
+  if (section == 'Ornament') {
+    setState(() => selectedProfileOrnament = result);
+  }
 }
 
   void _openEdit() async {
@@ -2033,6 +2040,18 @@ String _stringValue(
                   begin: Alignment.topLeft, end: Alignment.bottomRight),
                 borderRadius: BorderRadius.vertical(bottom: Radius.circular(26))),
               child: Column(children: [
+                if (selectedProfileOrnament == 'Royal Gold Ornament') ...[
+                  SizedBox(
+                    width: double.infinity,
+                    height: 76,
+                    child: Image.asset(
+                      'assets/ornaments/royal_gold_ornament.png',
+                      fit: BoxFit.contain,
+                      alignment: Alignment.topCenter,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 LayoutBuilder(builder: (context, constraints) {
                   final hasCard = selectedProfileCard == 'Royal Gold';
                   final width = constraints.maxWidth;
@@ -4845,7 +4864,7 @@ class HapiCollectionPage extends StatelessWidget {
     'Neon Skyline', 'Crimson Canyon', 'Arctic Aurora', 'Celestial Dawn',
   ];
   static const List<String> _ornaments = [
-    'Angel Feathers', 'Royal Scepter', 'Mystic Butterfly', 'Ruby Pendant',
+    'Royal Gold Ornament', 'Angel Feathers', 'Royal Scepter', 'Mystic Butterfly', 'Ruby Pendant',
     'Golden Laurel', 'Silver Halo', 'Dragon Claws', 'Pearl Necklace',
     'Star Confetti', 'Crystal Vines', 'Phoenix Plume', 'Moonstone Charm',
     'Diamond Sparkles', 'Viking Horns', 'Sapphire Jewels', 'Floral Garland',
@@ -4863,6 +4882,50 @@ class HapiCollectionPage extends StatelessWidget {
     final isFrame = section == 'Frame';
 
 final isCard = section == 'Card';
+final isOrnament = section == 'Ornament';
+
+if (isOrnament) {
+  return AspectRatio(
+    aspectRatio: 1.12,
+    child: Container(
+      padding: const EdgeInsets.all(7),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF17334E), Color(0xFF09192D)],
+        ),
+      ),
+      child: Column(children: [
+        Expanded(
+          flex: 5,
+          child: name == 'Royal Gold Ornament'
+              ? Image.asset(
+                  'assets/ornaments/royal_gold_ornament.png',
+                  fit: BoxFit.contain,
+                  width: double.infinity,
+                )
+              : Center(child: Icon(Icons.auto_awesome_rounded, color: accent, size: 42)),
+        ),
+        Expanded(
+          flex: 4,
+          child: Center(child: Container(
+            width: 54,
+            height: 54,
+            decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF294763)),
+            child: ClipOval(
+              child: photoUrl != null && photoUrl!.trim().isNotEmpty
+                  ? Image.network(photoUrl!, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.person_rounded, color: Colors.white70))
+                  : const Icon(Icons.person_rounded, color: Colors.white70),
+            ),
+          )),
+        ),
+      ]),
+    ),
+  );
+}
 
 if (isCard && name == 'Royal Gold') {
   return AspectRatio(
@@ -5030,8 +5093,8 @@ Future<void> _loadSavedSelection() async {
           color: Colors.white,
           child: Column(children: [
             SizedBox(
-              height: widget.section == 'Card' ? 180 : 140,
-              width: widget.section == 'Card' ? double.infinity : 180,
+              height: widget.section == 'Card' ? 180 : widget.section == 'Ornament' ? 170 : 140,
+              width: widget.section == 'Card' ? double.infinity : widget.section == 'Ornament' ? 220 : 180,
               child: collection._preview(selected, large: true),
             ),
             const SizedBox(height: 6),
@@ -5044,7 +5107,7 @@ Future<void> _loadSavedSelection() async {
           padding: const EdgeInsets.all(12),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns, crossAxisSpacing: 10, mainAxisSpacing: 12,
-            childAspectRatio: widget.section == 'Card' ? 1.35 : widget.section == 'Frame' ? .76 : .79,
+            childAspectRatio: widget.section == 'Card' ? 1.35 : widget.section == 'Frame' ? .76 : widget.section == 'Ornament' ? .88 : .79,
           ),
           itemCount: collection._names.length,
           itemBuilder: (context, index) {
