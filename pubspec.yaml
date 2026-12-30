@@ -20,6 +20,8 @@ dependencies:
   flutter_facebook_auth: ^7.3.2
   material_ui: ^1.12.0
   image_picker: ^1.1.2
+  file_picker: ^8.1.7
+  just_audio: ^0.9.46
   path_provider: ^2.1.5
   shared_preferences: ^2.5.3
   zego_express_engine: 3.25.0
