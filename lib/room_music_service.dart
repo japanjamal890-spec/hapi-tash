@@ -156,7 +156,7 @@ class RoomMusicService {
       }
 
       final List<SongModel> result =
-          await _audioQuery.queryAudios();
+          await _audioQuery.querySongs();
 
       final List<RoomMusicSong> found = [];
 
