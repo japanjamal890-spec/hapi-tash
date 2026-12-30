@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:http/http.dart' as http;
 import 'package:zego_express_engine/zego_express_engine.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -967,39 +969,6 @@ class _RoomInsidePageState extends State<RoomInsidePage> with WidgetsBindingObse
   }
   Map<String, dynamic>? _replyTo;
   bool _loadingChat = false;
-  final Map<String, int> _roomReactions = {};
-  final Map<String, Timer> _reactionTimers = {};
-
-  void _showRoomReaction(String uid, int reaction) {
-    if (!mounted || _roomClosing || uid.isEmpty || reaction < 0 || reaction > 15) return;
-    _reactionTimers.remove(uid)?.cancel();
-    setState(() => _roomReactions[uid] = reaction);
-    _reactionTimers[uid] = Timer(const Duration(seconds: 3), () {
-      _reactionTimers.remove(uid);
-      if (mounted && !_roomClosing) setState(() => _roomReactions.remove(uid));
-    });
-  }
-
-  Future<void> _sendRoomReaction(int reaction) async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || _roomClosing) return;
-    try {
-      final token = await user.getIdToken();
-      if (token == null) throw Exception('Login required');
-      final response = await http.post(
-        Uri.https('hapi-tash-api.hamzajarar67.workers.dev', '/rooms/reaction'),
-        headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
-        body: jsonEncode({'roomId': widget.roomId, 'reaction': reaction}),
-      ).timeout(const Duration(seconds: 8));
-      if (response.statusCode != 200) throw Exception('Reaction unavailable');
-      _showRoomReaction(user.uid, reaction);
-    } catch (_) {
-      if (mounted && !_roomClosing) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reaction could not be shown. Try again.')));
-      }
-    }
-  }
-
   WebSocket? _liveSocket;
   StreamSubscription<dynamic>? _liveSubscription;
   Timer? _liveReconnectTimer;
@@ -1414,10 +1383,6 @@ void didChangeAppLifecycleState(AppLifecycleState state) {
     }
     _descriptionController.dispose();
     _chatController.dispose();
-    for (final timer in _reactionTimers.values) {
-      timer.cancel();
-    }
-    _reactionTimers.clear();
     _chatFocus.dispose();
     _roomContentScroll.dispose();
     super.dispose();
@@ -1517,14 +1482,6 @@ Future<void> _connectRoomLive() async {
           final decoded = jsonDecode(raw.toString());
           if (decoded is! Map) return;
 
-          if (decoded['type'] == 'room_reaction') {
-            final uid = decoded['uid']?.toString() ?? '';
-            final reaction = decoded['reaction'];
-            if (reaction is int && uid != (FirebaseAuth.instance.currentUser?.uid ?? '')) {
-              _showRoomReaction(uid, reaction);
-            }
-            return;
-          }
           final snapshot = decoded['snapshot'];
           if (snapshot is! Map) return;
 
@@ -1677,33 +1634,13 @@ Future<void> _closeRoomLive() async {
     }
   }
 
-  void _showMemberJoinedToast(
-    Map<String, dynamic> visitor) {
-  if (!mounted || _roomClosing) return;
+  void _showMemberJoinedToast(Map<String, dynamic> visitor) {
+    if (!mounted) return;
+    _joinBannerQueue.add(Map<String, dynamic>.from(visitor));
+    if (_activeJoinedVisitor == null) _showNextJoinBanner();
+  }
 
-  _joinBannerTimer?.cancel();
-  _joinBannerQueue.clear();
-
-  final incoming = _normalizeVisitor(visitor);
-
-  setState(() {
-    _activeJoinedVisitor = incoming;
-  });
-
-  _joinBannerTimer = Timer(
-    const Duration(seconds: 3),
-    () {
-      if (!mounted || _roomClosing) return;
-
-      setState(() {
-        _activeJoinedVisitor = null;
-      });
-    },
-  );
-}
-
-  // ignore: unused_element
-Future<void> _showNextJoinBanner() async {
+  Future<void> _showNextJoinBanner() async {
     if (!mounted) return;
     _joinBannerTimer?.cancel();
     if (_joinBannerQueue.isEmpty) {
@@ -2082,135 +2019,44 @@ Future<void> _showNextJoinBanner() async {
     return result ?? 0;
   }
 
-  
-void _onMicSeatTap(int index) {
-  if (_roomClosing || !mounted || index < 0 || index >= 15) return;
+  void _onMicSeatTap(int index) {
+    if (_roomClosing || !mounted || index < 0 || index >= 15) return;
+    final seat = _micSeats[index];
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final occupantUid = (seat['user_uid'] ?? '').toString();
+    final occupied = occupantUid.isNotEmpty && seat['empty'] != true;
 
-  final seat = _micSeats[index];
-  final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
-  final occupantUid = (seat['user_uid'] ?? '').toString();
-  final occupied = occupantUid.isNotEmpty && seat['empty'] != true;
+    // Never allow taking another user's occupied microphone.
+    if (occupied && occupantUid != currentUid) return;
 
-  // Apni mic leave karna.
-  if (occupied && occupantUid == currentUid) {
-    unawaited(() async {
-      if (await _confirmMicAction(leave: true) == 1 &&
-          mounted &&
-          !_roomClosing) {
-        await _sendMicAction('leave');
-      }
-    }());
-    return;
-  }
-
-  // Doosre user ki occupied mic: moderator ko Remove Mic ka option.
-  if (occupied && occupantUid != currentUid) {
-    if (seat['is_owner'] == 1 || seat['is_owner'] == true) return;
-
-    unawaited(() async {
-      try {
-        final access =
-            await _roomControlHttp(widget.roomId, 'access', {});
-
-        if (!mounted || _roomClosing) return;
-
-        final perms = List<dynamic>.from(
-          access['permissions'] as List? ?? const [],
-        );
-
-        if (!perms.contains('remove_mic')) return;
-
-        final confirm = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            backgroundColor: const Color(0xFF10183B),
-            title: Text(
-              (seat['name'] ?? 'Member').toString(),
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            content: const Text(
-              'Do you want to remove this user from the microphone?',
-              style: TextStyle(color: Colors.white70),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text(
-                  'Cancel',
-                  style: TextStyle(color: Colors.white70),
-                ),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFFC928),
-                  foregroundColor: const Color(0xFF171020),
-                ),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text(
-                  'Remove Mic',
-                  style: TextStyle(fontWeight: FontWeight.w900),
-                ),
-              ),
-            ],
-          ),
-        );
-
-        if (confirm != true || !mounted || _roomClosing) return;
-
-        await _roomControlHttp(
-          widget.roomId,
-          'action',
-          {
-            'action': 'remove_mic',
-            'userUid': occupantUid,
-          },
-        );
-
-        if (mounted && !_roomClosing) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('User removed from mic')),
-          );
-          unawaited(_refreshRoomPresence());
+    if (occupied && occupantUid == currentUid) {
+      unawaited(() async {
+        if (await _confirmMicAction(leave: true) == 1 && mounted && !_roomClosing) {
+          await _sendMicAction('leave');
         }
-      } catch (e) {
-        if (mounted && !_roomClosing) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(e.toString())),
-          );
-        }
-      }
-    }());
-    return;
-  }
-
-  // Empty mic par existing Take Mic behavior.
-  final alreadyOnMic = _micSeats.any(
-    (item) =>
-        (item['user_uid'] ?? '').toString() == currentUid &&
-        item['empty'] != true,
-  );
-
-  if (alreadyOnMic) {
-    unawaited(_sendMicAction('take', seatNo: index + 1));
-    return;
-  }
-
-  unawaited(() async {
-    final choice = await _confirmMicAction(leave: false);
-    if (!mounted || _roomClosing) return;
-
-    if (choice == 1) {
-      await _sendMicAction('take', seatNo: index + 1);
-    } else if (choice == 2) {
-      await _chooseMicInvite(index + 1);
+      }());
+      return;
     }
-  }());
-}
 
+    // Moving from an occupied mic to another empty mic is a direct transfer.
+    final alreadyOnMic = _micSeats.any((item) =>
+        (item['user_uid'] ?? '').toString() == currentUid && item['empty'] != true);
+    if (alreadyOnMic) {
+      unawaited(_sendMicAction('take', seatNo: index + 1));
+      return;
+    }
 
+    // First-time take requires an explicit Take Mic / Cancel popup.
+    unawaited(() async {
+      final choice = await _confirmMicAction(leave: false);
+      if (!mounted || _roomClosing) return;
+      if (choice == 1) {
+        await _sendMicAction('take', seatNo: index + 1);
+      } else if (choice == 2) {
+        await _chooseMicInvite(index + 1);
+      }
+    }());
+  }
 
   Future<void> _toggleMyMic() async {
     if (_roomClosing || !mounted) return;
@@ -2620,176 +2466,65 @@ void _onMicSeatTap(int index) {
         .toList();
   }
 
-  
-Future<void> _moderateMember(Map<String, dynamic> member) async {
-  final uid = (member['user_uid'] ?? '').toString();
-
-  if (uid.isEmpty ||
-      member['is_me'] == 1 ||
-      member['is_me'] == true ||
-      member['is_owner'] == 1 ||
-      member['is_owner'] == true) {
-    widget.onMemberTap?.call(member);
-    return;
-  }
-
-  try {
-    final access = await _roomControlHttp(widget.roomId, 'access', {});
-    if (!mounted || _roomClosing) return;
-
-    final perms = List<dynamic>.from(
-      access['permissions'] as List? ?? const [],
-    );
-
-    final isOnMic = _micSeats.any(
-      (seat) =>
-          (seat['user_uid'] ?? '').toString() == uid &&
-          seat['empty'] != true,
-    );
-
-    final isBanned =
-        member['is_banned'] == 1 || member['is_banned'] == true;
-
-    final action = await showDialog<String>(
-      context: context,
-      builder: (ctx) => SimpleDialog(
-        backgroundColor: const Color(0xFF10183B),
-        title: Text(
-          (member['name'] ?? 'Member').toString(),
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
+  Future<void> _moderateMember(Map<String, dynamic> member) async {
+    final uid = (member['user_uid'] ?? '').toString();
+    if (uid.isEmpty || member['is_me'] == 1 || member['is_me'] == true ||
+        member['is_owner'] == 1 || member['is_owner'] == true) {
+      widget.onMemberTap?.call(member);
+      return;
+    }
+    try {
+      final access = await _roomControlHttp(widget.roomId, 'access', {});
+      if (!mounted || _roomClosing) return;
+      final perms = List<dynamic>.from(access['permissions'] as List? ?? const []);
+      final action = await showDialog<String>(context: context, builder: (ctx) => SimpleDialog(
+        title: Text((member['name'] ?? 'Member').toString()),
         children: [
-          if (isOnMic && perms.contains('remove_mic'))
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, 'remove_mic'),
-              child: _moderationOption('Remove Mic'),
-            ),
-
-          if (!isOnMic && perms.contains('give_mic'))
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, 'give_mic'),
-              child: _moderationOption('Give Mic'),
-            ),
-
-          if (perms.contains('kick'))
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, 'kick'),
-              child: _moderationOption('Kick'),
-            ),
-
-          if (!isBanned && perms.contains('ban'))
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, 'ban'),
-              child: _moderationOption('Ban'),
-            ),
-
-          if (isBanned && perms.contains('unban'))
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, 'unban'),
-              child: _moderationOption('Unban'),
-            ),
-
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(ctx),
-            child: _moderationOption('Cancel'),
-          ),
+          if (perms.contains('remove_mic')) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'remove_mic'), child: const Text('Take Mic')),
+          if (perms.contains('invite_mic')) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'invite'), child: const Text('Invite Mic')),
+          if (perms.contains('kick')) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'kick'), child: const Text('Kick')),
+          if (perms.contains('ban')) SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'ban'), child: const Text('Band')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
         ],
-      ),
-    );
-
-    if (action == null || !mounted || _roomClosing) return;
-
-    if (action == 'give_mic') {
-      final free = _micSeats
-          .where((seat) => seat['empty'] == true)
-          .toList();
-
-      if (free.isEmpty) {
-        throw Exception('No empty mic seat.');
+      ));
+      if (action == null || !mounted || _roomClosing) return;
+      if (action == 'invite') {
+        final free = _micSeats.where((m) => m['empty'] == true).toList();
+        if (free.isEmpty) throw Exception('No empty mic seat.');
+        final seat = await showDialog<int>(context: context, builder: (ctx) => SimpleDialog(
+          title: const Text('Choose mic seat'),
+          children: [for (final m in free) SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, m['seat_no'] as int),
+            child: Text("Mic ${m['seat_no']}"))],
+        ));
+        if (seat == null || !mounted) return;
+        await _roomControlHttp(widget.roomId, 'send', {'userUid': uid, 'seatNo': seat}, path: '/rooms/mic/invites');
+      } else {
+        await _roomControlHttp(widget.roomId, 'action', {'action': action, 'userUid': uid});
       }
-
-      final seat = await showDialog<int>(
-        context: context,
-        builder: (ctx) => SimpleDialog(
-          backgroundColor: const Color(0xFF10183B),
-          title: const Text(
-            'Choose Mic Seat',
-            style: TextStyle(color: Colors.white),
-          ),
-          children: [
-            for (final m in free)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(
-                  ctx,
-                  m['seat_no'] as int,
-                ),
-                child: _moderationOption('Mic ${m['seat_no']}'),
-              ),
-          ],
-        ),
-      );
-
-      if (seat == null || !mounted || _roomClosing) return;
-
-      await _roomControlHttp(
-        widget.roomId,
-        'action',
-        {
-          'action': 'give_mic',
-          'userUid': uid,
-          'seatNo': seat,
-        },
-      );
-    } else {
-      await _roomControlHttp(
-        widget.roomId,
-        'action',
-        {
-          'action': action,
-          'userUid': uid,
-        },
-      );
-    }
-
-    if (mounted && !_roomClosing) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Action saved')),
-      );
-      unawaited(_refreshRoomPresence());
-    }
-  } catch (e) {
-    if (mounted && !_roomClosing) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Action saved')));
+        unawaited(_refreshRoomPresence());
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
     }
   }
-}
 
-Widget _moderationOption(String title) {
-  return Container(
-    width: double.infinity,
-    padding: const EdgeInsets.symmetric(
-      horizontal: 14,
-      vertical: 11,
-    ),
-    decoration: BoxDecoration(
-      color: const Color(0xFFFFC928),
-      borderRadius: BorderRadius.circular(9),
-    ),
-    child: Text(
-      title,
-      style: const TextStyle(
-        color: Color(0xFF171020),
-        fontWeight: FontWeight.w900,
+  void _showMembers() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _RoomMembersPage(
+          members: _visitors,
+          onModerate: _moderateMember,
+          onMemberTap: widget.onMemberTap,
+          onControls: () => Navigator.push(context, MaterialPageRoute(builder: (_) =>
+            _RoomControlPage(roomId: widget.roomId, members: [..._crewMembers, ..._visitors.where((v) => !_crewMembers.any((c) => c['user_uid'] == v['user_uid']))], permissions: _room?['my_permissions'] as List? ?? const []))),
+        ),
       ),
-    ),
-  );
-}
-
+    );
+  }
 
   Future<void> _openRoomProfile() async {
     final room = _room ?? <String, dynamic>{};
@@ -2841,38 +2576,6 @@ Widget _moderationOption(String title) {
       ),
     );
   }
-
-    void _showMembers() {
-      // Presence is authoritative; crew membership alone is not presence.
-      // Use the unfiltered visitor list so users on mic are included too.
-      final visitors = (_room?['visitors'] as List? ?? const [])
-          .whereType<Map>()
-          .map((v) => _normalizeVisitor(Map<String, dynamic>.from(v)));
-      final crewIds = _crewMembers
-          .map((c) => (c['user_uid'] ?? '').toString())
-          .where((id) => id.isNotEmpty).toSet();
-      final seen = <String>{};
-      final members = <Map<String, dynamic>>[];
-      for (final visitor in visitors) {
-        final id = (visitor['user_uid'] ?? '').toString();
-        if (id.isNotEmpty && !seen.add(id)) continue;
-        members.add({...visitor, 'show_crew_badge': id.isNotEmpty && crewIds.contains(id)});
-      }
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => _RoomMembersPage(
-          members: members,
-          onMemberTap: widget.onMemberTap,
-          onControls: _showSettings,
-          onModerate: _moderateMember,
-        ),
-      ),
-    );
-  }
-
-  
 // ignore: unused_element
 void _showSettings() {
   final permissions = _room?['my_permissions'] as List? ?? const [];
@@ -2910,52 +2613,32 @@ void _showSettings() {
     return [5, 10, 11, 12, 15].contains(n) ? n : 15;
   }
 
-  String get _currentMicMode {
-    final mode = (_room?['mic_mode'] ?? '').toString();
-    if (['chat5','broadcast5','chat10','team10','broadcast11','chat15'].contains(mode)) return mode;
-    return {5:'chat5',10:'chat10',11:'broadcast11',15:'chat15'}[_layoutCount] ?? 'chat15';
-  }
-
-  int _modeSeats(String mode) => const {
-    'chat5':5,'broadcast5':5,'chat10':10,'team10':10,'broadcast11':11,'chat15':15,
-  }[mode] ?? 15;
-
   Future<void> _showMicLayout() async {
     if (!_canChangeMicLayout) return;
-    String selected = _currentMicMode;
-    const modes = <String,String>{
-      'chat5':'Chat - 5 Mics','broadcast5':'Broadcast - 5 Mics',
-      'chat10':'Chat - 10 Mics','team10':'Team - 10 Mics',
-      'broadcast11':'Broadcast - 11 Mics','chat15':'Chat - 15 Mics',
-    };
-    final choice = await showDialog<String>(context: context, builder: (ctx) => StatefulBuilder(
+    int selected = _layoutCount;
+    final choice = await showDialog<int>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, refresh) => AlertDialog(
-        backgroundColor: const Color(0xFF122449),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: const Text('Mic Mode', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        content: SizedBox(width: 420, child: SingleChildScrollView(child: Wrap(
-          spacing: 8, runSpacing: 8, children: [
-            for (final entry in modes.entries) SizedBox(width: 150, child: InkWell(
-              onTap: () => refresh(() => selected = entry.key),
-              borderRadius: BorderRadius.circular(12),
-              child: Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(
-                color: const Color(0xFF203A61), borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: selected == entry.key ? Colors.cyanAccent : Colors.blueGrey, width: selected == entry.key ? 2 : 1)),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Row(children: [Expanded(child: Text(entry.value, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12))),
-                    if (selected == entry.key) const Icon(Icons.check_circle, color: Colors.cyanAccent, size: 16)]),
-                  const SizedBox(height: 8), _modePreview(entry.key),
-                ])),
-            )),
+        title: const Text('Sitting'),
+        content: SizedBox(width: double.maxFinite, child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            for (final n in [5, 10, 11, 12, 15])
+              Padding(padding: const EdgeInsets.only(bottom: 8), child: InkWell(
+                onTap: () => refresh(() => selected = n),
+                child: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12), border: Border.all(
+                    color: selected == n ? Colors.blue : Colors.grey, width: selected == n ? 2 : 1)),
+                  child: Column(children: [Text('$n Mic', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6), _layoutPreview(n)]),
+                ),
+              )),
           ],
         ))),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, selected), child: const Text('Confirm'))],
+          TextButton(onPressed: () => Navigator.pop(ctx, selected), child: const Text('Apply'))],
       ),
     ));
-    if (choice == null || choice == _currentMicMode || !mounted) return;
-    final seats = _modeSeats(choice);
-    if (_micSeats.any((s) => (s['seat_no'] as int? ?? 0) > seats && s['empty'] != true && (s['user_uid'] ?? '').toString().isNotEmpty)) {
+    if (choice == null || choice == _layoutCount || !mounted) return;
+    if (_micSeats.any((s) => (s['seat_no'] as int? ?? 0) > choice && s['empty'] != true && (s['user_uid'] ?? '').toString().isNotEmpty)) {
       final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
         title: const Text('Change sitting?'), content: const Text('People on removed mic seats will leave the mic.'),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
@@ -2963,33 +2646,27 @@ void _showSettings() {
       if (ok != true || !mounted) return;
     }
     try {
-      await _roomControlHttp(widget.roomId, 'layout', {'seats': seats, 'mode': choice}, path: '/rooms/mic-layout');
-      if (mounted) setState(() { _room?['mic_layout'] = seats; _room?['mic_mode'] = choice; });
+      await _roomControlHttp(widget.roomId, 'layout', {'seats': choice}, path: '/rooms/mic-layout');
+      if (mounted) setState(() => _room?['mic_layout'] = choice);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
   }
 
-  List<List<int>> _modeRows(String mode) {
-    if (mode == 'chat5') return [[1,2,3,4,5]];
-    if (mode == 'broadcast5') return [[1],[2,3,4,5]];
-    if (mode == 'chat10') return [[1,2,3,4,5],[6,7,8,9,10]];
-    if (mode == 'team10') return [[1,2],[3,4,0,5,6],[7,8,0,9,10]];
-    if (mode == 'broadcast11') return [[1],[2,3,4,5,6],[7,8,9,10,11]];
+  List<List<int>> _layoutRows(int n) {
+    if (n == 5) return [[1,2,3,4,5]];
+    if (n == 10) return [[1,2],[3,4,0,5,6],[7,8,0,9,10]];
+    if (n == 11) return [[1],[2,3,4,5,6],[7,8,9,10,11]];
+    if (n == 12) return [[1,2,3,4],[5,6,7,8],[9,10,11,12]];
     return [[1,2,3,4,5],[6,7,8,9,10],[11,12,13,14,15]];
   }
 
-  Widget _modePreview(String mode) => Column(mainAxisSize: MainAxisSize.min, children: [
-    for (final row in _modeRows(mode)) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-      for (final seat in row) SizedBox(width: 20, height: 20, child: seat == 0 ? null :
-        const Icon(Icons.mic_rounded, color: Colors.cyanAccent, size: 16)),
+  Widget _layoutPreview(int n) => Column(mainAxisSize: MainAxisSize.min, children: [
+    for (final row in _layoutRows(n)) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      for (final seat in row) SizedBox(width: 32, height: 26, child: seat == 0 ? null : Center(
+        child: CircleAvatar(radius: 10, child: Text('$seat', style: const TextStyle(fontSize: 10))))),
     ]),
   ]);
-
-  List<List<int>> _layoutRows(int n) {
-    if (n == 12) return [[1,2,3,4],[5,6,7,8],[9,10,11,12]];
-    return _modeRows(_currentMicMode);
-  }
 
   Future<void> _shareRoom() async {
     List<Map<String, dynamic>> friends = [];
@@ -3176,18 +2853,9 @@ void _showSettings() {
                             height: 70,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              gradient: const RadialGradient(
-                                center: Alignment(-.35, -.55),
-                                colors: [Color(0xFF405F87), Color(0xFF1C3455), Color(0xFF101C33)],
-                              ),
-                              border: Border.all(
-                                color: occupied ? const Color(0xFF62D5F5) : const Color(0xFF56799E),
-                                width: 2,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(color: Color(0x662D8CBF), blurRadius: 9),
-                                BoxShadow(color: Color(0xAA020812), blurRadius: 5, offset: Offset(0, 3)),
-                              ],
+                              gradient: const RadialGradient(colors: [Color(0xFF8B8BFF), Color(0xFF252A9A), Color(0xFF10164E)]),
+                              border: Border.all(color: const Color(0xFF9AAEFF), width: 1.4),
+                              boxShadow: const [BoxShadow(color: Color(0x883A6CFF), blurRadius: 12)],
                             ),
                             child: ClipOval(
                               child: occupied && photoUrl.isNotEmpty
@@ -3198,42 +2866,27 @@ void _showSettings() {
                                       : const Icon(Icons.mic_rounded, color: Colors.white, size: 35),
                             ),
                           ),
-                        ),              if (occupied &&
-                  (seat['is_banned'] == 1 ||
-                      seat['is_banned'] == true))
-                const Positioned(
-                  top: 0,
-                  right: 0,
-                  child: Text(
-                    '🚫',
-                    style: TextStyle(fontSize: 19),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          occupied && displayName.isNotEmpty
-              ? displayName
-              : '${index + 1}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 10,
-            fontWeight: FontWeight.w900,
-          ),
-                ),
-      ]);
-    })),
-  ])),
-  ])),
+                  const SizedBox(height: 4),
+                  Text(
+                    occupied && displayName.isNotEmpty ? displayName : '${index + 1}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900),
+                  ),
+                ]);
+              })),
+                ])),
+              ],
+            )),
             Expanded(child: SingleChildScrollView(
               controller: _roomContentScroll,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
-              padding: EdgeInsets.only(bottom: 260 + keyboardInset),
+              padding: EdgeInsets.only(bottom: 190 + keyboardInset),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const SizedBox(height: 20),
             Align(alignment: Alignment.centerLeft, child: Container(
@@ -3386,11 +3039,14 @@ builder: (context, value, child) {
             controller: _chatController, focusNode: _chatFocus, replyTo: _replyTo, onSend: _sendRoomMessage,
             onCancelReply: () => setState(() => _replyTo = null),
             micOn: myMicOn,
-            seated: myMicSeats.isNotEmpty,
-            onReaction: (index) => unawaited(_sendRoomReaction(index)),
             onAction: (label) {
               if (label == 'Message') {
                 _chatFocus.requestFocus();
+              } else if (label == 'Music') {
+                Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(builder: (_) => const _RoomMusicPage()),
+                );
               } else if (label == 'Mic') {
                 unawaited(_toggleMyMic());
               } else {
@@ -3401,6 +3057,267 @@ builder: (context, value, child) {
         ]);
       })),
       ]),
+    );
+  }
+}
+
+
+class _RoomMusicPage extends StatefulWidget {
+  const _RoomMusicPage();
+
+  @override
+  State<_RoomMusicPage> createState() => _RoomMusicPageState();
+}
+
+class _RoomMusicPageState extends State<_RoomMusicPage> {
+  final AudioPlayer _player = AudioPlayer();
+  String? _songPath;
+  String _songName = 'No song selected';
+  bool _loading = false;
+  bool _playing = false;
+  Duration _position = Duration.zero;
+  Duration _duration = Duration.zero;
+
+  StreamSubscription<PlayerState>? _stateSubscription;
+  StreamSubscription<Duration>? _positionSubscription;
+  StreamSubscription<Duration?>? _durationSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _stateSubscription = _player.playerStateStream.listen((state) {
+      if (mounted) setState(() => _playing = state.playing);
+    });
+    _positionSubscription = _player.positionStream.listen((value) {
+      if (mounted) setState(() => _position = value);
+    });
+    _durationSubscription = _player.durationStream.listen((value) {
+      if (mounted) setState(() => _duration = value ?? Duration.zero);
+    });
+  }
+
+  String _formatTime(Duration value) {
+    final minutes = value.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final seconds = value.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _chooseSong() async {
+    if (_loading) return;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.audio,
+        allowMultiple: false,
+      );
+      if (result == null || result.files.isEmpty) return;
+
+      final file = result.files.single;
+      final path = file.path;
+      if (path == null || path.isEmpty) {
+        _showMessage('Audio file open nahi ho saki. Doosra song select karein.');
+        return;
+      }
+
+      setState(() => _loading = true);
+      await _player.setFilePath(path);
+      if (!mounted) return;
+      setState(() {
+        _songPath = path;
+        _songName = file.name;
+        _position = Duration.zero;
+      });
+      await _player.play();
+    } catch (error) {
+      _showMessage('Song play nahi ho saka: $error');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _togglePlayback() async {
+    if (_songPath == null || _loading) return;
+    try {
+      if (_player.playing) {
+        await _player.pause();
+      } else {
+        await _player.play();
+      }
+    } catch (error) {
+      _showMessage('Playback error: $error');
+    }
+  }
+
+  Future<void> _stopPlayback() async {
+    try {
+      await _player.stop();
+      if (mounted) setState(() => _position = Duration.zero);
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _stateSubscription?.cancel();
+    _positionSubscription?.cancel();
+    _durationSubscription?.cancel();
+    _player.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final totalMs = _duration.inMilliseconds;
+    final currentMs = totalMs <= 0
+        ? 0.0
+        : _position.inMilliseconds.clamp(0, totalMs).toDouble();
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF061747),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF075B9F),
+        foregroundColor: Colors.white,
+        title: const Text(
+          'My Music',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 24),
+              Container(
+                height: 185,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF173F86), Color(0xFF24165F)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: const Color(0xFF668BEA)),
+                ),
+                child: const Center(
+                  child: Icon(
+                    Icons.music_note_rounded,
+                    size: 82,
+                    color: Color(0xFFD4C5FF),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+              Text(
+                _songName,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Slider(
+                value: currentMs,
+                max: totalMs <= 0 ? 1 : totalMs.toDouble(),
+                onChanged: totalMs <= 0
+                    ? null
+                    : (value) => _player.seek(
+                          Duration(milliseconds: value.round()),
+                        ),
+                activeColor: const Color(0xFFB7A2FF),
+                inactiveColor: Colors.white24,
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    _formatTime(_position),
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                  Text(
+                    _formatTime(_duration),
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    tooltip: 'Stop',
+                    onPressed: _songPath == null || _loading
+                        ? null
+                        : _stopPlayback,
+                    icon: const Icon(
+                      Icons.stop_circle_outlined,
+                      color: Colors.white,
+                      size: 42,
+                    ),
+                  ),
+                  const SizedBox(width: 22),
+                  IconButton(
+                    tooltip: _playing ? 'Pause' : 'Play',
+                    onPressed: _songPath == null || _loading
+                        ? null
+                        : _togglePlayback,
+                    icon: Icon(
+                      _playing
+                          ? Icons.pause_circle_filled
+                          : Icons.play_circle_fill,
+                      color: const Color(0xFFB7A2FF),
+                      size: 68,
+                    ),
+                  ),
+                  const SizedBox(width: 22),
+                  IconButton(
+                    tooltip: 'Choose song',
+                    onPressed: _loading ? null : _chooseSong,
+                    icon: const Icon(
+                      Icons.library_music_rounded,
+                      color: Colors.white,
+                      size: 38,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 22),
+              FilledButton.icon(
+                onPressed: _loading ? null : _chooseSong,
+                icon: const Icon(Icons.folder_open_rounded),
+                label: Text(
+                  _loading ? 'Loading...' : 'Choose song from phone',
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF176EB1),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Ye music sirf aapke phone par chalegi. Room ke doosre users ise nahi sun sakenge.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -3469,9 +3386,6 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
 
   void _notice(String message) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message))); }
 
-
-
-  
   void _showSettings() {
     Navigator.push(context, MaterialPageRoute(builder: (_) =>
       _RoomControlPage(
@@ -3711,7 +3625,7 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
     } catch (_) {}
   }
 
-  Widget _roleBadge(String role, VoidCallback? onTap) {
+  Widget _roleBadge(String role, VoidCallback onTap) {
     final deputy = role == 'deputy';
     final colors = deputy
       ? const [Color(0xFF390016), Color(0xFFB0003A), Color(0xFF4A001B)]
@@ -3795,33 +3709,15 @@ class _RoomProfilePageState extends State<_RoomProfilePage> {
                             ),
                             child: const Text('LEADER', style: TextStyle(color: Colors.white, fontSize: 10, letterSpacing: .8, fontWeight: FontWeight.w900)),
                           ),
-                          if (isDeputy)
-  _roleBadge(
-    'deputy',
-    widget.isOwner
-        ? () => _openCrewMemberActions(
-            member,
-            currentRole: 'deputy',
-          )
-        : null,
-  ),
-                          if (isIncharge)
-  _roleBadge(
-    'incharge',
-    widget.isOwner
-        ? () => _openCrewMemberActions(
-            member,
-            currentRole: 'incharge',
-          )
-        : null,
-  ),
-                          if (!isLeader && !isDeputy && !isIncharge)
+                          if (!isLeader && isDeputy)
+                            _roleBadge('deputy', () => _openCrewMemberActions(member, currentRole: 'deputy')),
+                          if (!isLeader && isIncharge)
+                            _roleBadge('incharge', () => _openCrewMemberActions(member, currentRole: 'incharge')),
+                          if (widget.isOwner && !isLeader && !isDeputy && !isIncharge)
                             Padding(
                               padding: const EdgeInsets.only(left: 9),
                               child: InkWell(
-                                onTap: widget.isOwner
-    ? () => _openCrewMemberActions(member)
-    : null,
+                                onTap: () => _openCrewMemberActions(member),
                                 borderRadius: BorderRadius.circular(30),
                                 child: Container(
                                   width: 40, height: 40,
@@ -4031,53 +3927,9 @@ class _RoomMembersPage extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                 child: Row(children: [
-                  _MemberAvatar(
-  member: member,
-  radius: 23,
-  showFrame: true,
-),
+                  _MemberAvatar(member: member, radius: 23),
                   const SizedBox(width: 11),
-                  Expanded(
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(
-        (member['name'] ?? 'Player').toString(),
-        style: const TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-      if (member['show_crew_badge'] == true)
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Container(
-            width: 25,
-            height: 25,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const RadialGradient(
-                colors: [
-                  Color(0xFFFFF1A8),
-                  Color(0xFFFFC32B),
-                  Color(0xFF9C5A00),
-                ],
-              ),
-              border: Border.all(
-                color: const Color(0xFFFFE28A),
-              ),
-            ),
-            child: const Icon(
-              Icons.workspace_premium_rounded,
-              color: Color(0xFF704000),
-              size: 17,
-            ),
-          ),
-        ),
-    ],
-  ),
-),
+                  Expanded(child: Text((member['name'] ?? 'Player').toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
                   if (member['is_banned'] == 1 || member['is_banned'] == true) const Text('🚫'),
                   if (isLeader) Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -4104,37 +3956,7 @@ class _RoomStarPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // A lightweight, resolution-independent room stage. No image downloads
-    // or animation timers are needed, so the room can open immediately.
-    final bounds = Offset.zero & size;
-    final backdrop = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF101D3B), Color(0xFF08142C), Color(0xFF050A19)],
-      ).createShader(bounds);
-    canvas.drawRect(bounds, backdrop);
-    final halo = Paint()
-      ..shader = RadialGradient(
-        colors: [const Color(0x663467AC), const Color(0x003467AC)],
-      ).createShader(Rect.fromCircle(
-        center: Offset(size.width * .5, size.height * .23),
-        radius: size.width * .75,
-      ));
-    canvas.drawRect(bounds, halo);
-    final stage = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = const Color(0x333B82C4);
-    for (var i = 0; i < 3; i++) {
-      final y = size.height * (.32 + i * .025);
-      final path = Path()
-        ..moveTo(0, y)
-        ..quadraticBezierTo(size.width * .5, y + size.height * .045,
-            size.width, y);
-      canvas.drawPath(path, stage);
-    }
-    final paint = Paint()..color = const Color(0x5589DFFF);
+    final paint = Paint()..color = const Color(0x6689DFFF);
     const stars = <Offset>[
       Offset(.08, .10), Offset(.22, .18), Offset(.39, .07),
       Offset(.57, .15), Offset(.76, .08), Offset(.91, .21),
@@ -4193,68 +4015,29 @@ class _HeaderAction extends StatelessWidget {
 class _MemberAvatar extends StatelessWidget {
   final Map<String, dynamic> member;
   final double radius;
-  final bool showFrame;
-
-  const _MemberAvatar({
-    required this.member,
-    required this.radius,
-    this.showFrame = false,
-  });
-
+  const _MemberAvatar({required this.member, required this.radius});
   @override
   Widget build(BuildContext context) {
-    final photo = (member['photo_url'] ??
-        member['sender_photo_url'] ?? '').toString().trim();
-
-    final frame = (member['frame'] ?? '').toString();
-    final crown = showFrame && frame == 'Royal Crown';
-    final side = radius * 2;
-
-    return SizedBox(
-      width: side,
-      height: side,
-      child: Stack(
-        alignment: Alignment.center,
-        clipBehavior: Clip.none,
-        children: [
-          Padding(
-            padding: EdgeInsets.all(crown ? side * .15 : 0),
-            child: Container(
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                color: Color(0xFF293A92),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: photo.isEmpty
-                  ? const Icon(Icons.person, color: Colors.white)
-                  : Image.network(
-                      photo,
-                      fit: BoxFit.cover,
-                      width: double.infinity,
-                      height: double.infinity,
-                      errorBuilder: (_, __, ___) =>
-                          const Icon(Icons.person, color: Colors.white),
-                    ),
+    final photo = (member['photo_url'] ?? member['sender_photo_url'] ?? '').toString().trim();
+    return Container(
+      width: radius * 2,
+      height: radius * 2,
+      decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF293A92)),
+      clipBehavior: Clip.antiAlias,
+      child: photo.isEmpty
+          ? const Icon(Icons.person, color: Colors.white, size: 20)
+          : Image.network(
+              photo,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              errorBuilder: (_, __, ___) => const Icon(Icons.person, color: Colors.white, size: 20),
             ),
-          ),
-          if (crown)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Image.asset(
-                  'assets/frames/royal_crown_video_reference_motion.gif',
-                  fit: BoxFit.contain,
-                  gaplessPlayback: true,
-                ),
-              ),
-            ),
-        ],
-      ),
     );
   }
 }
 
 
-class _RoomComposer extends StatefulWidget {
+class _RoomComposer extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final Map<String, dynamic>? replyTo;
@@ -4262,8 +4045,6 @@ class _RoomComposer extends StatefulWidget {
   final VoidCallback onCancelReply;
   final ValueChanged<String> onAction;
   final bool micOn;
-  final bool seated;
-  final ValueChanged<int> onReaction;
 
   const _RoomComposer({
     required this.controller,
@@ -4273,58 +4054,8 @@ class _RoomComposer extends StatefulWidget {
     required this.onCancelReply,
     required this.onAction,
     required this.micOn,
-    required this.seated,
-    required this.onReaction,
   });
 
-  @override
-  State<_RoomComposer> createState() => _RoomComposerState();
-}
-
-class _RoomComposerState extends State<_RoomComposer> with WidgetsBindingObserver {
-  bool _keyboardWasOpen = false;
-  bool _emojiOpen = false;
-  bool _editing = false;
-  @override
-  void initState() {
-    super.initState();
-    widget.focusNode.addListener(_focusChanged);
-    WidgetsBinding.instance.addObserver(this);
-  }
-  @override
-  void didChangeMetrics() {
-    final views = WidgetsBinding.instance.platformDispatcher.views;
-    if (views.isEmpty) return;
-    final open = views.first.viewInsets.bottom > 0;
-    if (_keyboardWasOpen && !open && widget.focusNode.hasFocus) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && widget.focusNode.hasFocus) widget.focusNode.unfocus();
-      });
-    }
-    _keyboardWasOpen = open;
-  }
-  void _focusChanged() {
-    if (!mounted) return;
-    setState(() {
-      _editing = widget.focusNode.hasFocus;
-      if (_editing) _emojiOpen = false;
-    });
-  }
-  @override
-  void didUpdateWidget(covariant _RoomComposer oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.focusNode != widget.focusNode) {
-      oldWidget.focusNode.removeListener(_focusChanged);
-      widget.focusNode.addListener(_focusChanged);
-    }
-    if (!widget.seated) _emojiOpen = false;
-  }
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    widget.focusNode.removeListener(_focusChanged);
-    super.dispose();
-  }
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -4335,7 +4066,7 @@ class _RoomComposerState extends State<_RoomComposer> with WidgetsBindingObserve
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (widget.replyTo != null)
+            if (replyTo != null)
               Container(
                 width: double.infinity,
                 margin: const EdgeInsets.only(bottom: 7),
@@ -4360,7 +4091,7 @@ class _RoomComposerState extends State<_RoomComposer> with WidgetsBindingObserve
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            (widget.replyTo!['sender_name'] ?? 'User').toString(),
+                            (replyTo!['sender_name'] ?? 'User').toString(),
                             style: const TextStyle(
                               color: Color(0xFF35C9E8),
                               fontWeight: FontWeight.w900,
@@ -4368,7 +4099,7 @@ class _RoomComposerState extends State<_RoomComposer> with WidgetsBindingObserve
                             ),
                           ),
                           Text(
-                            (widget.replyTo!['message'] ?? '').toString(),
+                            (replyTo!['message'] ?? '').toString(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -4380,7 +4111,7 @@ class _RoomComposerState extends State<_RoomComposer> with WidgetsBindingObserve
                       ),
                     ),
                     IconButton(
-                      onPressed: widget.onCancelReply,
+                      onPressed: onCancelReply,
                       icon: const Icon(
                         Icons.close_rounded,
                         color: Colors.white70,
@@ -4391,104 +4122,130 @@ class _RoomComposerState extends State<_RoomComposer> with WidgetsBindingObserve
                 ),
               ),
 
-            // Compact room tools, without an enclosing panel.
-            if (!_editing && !_emojiOpen) Row(
+            // MUSIC, MORE AND MESSAGE - VERTICAL CONTROLS
+            Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                _ComposerIcon(icon: Icons.music_note_rounded,
-                  color: const Color(0xFFB7A2FF), label: 'Music', onTap: widget.onAction),
-                _ComposerIcon(icon: Icons.more_horiz_rounded,
-                  color: const Color(0xFFB9E9FF), label: 'More', onTap: widget.onAction),
-                const RoomNotificationsButton(),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ComposerIcon(
+                      icon: Icons.music_note_rounded,
+                      color: Colors.white,
+                      label: 'Music',
+                      onTap: onAction,
+                    ),
+                    _ComposerIcon(
+                      icon: Icons.more_horiz_rounded,
+                      color: Colors.white,
+                      label: 'More',
+                      onTap: onAction,
+                    ),
+                    const RoomNotificationsButton(),
+                  ],
+                ),
               ],
             ),
 
             const SizedBox(height: 5),
 
-            if (_emojiOpen && widget.seated && !_editing)
-              SizedBox(
-                height: MediaQuery.of(context).size.height * 0.48,
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: const Color(0xFF10164E),
-                    borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0xFF458BFF))),
-                  child: Column(children: [
-                    const Text('Reactions', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    Expanded(child: GridView.builder(
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4),
-                      itemCount: _availableReactionIds.length,
-                      itemBuilder: (context, index) => IconButton(
-                        tooltip: _reactionNames[_availableReactionIds[index]],
-                        onPressed: () => widget.onReaction(_availableReactionIds[index]),
-                        icon: _AnimatedRoomReaction(index: _availableReactionIds[index], size: 38),
-                      ),
-                    )),
-                  ]),
-                ),
+            // MESSAGE BAR WITH MIC, SPEAKER, EMOJI, GIFT AND SEND
+            Container(
+              decoration: BoxDecoration(
+                color: const Color(0xB0101655),
+                border: Border.all(color: const Color(0xFF2588C9)),
+                borderRadius: BorderRadius.circular(28),
+              ),
+              constraints: const BoxConstraints(
+                minHeight: 48,
+                maxHeight: 116,
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 7,
+                vertical: 4,
               ),
 
-            // Full-width message field and larger, separate touch controls.
-            Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xB0101655),
-                      border: Border.all(color: const Color(0xFF2588C9)),
-                      borderRadius: BorderRadius.circular(28),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Row(children: [
-                      Expanded(child: TextField(
-                        controller: widget.controller,
-                        focusNode: widget.focusNode,
-                        minLines: 1, maxLines: 4, maxLength: 500,
-                        buildCounter: (context, {required currentLength, required isFocused, maxLength}) => null,
-                        textInputAction: TextInputAction.send,
-                        onTap: () {
-                          if (_emojiOpen) setState(() => _emojiOpen = false);
-                        },
-                        onTapOutside: (_) => widget.focusNode.unfocus(),
-                        onSubmitted: (_) {
-                          widget.focusNode.unfocus();
-                          widget.onSend();
-                        },
-                        style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600),
-                        cursorColor: const Color(0xFF35C9E8),
-                        decoration: const InputDecoration(
-                          border: InputBorder.none, enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none, filled: false,
-                          hintText: 'Message...',
-                          hintStyle: TextStyle(color: Colors.white70, fontSize: 16),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 15),
-                        ),
-                      )),
-                      IconButton(
-                        tooltip: 'Send',
-                        onPressed: () { widget.focusNode.unfocus(); widget.onSend(); },
-                        icon: const Icon(Icons.send_rounded, color: Color(0xFF35C9E8), size: 30),
-                      ),
-                    ]),
-            ),
-            if (!_editing) ...[
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              child: Row(
                 children: [
-                  if (widget.seated && !_emojiOpen)
-                    _ComposerIcon(icon: widget.micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
-                      color: const Color(0xFF35E8F0), label: 'Mic', onTap: widget.onAction),
-                  if (!_emojiOpen)
-                    _ComposerIcon(icon: Icons.volume_up_rounded, color: Colors.white,
-                      label: 'Speaker', onTap: widget.onAction),
-                  if (widget.seated)
-                    _ComposerIcon(icon: Icons.emoji_emotions_rounded, color: const Color(0xFFFF73AD),
-                      label: 'Emoji', onTap: (_) => setState(() => _emojiOpen = !_emojiOpen)),
-                  if (!_emojiOpen)
-                    _ComposerIcon(icon: Icons.card_giftcard_rounded, color: Colors.white,
-                      label: 'Gift', onTap: widget.onAction),
+                  Expanded(
+                    child: TextField(
+                      controller: controller,
+                      focusNode: focusNode,
+                      minLines: 1,
+                      maxLines: 4,
+                      maxLength: 500,
+                      buildCounter: (
+                        context, {
+                        required currentLength,
+                        required isFocused,
+                                                  maxLength,
+                      }) => null,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => onSend(),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      cursorColor: const Color(0xFF35C9E8),
+                      decoration: const InputDecoration(
+                        filled: false,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        hintText: 'Message...',
+                        hintStyle: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13,
+                        ),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 8,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  _ComposerIcon(
+                    icon: micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+                    color: micOn ? const Color(0xFF35E8F0) : Colors.white,
+                    label: 'Mic',
+                    onTap: onAction,
+                  ),
+                  _ComposerIcon(
+                    icon: Icons.volume_up_rounded,
+                    color: Colors.white,
+                    label: 'Speaker',
+                    onTap: onAction,
+                  ),
+                  _ComposerIcon(
+                    icon: Icons.emoji_emotions_rounded,
+                    color: Colors.white,
+                    label: 'Emoji',
+                    onTap: onAction,
+                  ),
+                  _ComposerIcon(
+                    icon: Icons.card_giftcard_rounded,
+                    color: Colors.white,
+                    label: 'Gift',
+                    onTap: onAction,
+                  ),
+                  IconButton(
+                    onPressed: onSend,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 38,
+                    ),
+                    icon: const Icon(
+                      Icons.send_rounded,
+                      color: Color(0xFF35C9E8),
+                      size: 22,
+                    ),
+                  ),
                 ],
               ),
-            ],
+                       ),
           ],
         ),
       ),
@@ -4645,35 +4402,17 @@ class _ComposerIcon extends StatelessWidget {
   final String label;
   final ValueChanged<String> onTap;
   const _ComposerIcon({required this.icon, required this.color, required this.label, required this.onTap});
-
   @override
-  Widget build(BuildContext context) {
-    final accent = label == 'Gift' ? const Color(0xFFFFC36A)
-        : label == 'Emoji' ? const Color(0xFFFF75BA)
-        : label == 'Speaker' ? const Color(0xFF75DFFF)
-        : label == 'Mic' ? const Color(0xFF45F2D0) : color;
-    return SizedBox(
-      width: 56, height: 56,
-      child: Padding(
-        padding: const EdgeInsets.all(2),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-              colors: [Color(0xFF344C68), Color(0xFF14243B), Color(0xFF0A1529)]),
-            border: Border.all(color: accent.withOpacity(.7), width: 1),
-            boxShadow: [BoxShadow(color: accent.withOpacity(.22), blurRadius: 7, offset: const Offset(0, 2))],
-          ),
-          child: IconButton(
-            tooltip: label, padding: EdgeInsets.zero,
-            onPressed: () => onTap(label),
-            icon: Icon(icon, color: accent, size: 32,
-              shadows: [Shadow(color: accent.withOpacity(.55), blurRadius: 6)]),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SizedBox(
+    width: 38,
+    height: 38,
+    child: IconButton(
+      tooltip: label,
+      padding: EdgeInsets.zero,
+      onPressed: () => onTap(label),
+      icon: Icon(icon, color: color, size: 22),
+    ),
+  );
 }
 
 
@@ -5394,50 +5133,5 @@ class _RoomControlPageState extends State<_RoomControlPage> {
     }
     try { await call('action', {'action': action, 'userUid': uid, if (seat != null) 'seatNo': seat}); notice('Action saved'); }
     catch (e) { notice(e); }
-  }
-}
-
-// Reaction IDs must match the Worker (0 through 15).
-const _reactionNames = <String>[
-  'Quiet', 'Wink', 'Pleading', 'Laugh', 'Eye roll', 'Surprised',
-  'Angry', 'Sneeze', 'Cool', 'Party', 'Cold', 'Thinking',
-  'Shush', 'Playful', 'Blush', 'Hug',
-];
-
-// Keep these IDs consistent with the Worker. Only show installed GIFs.
-const _availableReactionIds = <int>[3, 7, 6, 8, 2];
-const _reactionAssets = <int, String>{
-  3: 'assets/reactions/cat_laugh.gif',
-  7: 'assets/reactions/cat_sneeze.gif',
-  6: 'assets/reactions/cat_furious.gif',
-  8: 'assets/reactions/cat_cool.gif',
-  2: 'assets/reactions/cat_sad.gif',
-};
-// Missing assets display a neutral placeholder, not a keyboard emoji.
-class _AnimatedRoomReaction extends StatelessWidget {
-  final int index;
-  final double size;
-  const _AnimatedRoomReaction({super.key, required this.index, required this.size});
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_reactionAssets.containsKey(index)) {
-      return const SizedBox.shrink();
-    }
-    return ClipOval(
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: Image.asset(
-          _reactionAssets[index] ?? '',
-          fit: BoxFit.cover,
-          gaplessPlayback: false,
-          errorBuilder: (context, error, stackTrace) => const ColoredBox(
-            color: Color(0xFF173653),
-            child: Center(child: Icon(Icons.pets_rounded, color: Colors.white)),
-          ),
-        ),
-      ),
-    );
   }
 }
