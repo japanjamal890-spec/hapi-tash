@@ -2085,12 +2085,6 @@ String _stringValue(
                                     ),
                             ),
                           ),
-                          if (hasCard)
-                            Positioned.fill(child: Image.asset(
-                              'assets/cards/fire_wings_card.png',
-                              fit: BoxFit.contain,
-                              alignment: Alignment.bottomCenter,
-                            )),
                           if (hasOrnament)
                             Positioned(left: 0, right: 0, top: 0,
                               child: IgnorePointer(child: SizedBox(
@@ -2108,6 +2102,20 @@ String _stringValue(
                       top: headerHeight - 1, left: 0, right: 0, height: 2,
                       child: Container(color: blueMid),
                     ),
+                    // Card crosses the same centre line as the DP.
+                    // Keep it behind the DP and outside the header clip.
+                    if (hasCard)
+                      Positioned(
+                        top: headerHeight - 55,
+                        left: 0,
+                        right: 0,
+                        height: 110,
+                        child: IgnorePointer(child: Image.asset(
+                          'assets/cards/fire_wings_card.png',
+                          fit: BoxFit.fill,
+                          gaplessPlayback: true,
+                        )),
+                      ),
                     Positioned(
                       top: headerHeight - dpSize / 2,
                       left: (constraints.maxWidth - frameSize) / 2,
