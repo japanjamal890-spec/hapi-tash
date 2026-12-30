@@ -37,6 +37,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
@@ -82,11 +83,12 @@ jobs:
           </receiver>
           """
 
-          s = s.replace(
-              "</application>",
-              components + "\n    </application>",
-              1
-          )
+          if "com.ryanheise.audioservice.AudioService" not in s:
+              s = s.replace(
+                  "</application>",
+                  components + "\n    </application>",
+                  1
+              )
 
           p.write_text(s)
 
@@ -105,14 +107,18 @@ jobs:
                   "import com.ryanheise.audioservice.AudioServiceActivity"
               )
 
-              content = content.replace(
-                  "class MainActivity: FlutterActivity()",
-                  "class MainActivity: AudioServiceActivity()"
+              content = re.sub(
+                  r'class\s+MainActivity\s*:\s*FlutterActivity\s*\(\s*\)',
+                  'class MainActivity : AudioServiceActivity()',
+                  content
               )
+
+              if "class MainActivity : AudioServiceActivity()" not in content:
+                  raise SystemExit("AudioServiceActivity configuration failed")
 
               activity.write_text(content)
 
-          print("Background music configured.")
+          print("Background music configured successfully.")
           PY
 
       - name: Add ZEGO Android permissions
@@ -209,8 +215,7 @@ jobs:
                   raise SystemExit("ERROR: App Crashlytics plugin not added")
 
           p.write_text(s)
-
-          print("Android app, Google Services and Crashlytics plugins configured.")
+          print("Android app, Google Services and Crashlytics configured.")
           PY
 
       - name: Check Firebase configuration
@@ -312,7 +317,6 @@ jobs:
           mkdir -p android/app
 
           cat > android/app/proguard-rules.pro <<'EOF'
-          # Preserve ZEGO reflection-based method handlers.
           -keep class im.zego.** { *; }
           EOF
 
