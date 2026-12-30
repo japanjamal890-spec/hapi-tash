@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'room_music_service.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -3061,267 +3062,333 @@ builder: (context, value, child) {
   }
 }
 
-
 class _RoomMusicPage extends StatefulWidget {
   const _RoomMusicPage();
 
   @override
-  State<_RoomMusicPage> createState() => _RoomMusicPageState();
+  State<_RoomMusicPage> createState() =>
+      _RoomMusicPageState();
 }
 
 class _RoomMusicPageState extends State<_RoomMusicPage> {
-  final AudioPlayer _player = AudioPlayer();
-  String? _songPath;
-  String _songName = 'No song selected';
-  bool _loading = false;
-  bool _playing = false;
-  Duration _position = Duration.zero;
-  Duration _duration = Duration.zero;
+  final music = RoomMusicService.instance;
+  final search = TextEditingController();
 
-  StreamSubscription<PlayerState>? _stateSubscription;
-  StreamSubscription<Duration>? _positionSubscription;
-  StreamSubscription<Duration?>? _durationSubscription;
+  String query = '';
+  bool busy = false;
 
   @override
   void initState() {
     super.initState();
-    _stateSubscription = _player.playerStateStream.listen((state) {
-      if (mounted) setState(() => _playing = state.playing);
-    });
-    _positionSubscription = _player.positionStream.listen((value) {
-      if (mounted) setState(() => _position = value);
-    });
-    _durationSubscription = _player.durationStream.listen((value) {
-      if (mounted) setState(() => _duration = value ?? Duration.zero);
-    });
-  }
-
-  String _formatTime(Duration value) {
-    final minutes = value.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final seconds = value.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
-  }
-
-  void _showMessage(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
-  }
-
-  Future<void> _chooseSong() async {
-    if (_loading) return;
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.audio,
-        allowMultiple: false,
-      );
-      if (result == null || result.files.isEmpty) return;
-
-      final file = result.files.single;
-      final path = file.path;
-      if (path == null || path.isEmpty) {
-        _showMessage('Audio file open nahi ho saki. Doosra song select karein.');
-        return;
-      }
-
-      setState(() => _loading = true);
-      await _player.setFilePath(path);
-      if (!mounted) return;
-      setState(() {
-        _songPath = path;
-        _songName = file.name;
-        _position = Duration.zero;
-      });
-      await _player.play();
-    } catch (error) {
-      _showMessage('Song play nahi ho saka: $error');
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _togglePlayback() async {
-    if (_songPath == null || _loading) return;
-    try {
-      if (_player.playing) {
-        await _player.pause();
-      } else {
-        await _player.play();
-      }
-    } catch (error) {
-      _showMessage('Playback error: $error');
-    }
-  }
-
-  Future<void> _stopPlayback() async {
-    try {
-      await _player.stop();
-      if (mounted) setState(() => _position = Duration.zero);
-    } catch (_) {}
+    music.initialize();
   }
 
   @override
   void dispose() {
-    _stateSubscription?.cancel();
-    _positionSubscription?.cancel();
-    _durationSubscription?.cancel();
-    _player.dispose();
+    search.dispose();
     super.dispose();
+  }
+
+  void message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
+
+  Future<void> addMusic() async {
+    if (busy) return;
+
+    setState(() => busy = true);
+
+    try {
+      await music.initialize();
+      await music.addPhoneSongs();
+      message('Phone songs added');
+    } catch (e) {
+      message('Music permission ya song error: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> playSong(RoomMusicSong song) async {
+    try {
+      await music.playSong(song);
+    } catch (e) {
+      message('Song play nahi hua: $e');
+    }
+  }
+
+  Future<void> removeSong(RoomMusicSong song) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remove song?'),
+        content: const Text(
+          'Song sirf Hapi Tash ki list se remove hoga. '
+          'Mobile ki original file delete nahi hogi.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await music.removeSong(song.id);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final totalMs = _duration.inMilliseconds;
-    final currentMs = totalMs <= 0
-        ? 0.0
-        : _position.inMilliseconds.clamp(0, totalMs).toDouble();
-
     return Scaffold(
       backgroundColor: const Color(0xFF061747),
       appBar: AppBar(
         backgroundColor: const Color(0xFF075B9F),
         foregroundColor: Colors.white,
-        title: const Text(
-          'My Music',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
+        title: const Text('My Music'),
+        actions: [
+          IconButton(
+            onPressed: busy ? null : addMusic,
+            icon: const Icon(Icons.library_add),
+          ),
+        ],
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 24),
-              Container(
-                height: 185,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF173F86), Color(0xFF24165F)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0xFF668BEA)),
-                ),
-                child: const Center(
-                  child: Icon(
-                    Icons.music_note_rounded,
-                    size: 82,
-                    color: Color(0xFFD4C5FF),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 22),
-              Text(
-                _songName,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: TextField(
+                controller: search,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
+                ),
+                onChanged: (v) {
+                  setState(() => query = v.toLowerCase());
+                },
+                decoration: InputDecoration(
+                  hintText: 'Search phone songs',
+                  hintStyle: const TextStyle(
+                    color: Colors.white54,
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.search,
+                    color: Colors.white,
+                  ),
+                  filled: true,
+                  fillColor: const Color(0xFF173F86),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(15),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
               ),
-              const SizedBox(height: 16),
-              Slider(
-                value: currentMs,
-                max: totalMs <= 0 ? 1 : totalMs.toDouble(),
-                onChanged: totalMs <= 0
-                    ? null
-                    : (value) => _player.seek(
-                          Duration(milliseconds: value.round()),
+            ),
+
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: busy ? null : addMusic,
+                  icon: const Icon(Icons.library_music),
+                  label: Text(
+                    busy ? 'Loading...' : 'Add phone songs',
+                  ),
+                ),
+              ),
+            ),
+
+            Expanded(
+              child: ValueListenableBuilder<List<RoomMusicSong>>(
+                valueListenable: music.songs,
+                builder: (context, songs, _) {
+                  final filtered = songs.where((song) {
+                    return song.title.toLowerCase()
+                            .contains(query) ||
+                        song.artist.toLowerCase()
+                            .contains(query);
+                  }).toList();
+
+                  if (filtered.isEmpty) {
+                    return const Center(
+                      child: Text(
+                        'No songs found',
+                        style: TextStyle(
+                          color: Colors.white70,
                         ),
-                activeColor: const Color(0xFFB7A2FF),
-                inactiveColor: Colors.white24,
+                      ),
+                    );
+                  }
+
+                  return ListView.builder(
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) {
+                      final song = filtered[index];
+
+                      return ListTile(
+                        leading: const CircleAvatar(
+                          backgroundColor: Color(0xFF173F86),
+                          child: Icon(
+                            Icons.music_note,
+                            color: Colors.white,
+                          ),
+                        ),
+                        title: Text(
+                          song.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                          ),
+                        ),
+                        subtitle: Text(
+                          song.artist,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                          ),
+                        ),
+                        onTap: () => playSong(song),
+                        trailing: IconButton(
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            color: Colors.white70,
+                          ),
+                          onPressed: () => removeSong(song),
+                        ),
+                      );
+                    },
+                  );
+                },
               ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    _formatTime(_position),
-                    style: const TextStyle(color: Colors.white70),
+            ),
+
+            ValueListenableBuilder<RoomMusicSong?>(
+              valueListenable: music.currentSong,
+              builder: (context, song, _) {
+                if (song == null) {
+                  return const SizedBox.shrink();
+                }
+
+                return Container(
+                  padding: const EdgeInsets.all(12),
+                  color: const Color(0xFF173F86),
+                  child: Column(
+                    children: [
+                      Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+
+                      ValueListenableBuilder<Duration>(
+                        valueListenable: music.position,
+                        builder: (context, pos, _) {
+                          return ValueListenableBuilder<Duration>(
+                            valueListenable: music.duration,
+                            builder: (context, dur, _) {
+                              final max =
+                                  dur.inMilliseconds;
+
+                              return Slider(
+                                value: max <= 0
+                                    ? 0
+                                    : pos.inMilliseconds
+                                        .clamp(0, max)
+                                        .toDouble(),
+                                max: max <= 0
+                                    ? 1
+                                    : max.toDouble(),
+                                onChanged: max <= 0
+                                    ? null
+                                    : (v) {
+                                        music.seek(
+                                          Duration(
+                                            milliseconds:
+                                                v.round(),
+                                          ),
+                                        );
+                                      },
+                              );
+                            },
+                          );
+                        },
+                      ),
+
+                      ValueListenableBuilder<bool>(
+                        valueListenable: music.playing,
+                        builder: (context, playing, _) {
+                          return Row(
+                            mainAxisAlignment:
+                                MainAxisAlignment.center,
+                            children: [
+                              IconButton(
+                                onPressed: music.previous,
+                                icon: const Icon(
+                                  Icons.skip_previous,
+                                  color: Colors.white,
+                                  size: 32,
+                                ),
+                              ),
+                              IconButton(
+                                onPressed:
+                                    music.togglePlayPause,
+                                icon: Icon(
+                                  playing
+                                      ? Icons.pause_circle_filled
+                                      : Icons.play_circle_fill,
+                                  color: Colors.white,
+                                  size: 48,
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: music.next,
+                                icon: const Icon(
+                                  Icons.skip_next,
+                                  color: Colors.white,
+                                  size: 32,
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: music.turnMusicOff,
+                                icon: const Icon(
+                                  Icons.stop_circle,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
                   ),
-                  Text(
-                    _formatTime(_duration),
-                    style: const TextStyle(color: Colors.white70),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton(
-                    tooltip: 'Stop',
-                    onPressed: _songPath == null || _loading
-                        ? null
-                        : _stopPlayback,
-                    icon: const Icon(
-                      Icons.stop_circle_outlined,
-                      color: Colors.white,
-                      size: 42,
-                    ),
-                  ),
-                  const SizedBox(width: 22),
-                  IconButton(
-                    tooltip: _playing ? 'Pause' : 'Play',
-                    onPressed: _songPath == null || _loading
-                        ? null
-                        : _togglePlayback,
-                    icon: Icon(
-                      _playing
-                          ? Icons.pause_circle_filled
-                          : Icons.play_circle_fill,
-                      color: const Color(0xFFB7A2FF),
-                      size: 68,
-                    ),
-                  ),
-                  const SizedBox(width: 22),
-                  IconButton(
-                    tooltip: 'Choose song',
-                    onPressed: _loading ? null : _chooseSong,
-                    icon: const Icon(
-                      Icons.library_music_rounded,
-                      color: Colors.white,
-                      size: 38,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 22),
-              FilledButton.icon(
-                onPressed: _loading ? null : _chooseSong,
-                icon: const Icon(Icons.folder_open_rounded),
-                label: Text(
-                  _loading ? 'Loading...' : 'Choose song from phone',
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF176EB1),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Ye music sirf aapke phone par chalegi. Room ke doosre users ise nahi sun sakenge.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
-                  height: 1.4,
-                ),
-              ),
-            ],
-          ),
+                );
+              },
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
+        
+                    
 class _RoomProfilePage extends StatefulWidget {
   final Map<String, dynamic> room;
   final String roomId;
