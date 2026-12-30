@@ -4609,12 +4609,6 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
       ? Map<String, dynamic>.from(profile['cosmetics'])
       : <String, dynamic>{};
 
-  final hasFrame = cosmetics['frame'] == 'Royal Crown';
-  final hasCard = cosmetics['card'] == 'Royal Gold';
-  final hasOrnament =
-      cosmetics['ornament'] == 'Royal Gold Ornament';
-  final hasTheme = cosmetics['theme'] == 'King Lion Lava';
-
   Widget stat(String label, dynamic value) {
     final count = int.tryParse('$value') ?? 0;
     return Expanded(
@@ -4653,145 +4647,115 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
     body: SingleChildScrollView(
       child: Column(
         children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-            decoration: BoxDecoration(
-              image: hasTheme
-                  ? const DecorationImage(
-                      image: AssetImage(
-                        'assets/themes/king_lion_lava_theme.png',
-                      ),
-                      fit: BoxFit.cover,
-                      alignment: Alignment.topCenter,
-                    )
-                  : null,
-              gradient: hasTheme
-                  ? null
-                  : const LinearGradient(
-                      colors: [blueDark, blueMid, blueLight],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-              borderRadius: const BorderRadius.vertical(
-                bottom: Radius.circular(20),
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final width = constraints.maxWidth;
-                    final dpSize = hasCard ? width * .20 : 96.0;
-                    final frameSize =
-                        hasCard ? width * .28 : 142.0;
-                    final height = hasCard
-                        ? width * .78
-                        : (hasFrame ? 142.0 : 96.0);
-                    final artSize =
-                        hasFrame ? frameSize : dpSize;
-
-                    return SizedBox(
-                      width: double.infinity,
-                      height: height,
-                      child: ClipRect(
-                        child: Stack(
-                          alignment: Alignment.bottomCenter,
-                          children: [
-                            if (hasCard)
-                              Positioned.fill(
-                                child: Image.asset(
-                                  'assets/cards/fire_wings_card.png',
-                                  fit: BoxFit.contain,
-                                  alignment: Alignment.bottomCenter,
-                                ),
-                              ),
-                            if (hasOrnament)
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                top: 0,
-                                child: IgnorePointer(
-                                  child: SizedBox(
-                                    height: width * .42,
-                                    child: Image.asset(
-                                      'assets/ornaments/royal_gold_ornament.png',
-                                      fit: BoxFit.contain,
-                                      alignment: Alignment.topCenter,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            Positioned(
-                              bottom: 0,
-                              width: artSize,
-                              height: artSize,
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  Container(
-                                    width: dpSize,
-                                    height: dpSize,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: Colors.white,
-                                      border: hasCard || hasFrame
-                                          ? null
-                                          : Border.all(
-                                              color: gold,
-                                              width: 3,
-                                            ),
-                                    ),
-                                    child: ClipOval(
-                                      child: photoUrl.isNotEmpty
-                                          ? Image.network(
-                                              photoUrl,
-                                              fit: BoxFit.cover,
-                                              errorBuilder:
-                                                  (_, __, ___) =>
-                                                      const Icon(
-                                                Icons.person,
-                                                color: blueDark,
-                                                size: 48,
-                                              ),
-                                            )
-                                          : const Icon(
-                                              Icons.person,
-                                              color: blueDark,
-                                              size: 48,
-                                            ),
-                                    ),
-                                  ),
-                                  if (hasFrame)
-                                    Positioned.fill(
-                                      child: IgnorePointer(
-                                        child: Image.asset(
-                                          'assets/frames/royal_crown_video_reference_motion.gif',
-                                          fit: BoxFit.contain,
-                                          alignment:
-                                              Alignment.bottomCenter,
-                                          gaplessPlayback: true,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
+          LayoutBuilder(builder: (context, constraints) {
+              final scale = (constraints.maxWidth / 390.0).clamp(0.78, 1.35).toDouble();
+              final dpSize = 96.0 * scale;
+              final frameSize = 142.0 * scale;
+              final headerHeight = 220.0 * scale;
+              return SizedBox(
+              width: double.infinity,
+              height: headerHeight + dpSize / 2 + (frameSize - dpSize - 23 * scale).clamp(0.0, double.infinity) + 0.5,
+              child: Builder(builder: (context) {
+                final hasCard = (cosmetics['card'] ?? '') == 'Royal Gold';
+                final hasOrnament = (cosmetics['ornament'] ?? '') == 'Royal Gold Ornament';
+                final hasFrame = (cosmetics['frame'] ?? '') == 'Royal Crown';
+                return Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      top: 0, left: 0, right: 0, height: headerHeight,
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.vertical(
+                          bottom: Radius.circular(20),
                         ),
+                        child: Stack(fit: StackFit.expand, children: [
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              image: (cosmetics['theme'] ?? '') == 'King Lion Lava'
+                                  ? const DecorationImage(
+                                      image: AssetImage('assets/themes/king_lion_lava_theme.png'),
+                                      fit: BoxFit.cover,
+                                      alignment: Alignment.topCenter,
+                                    )
+                                  : null,
+                              gradient: (cosmetics['theme'] ?? '') == 'King Lion Lava'
+                                  ? null
+                                  : const LinearGradient(
+                                      colors: [blueDark, blueMid, blueLight],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    ),
+                            ),
+                          ),
+                          if (hasOrnament)
+                            Positioned(left: 0, right: 0, top: 0,
+                              child: IgnorePointer(child: SizedBox(
+                                height: headerHeight * .72,
+                                child: Image.asset(
+                                  'assets/ornaments/royal_gold_ornament.png',
+                                  fit: BoxFit.contain,
+                                  alignment: Alignment.topCenter,
+                                ),
+                              ))),
+                        ]),
                       ),
-                    );
-                  },
-                ),
-                Container(
-                  height: 2,
-                  width: double.infinity,
-                  color: blueMid,
-                ),
-              ],
-            ),
-          ),
+                    ),
+                    Positioned(
+                      top: headerHeight - 1, left: 0, right: 0, height: 2,
+                      child: Container(color: blueMid),
+                    ),
+                    // Card crosses the same centre line as the DP.
+                    // Keep it behind the DP and outside the header clip.
+                    if (hasCard)
+                      Positioned(
+                        top: headerHeight - 55 * scale,
+                        left: 0,
+                        right: 0,
+                        height: 110 * scale,
+                        child: IgnorePointer(child: Image.asset(
+                          'assets/cards/fire_wings_card.png',
+                          fit: BoxFit.fill,
+                          gaplessPlayback: true,
+                        )),
+                      ),
+                    Positioned(
+                      top: headerHeight - dpSize / 2,
+                      left: (constraints.maxWidth - frameSize) / 2,
+                      width: frameSize, height: frameSize,
+                      child: Stack(
+                        alignment: Alignment.topCenter,
+                        clipBehavior: Clip.none,
+                        children: [
+                          Positioned(
+                            top: 0, width: dpSize, height: dpSize,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle, color: Colors.white,
+                                border: hasCard || hasFrame
+                                    ? null : Border.all(color: gold, width: 3),
+                              ),
+                              child: ClipOval(child: photoUrl.isNotEmpty
+                                ? Image.network(photoUrl, fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Icon(Icons.person, color: blueDark))
+                                : const Icon(Icons.person, color: blueDark)),
+                            ),
+                          ),
+                          if (hasFrame)
+                            Positioned(
+                              top: -23 * scale, left: 0, right: 0, height: frameSize,
+                              child: IgnorePointer(child: Image.asset(
+                                'assets/frames/royal_crown_video_reference_motion.gif',
+                                fit: BoxFit.contain, gaplessPlayback: true,
+                              )),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              }),
+            );
+          }),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
             child: Container(
@@ -4815,33 +4779,7 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'Public ID: $publicId',
-                          style: const TextStyle(
-                            color: blueDark,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Copy Public ID',
-                        onPressed: publicId.isEmpty
-                            ? null
-                            : () => Clipboard.setData(
-                                  ClipboardData(text: publicId),
-                                ),
-                        icon: const Icon(
-                          Icons.copy_rounded,
-                          color: blueDark,
-                          size: 18,
-                        ),
-                      ),
-                    ],
-                  ),
+                  _PublicIdBadge(value: publicId, premium: publicId == '111123' || publicId == '111124'),
                   Wrap(
                     alignment: WrapAlignment.center,
                     crossAxisAlignment: WrapCrossAlignment.center,
