@@ -2046,65 +2046,104 @@ String _stringValue(
             foregroundColor: Colors.white,
             title: Text('My Profile', style: TextStyle(fontWeight: FontWeight.w900))),
           SliverToBoxAdapter(child: Column(children: [
-            Container(
+            // Fixed profile header: cosmetics never change the layout.
+            SizedBox(
               width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-              decoration: BoxDecoration(
-                image: selectedProfileTheme == 'King Lion Lava'
-                    ? const DecorationImage(
-                        image: AssetImage('assets/themes/king_lion_lava_theme.png'),
-                        fit: BoxFit.cover,
+              height: 268,
+              child: LayoutBuilder(builder: (context, constraints) {
+                const dpSize = 96.0;
+                const frameSize = 142.0;
+                const headerHeight = 220.0;
+                final hasCard = selectedProfileCard == 'Royal Gold';
+                final hasOrnament = selectedProfileOrnament == 'Royal Gold Ornament';
+                final hasFrame = selectedProfileFrame == 'Royal Crown';
+                return Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      top: 0, left: 0, right: 0, height: headerHeight,
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.vertical(
+                          bottom: Radius.circular(20),
+                        ),
+                        child: Stack(fit: StackFit.expand, children: [
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              image: selectedProfileTheme == 'King Lion Lava'
+                                  ? const DecorationImage(
+                                      image: AssetImage('assets/themes/king_lion_lava_theme.png'),
+                                      fit: BoxFit.cover,
+                                      alignment: Alignment.topCenter,
+                                    )
+                                  : null,
+                              gradient: selectedProfileTheme == 'King Lion Lava'
+                                  ? null
+                                  : const LinearGradient(
+                                      colors: [blueDark, blueMid, blueLight],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    ),
+                            ),
+                          ),
+                          if (hasCard)
+                            Positioned.fill(child: Image.asset(
+                              'assets/cards/fire_wings_card.png',
+                              fit: BoxFit.contain,
+                              alignment: Alignment.bottomCenter,
+                            )),
+                          if (hasOrnament)
+                            Positioned(left: 0, right: 0, top: 0,
+                              child: IgnorePointer(child: SizedBox(
+                                height: constraints.maxWidth * .42,
+                                child: Image.asset(
+                                  'assets/ornaments/royal_gold_ornament.png',
+                                  fit: BoxFit.contain,
+                                  alignment: Alignment.topCenter,
+                                ),
+                              ))),
+                        ]),
+                      ),
+                    ),
+                    Positioned(
+                      top: headerHeight - 1, left: 0, right: 0, height: 2,
+                      child: Container(color: blueMid),
+                    ),
+                    Positioned(
+                      top: headerHeight - dpSize / 2,
+                      left: (constraints.maxWidth - frameSize) / 2,
+                      width: frameSize, height: frameSize,
+                      child: Stack(
                         alignment: Alignment.topCenter,
-                      )
-                    : null,
-                gradient: selectedProfileTheme == 'King Lion Lava'
-                    ? null
-                    : const LinearGradient(colors: [blueDark, blueMid, blueLight],
-                        begin: Alignment.topLeft, end: Alignment.bottomRight),
-                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
-              ),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                LayoutBuilder(builder: (context, constraints) {
-                  final width = constraints.maxWidth;
-                  final hasCard = selectedProfileCard == 'Royal Gold';
-                  final hasOrnament = selectedProfileOrnament == 'Royal Gold Ornament';
-                  final hasFrame = selectedProfileFrame == 'Royal Crown';
-                  final dpSize = hasCard ? width * .20 : 96.0;
-                  final frameSize = hasCard ? width * .28 : 142.0;
-                  final height = hasCard ? width * .78 : (hasFrame ? 142.0 : 96.0);
-                  final artSize = hasFrame ? frameSize : dpSize;
-                  return SizedBox(
-                    width: double.infinity, height: height,
-                    child: ClipRect(child: Stack(alignment: Alignment.bottomCenter, children: [
-                      if (hasCard)
-                        Positioned.fill(child: Image.asset(
-                          'assets/cards/fire_wings_card.png', fit: BoxFit.contain,
-                          alignment: Alignment.bottomCenter)),
-                      if (hasOrnament)
-                        Positioned(left: 0, right: 0, top: 0,
-                          child: IgnorePointer(child: SizedBox(height: width * .42,
-                            child: Image.asset('assets/ornaments/royal_gold_ornament.png',
-                              fit: BoxFit.contain, alignment: Alignment.topCenter)))),
-                      Positioned(bottom: 0, width: artSize, height: artSize,
-                        child: Stack(alignment: Alignment.center, children: [
-                          Container(width: dpSize, height: dpSize,
-                            decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white,
-                              border: hasCard || hasFrame ? null : Border.all(color: gold, width: 3)),
-                            child: ClipOval(child: photoUrl != null && photoUrl!.isNotEmpty
-                              ? Image.network(photoUrl!, fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => const Icon(Icons.person, color: blueDark))
-                              : const Icon(Icons.person, color: blueDark))),
+                        clipBehavior: Clip.none,
+                        children: [
+                          Positioned(
+                            top: 0, width: dpSize, height: dpSize,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle, color: Colors.white,
+                                border: hasCard || hasFrame
+                                    ? null : Border.all(color: gold, width: 3),
+                              ),
+                              child: ClipOval(child: photoUrl != null && photoUrl!.isNotEmpty
+                                ? Image.network(photoUrl!, fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Icon(Icons.person, color: blueDark))
+                                : const Icon(Icons.person, color: blueDark)),
+                            ),
+                          ),
                           if (hasFrame)
-                            Positioned.fill(child: IgnorePointer(child: Image.asset(
-                              'assets/frames/royal_crown_video_reference_motion.gif',
-                              fit: BoxFit.contain, alignment: Alignment.bottomCenter, gaplessPlayback: true))),
-                        ])),
-                    ])),
-                  );
-                }),
-                Container(height: 2, width: double.infinity,
-                  color: blueMid),
-              ]),
+                            Positioned(
+                              top: -23, left: 0, right: 0, height: frameSize,
+                              child: IgnorePointer(child: Image.asset(
+                                'assets/frames/royal_crown_video_reference_motion.gif',
+                                fit: BoxFit.contain, gaplessPlayback: true,
+                              )),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              }),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
