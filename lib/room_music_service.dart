@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:on_audio_query_pluse/on_audio_query.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class RoomMusicSong {
@@ -21,14 +21,12 @@ class RoomMusicSong {
     required this.path,
   });
 
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'title': title,
-      'artist': artist,
-      'path': path,
-    };
-  }
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'artist': artist,
+        'path': path,
+      };
 
   factory RoomMusicSong.fromJson(Map<String, dynamic> json) {
     return RoomMusicSong(
@@ -57,7 +55,6 @@ class RoomMusicService {
       ValueNotifier<RoomMusicSong?>(null);
 
   final ValueNotifier<bool> loading = ValueNotifier<bool>(false);
-
   final ValueNotifier<bool> playing = ValueNotifier<bool>(false);
 
   final ValueNotifier<Duration> position =
@@ -70,7 +67,6 @@ class RoomMusicService {
 
   Future<void> initialize() async {
     if (_initialized) return;
-
     _initialized = true;
 
     player.playerStateStream.listen((state) {
@@ -105,7 +101,7 @@ class RoomMusicService {
     try {
       final decoded = jsonDecode(saved) as List<dynamic>;
 
-      final loaded = decoded
+      songs.value = decoded
           .map(
             (item) => RoomMusicSong.fromJson(
               Map<String, dynamic>.from(item as Map),
@@ -117,8 +113,6 @@ class RoomMusicService {
                 File(song.path).existsSync(),
           )
           .toList();
-
-      songs.value = loaded;
     } catch (error) {
       debugPrint('Saved music loading error: $error');
       songs.value = [];
@@ -138,6 +132,27 @@ class RoomMusicService {
 
   Future<bool> requestMusicPermission() async {
     try {
+      if (Platform.isAndroid) {
+        final status = await Permission.audio.request();
+
+        if (status.isGranted) {
+          return true;
+        }
+
+        final storage = await Permission.storage.request();
+
+        if (storage.isGranted) {
+          return true;
+        }
+
+        if (status.isPermanentlyDenied ||
+            storage.isPermanentlyDenied) {
+          await openAppSettings();
+        }
+
+        return false;
+      }
+
       return await _audioQuery.permissionsRequest();
     } catch (error) {
       debugPrint('Music permission error: $error');
@@ -156,7 +171,12 @@ class RoomMusicService {
       }
 
       final List<SongModel> result =
-          await _audioQuery.querySongs();
+          await _audioQuery.querySongs(
+        sortType: SongSortType.TITLE,
+        orderType: OrderType.ASC_OR_SMALLER,
+        uriType: UriType.EXTERNAL,
+        ignoreCase: true,
+      );
 
       final List<RoomMusicSong> found = [];
 
@@ -171,9 +191,11 @@ class RoomMusicService {
             ? item.title
             : 'Unknown Song';
 
-        final String artist = item.artist?.trim().isNotEmpty == true
-            ? item.artist!
-            : 'Unknown Artist';
+        final String artist =
+            item.artist?.trim().isNotEmpty == true &&
+                    item.artist != '<unknown>'
+                ? item.artist!
+                : 'Unknown Artist';
 
         found.add(
           RoomMusicSong(
@@ -200,7 +222,7 @@ class RoomMusicService {
     final updated = [...songs.value];
 
     for (final song in found) {
-      if (!existingPaths.contains(song.path)) {
+      if (existingPaths.add(song.path)) {
         updated.add(song);
       }
     }
@@ -232,8 +254,8 @@ class RoomMusicService {
     songs.value = updated;
     await _saveSongs();
 
-    // This removes the song from the app list only.
-    // The original phone audio file is never deleted.
+    // Remove from the app list only.
+    // Never delete the original phone audio file.
   }
 
   Future<void> playSong(RoomMusicSong song) async {
