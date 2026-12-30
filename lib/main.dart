@@ -18,12 +18,20 @@ import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'profile_api.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:just_audio_background/just_audio_background.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  await JustAudioBackground.init(
+    androidNotificationChannelId: 'com.hapitash.app.audio',
+    androidNotificationChannelName: 'Hapi Tash Music',
+    androidNotificationOngoing: true,
+  );
+
   runApp(const HapiTashBootstrap());
 }
 
