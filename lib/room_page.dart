@@ -2842,10 +2842,12 @@ Widget _moderationOption(String title) {
     );
   }
 
-
-  void _showMembers() {
-    final members = [
-      ..._crewMembers,
+    void _showMembers() {
+      final members = [
+      ..._crewMembers.map((m) => {
+        ...m,
+        'show_crew_badge': true,
+      }),
       ..._visitors.where(
         (visitor) => !_crewMembers.any(
           (crew) => crew['user_uid'] == visitor['user_uid'],
@@ -4027,7 +4029,47 @@ class _RoomMembersPage extends StatelessWidget {
                 child: Row(children: [
                   _MemberAvatar(member: member, radius: 23),
                   const SizedBox(width: 11),
-                  Expanded(child: Text((member['name'] ?? 'Player').toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
+                  Expanded(
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        (member['name'] ?? 'Player').toString(),
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      if (member['show_crew_badge'] == true)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Container(
+            width: 25,
+            height: 25,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const RadialGradient(
+                colors: [
+                  Color(0xFFFFF1A8),
+                  Color(0xFFFFC32B),
+                  Color(0xFF9C5A00),
+                ],
+              ),
+              border: Border.all(
+                color: const Color(0xFFFFE28A),
+              ),
+            ),
+            child: const Icon(
+              Icons.workspace_premium_rounded,
+              color: Color(0xFF704000),
+              size: 17,
+            ),
+          ),
+        ),
+    ],
+  ),
+),
                   if (member['is_banned'] == 1 || member['is_banned'] == true) const Text('🚫'),
                   if (isLeader) Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -4143,23 +4185,60 @@ class _HeaderAction extends StatelessWidget {
 class _MemberAvatar extends StatelessWidget {
   final Map<String, dynamic> member;
   final double radius;
-  const _MemberAvatar({required this.member, required this.radius});
+
+  const _MemberAvatar({
+    required this.member,
+    required this.radius,
+  });
+
   @override
   Widget build(BuildContext context) {
-    final photo = (member['photo_url'] ?? member['sender_photo_url'] ?? '').toString().trim();
-    return Container(
-      width: radius * 2,
-      height: radius * 2,
-      decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF293A92)),
-      clipBehavior: Clip.antiAlias,
-      child: photo.isEmpty
-          ? const Icon(Icons.person, color: Colors.white, size: 20)
-          : Image.network(
-              photo,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => const Icon(Icons.person, color: Colors.white, size: 20),
+    final photo = (member['photo_url'] ??
+        member['sender_photo_url'] ?? '').toString().trim();
+
+    final frame = (member['frame'] ?? '').toString();
+    final crown = frame == 'Royal Crown';
+    final side = radius * 2;
+
+    return SizedBox(
+      width: side,
+      height: side,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          Padding(
+            padding: EdgeInsets.all(crown ? side * .15 : 0),
+            child: Container(
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Color(0xFF293A92),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: photo.isEmpty
+                  ? const Icon(Icons.person, color: Colors.white)
+                  : Image.network(
+                      photo,
+                      fit: BoxFit.cover,
+                      width: double.infinity,
+                      height: double.infinity,
+                      errorBuilder: (_, __, ___) =>
+                          const Icon(Icons.person, color: Colors.white),
+                    ),
             ),
+          ),
+          if (crown)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Image.asset(
+                  'assets/frames/royal_crown_video_reference_motion.gif',
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
