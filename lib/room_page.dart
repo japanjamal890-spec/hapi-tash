@@ -4027,7 +4027,11 @@ class _RoomMembersPage extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                 child: Row(children: [
-                  _MemberAvatar(member: member, radius: 23),
+                  _MemberAvatar(
+  member: member,
+  radius: 23,
+  showFrame: true,
+),
                   const SizedBox(width: 11),
                   Expanded(
   child: Column(
@@ -4185,10 +4189,12 @@ class _HeaderAction extends StatelessWidget {
 class _MemberAvatar extends StatelessWidget {
   final Map<String, dynamic> member;
   final double radius;
+  final bool showFrame;
 
   const _MemberAvatar({
     required this.member,
     required this.radius,
+    this.showFrame = false,
   });
 
   @override
@@ -4197,7 +4203,7 @@ class _MemberAvatar extends StatelessWidget {
         member['sender_photo_url'] ?? '').toString().trim();
 
     final frame = (member['frame'] ?? '').toString();
-    final crown = frame == 'Royal Crown';
+    final crown = showFrame && frame == 'Royal Crown';
     final side = radius * 2;
 
     return SizedBox(
