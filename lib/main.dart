@@ -2059,7 +2059,7 @@ String _stringValue(
             LayoutBuilder(builder: (context, constraints) {
               // Use the available width, not the system font scale, for the
               // profile artwork. Keep all cosmetics on the same baseline.
-              const scale = 0.78;
+              final scale = (constraints.maxWidth / 390.0).clamp(0.78, 1.35).toDouble();
               final dpSize = 96.0 * scale;
               final frameSize = 142.0 * scale;
               final headerHeight = 220.0 * scale;
@@ -4648,7 +4648,7 @@ class _FriendProfilePageState extends State<FriendProfilePage> {
       child: Column(
         children: [
           LayoutBuilder(builder: (context, constraints) {
-              const scale = 0.78;
+              final scale = (constraints.maxWidth / 390.0).clamp(0.78, 1.35).toDouble();
               final dpSize = 96.0 * scale;
               final frameSize = 142.0 * scale;
               final headerHeight = 220.0 * scale;
