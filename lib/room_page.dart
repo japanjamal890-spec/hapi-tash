@@ -2843,17 +2843,21 @@ Widget _moderationOption(String title) {
   }
 
     void _showMembers() {
-      final members = [
-      ..._crewMembers.map((m) => {
-        ...m,
-        'show_crew_badge': true,
-      }),
-      ..._visitors.where(
-        (visitor) => !_crewMembers.any(
-          (crew) => crew['user_uid'] == visitor['user_uid'],
-        ),
-      ),
-    ];
+      // Presence is authoritative; crew membership alone is not presence.
+      // Use the unfiltered visitor list so users on mic are included too.
+      final visitors = (_room?['visitors'] as List? ?? const [])
+          .whereType<Map>()
+          .map((v) => _normalizeVisitor(Map<String, dynamic>.from(v)));
+      final crewIds = _crewMembers
+          .map((c) => (c['user_uid'] ?? '').toString())
+          .where((id) => id.isNotEmpty).toSet();
+      final seen = <String>{};
+      final members = <Map<String, dynamic>>[];
+      for (final visitor in visitors) {
+        final id = (visitor['user_uid'] ?? '').toString();
+        if (id.isNotEmpty && !seen.add(id)) continue;
+        members.add({...visitor, 'show_crew_badge': id.isNotEmpty && crewIds.contains(id)});
+      }
 
     Navigator.push(
       context,
