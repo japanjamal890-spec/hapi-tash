@@ -2056,13 +2056,17 @@ String _stringValue(
             title: Text('My Profile', style: TextStyle(fontWeight: FontWeight.w900))),
           SliverToBoxAdapter(child: Column(children: [
             // Fixed profile header: cosmetics never change the layout.
-            SizedBox(
+            LayoutBuilder(builder: (context, constraints) {
+              // Use the available width, not the system font scale, for the
+              // profile artwork. Keep all cosmetics on the same baseline.
+              final scale = (constraints.maxWidth / 390.0).clamp(0.78, 1.35).toDouble();
+              final dpSize = 96.0 * scale;
+              final frameSize = 142.0 * scale;
+              final headerHeight = 220.0 * scale;
+              return SizedBox(
               width: double.infinity,
-              height: 268,
-              child: LayoutBuilder(builder: (context, constraints) {
-                const dpSize = 96.0;
-                const frameSize = 142.0;
-                const headerHeight = 220.0;
+              height: headerHeight + dpSize / 2 + (frameSize - dpSize - 23 * scale).clamp(0.0, double.infinity) + 0.5,
+              child: Builder(builder: (context) {
                 final hasCard = selectedProfileCard == 'Royal Gold';
                 final hasOrnament = selectedProfileOrnament == 'Royal Gold Ornament';
                 final hasFrame = selectedProfileFrame == 'Royal Crown';
@@ -2097,7 +2101,7 @@ String _stringValue(
                           if (hasOrnament)
                             Positioned(left: 0, right: 0, top: 0,
                               child: IgnorePointer(child: SizedBox(
-                                height: constraints.maxWidth * .42,
+                                height: headerHeight * .72,
                                 child: Image.asset(
                                   'assets/ornaments/royal_gold_ornament.png',
                                   fit: BoxFit.contain,
@@ -2115,10 +2119,10 @@ String _stringValue(
                     // Keep it behind the DP and outside the header clip.
                     if (hasCard)
                       Positioned(
-                        top: headerHeight - 55,
+                        top: headerHeight - 55 * scale,
                         left: 0,
                         right: 0,
-                        height: 110,
+                        height: 110 * scale,
                         child: IgnorePointer(child: Image.asset(
                           'assets/cards/fire_wings_card.png',
                           fit: BoxFit.fill,
@@ -2149,7 +2153,7 @@ String _stringValue(
                           ),
                           if (hasFrame)
                             Positioned(
-                              top: -23, left: 0, right: 0, height: frameSize,
+                              top: -23 * scale, left: 0, right: 0, height: frameSize,
                               child: IgnorePointer(child: Image.asset(
                                 'assets/frames/royal_crown_video_reference_motion.gif',
                                 fit: BoxFit.contain, gaplessPlayback: true,
@@ -2161,7 +2165,8 @@ String _stringValue(
                   ],
                 );
               }),
-            ),
+            );
+            }),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
               child: Container(
