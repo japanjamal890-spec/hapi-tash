@@ -3097,20 +3097,73 @@ class _RoomMusicPageState extends State<_RoomMusicPage> {
   }
 
   Future<void> addMusic() async {
-    if (busy) return;
+  if (busy) return;
 
-    setState(() => busy = true);
+  setState(() => busy = true);
 
-    try {
-      await music.initialize();
-      await music.addPhoneSongs();
-      message('Phone songs added');
-    } catch (e) {
-      message('Music permission ya song error: $e');
-    } finally {
-      if (mounted) setState(() => busy = false);
+  try {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.audio,
+      allowMultiple: true,
+      withData: false,
+    );
+
+    if (result == null) return;
+
+    final directory = await getApplicationDocumentsDirectory();
+
+    final musicDir = Directory(
+      '${directory.path}/hapi_room_music',
+    );
+
+    await musicDir.create(recursive: true);
+
+    int added = 0;
+
+    for (final file in result.files) {
+      final path = file.path;
+
+      if (path == null || path.isEmpty) continue;
+
+      final source = File(path);
+
+      if (!await source.exists()) continue;
+
+      final id =
+          '${DateTime.now().microsecondsSinceEpoch}_$added';
+
+      final extension = file.extension ?? 'mp3';
+
+      final destination =
+          '${musicDir.path}/$id.$extension';
+
+      await source.copy(destination);
+
+      await music.addSong(
+        RoomMusicSong(
+          id: id,
+          title: file.name,
+          artist: 'Phone Music',
+          path: destination,
+        ),
+      );
+
+      added++;
+    }
+
+    if (!mounted) return;
+
+    message('$added songs added');
+  } catch (e) {
+    if (mounted) {
+      message('Music error: $e');
+    }
+  } finally {
+    if (mounted) {
+      setState(() => busy = false);
     }
   }
+}
 
   Future<void> playSong(RoomMusicSong song) async {
     try {
