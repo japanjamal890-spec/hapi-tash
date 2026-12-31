@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 class HapiGamePage extends StatelessWidget {
@@ -28,123 +29,158 @@ class HapiGamePage extends StatelessWidget {
     );
   }
 
-  Widget gameBox(
-    BuildContext context,
-    String name,
-    IconData icon, {
-    bool large = false,
-  }) {
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: () => openGame(context, name),
-        child: Container(
-          height: large ? 210 : 115,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [
-                Color(0xFF1689D4),
-                Color(0xFF073B76),
-                Color(0xFF041B3D),
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: const Color(0xFFFFC857),
-              width: 2,
-            ),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black38,
-                blurRadius: 10,
-                offset: Offset(0, 5),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                color: const Color(0xFFFFD36A),
-                size: large ? 76 : 38,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                name,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: large ? 20 : 13,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
+  void openShop(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF063D28),
+        title: const Text(
+          'Shop',
+          style: TextStyle(
+            color: Color(0xFFFFD166),
           ),
         ),
+        content: const Text(
+          'Shop is coming soon.',
+          style: TextStyle(color: Colors.white),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('CLOSE'),
+          ),
+        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    const imageRatio = 1003 / 1568;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF08284D),
-      appBar: AppBar(
-        title: const Text('Hapi Tash Games'),
-        centerTitle: true,
-        backgroundColor: const Color(0xFF075B9F),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          14, 6, 14, 14,
-        ),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                gameBox(
-                  context,
-                  '2 Players',
-                  Icons.style_rounded,
-                  large: true,
-                ),
-                const SizedBox(width: 12),
-                gameBox(
-                  context,
-                  'Team',
-                  Icons.groups_rounded,
-                  large: true,
-                ),
-              ],
-            ),
+      backgroundColor: const Color(0xFF00532E),
+      body: SafeArea(
+        bottom: false,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final height = constraints.maxHeight;
 
-            const SizedBox(height: 32),
+            double imageWidth = width;
+            double imageHeight = width / imageRatio;
 
-            Row(
-              children: [
-                gameBox(
-                  context,
-                  '4 Players',
-                  Icons.people_rounded,
+            if (imageHeight > height) {
+              imageHeight = height;
+              imageWidth = height * imageRatio;
+            }
+
+            Widget gameArea(
+              String name,
+              double x,
+              double y,
+              double w,
+              double h,
+            ) {
+              return Positioned(
+                left: imageWidth * x,
+                top: imageHeight * y,
+                width: imageWidth * w,
+                height: imageHeight * h,
+                child: Semantics(
+                  button: true,
+                  label: name,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () => openGame(context, name),
+                    ),
+                  ),
                 ),
-                const SizedBox(width: 8),
-                gameBox(
-                  context,
-                  'Private',
-                  Icons.lock_rounded,
+              );
+            }
+
+            return Center(
+              child: SizedBox(
+                width: imageWidth,
+                height: imageHeight,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: Image.asset(
+                        'assets/game/game_background.png',
+                        fit: BoxFit.fill,
+                      ),
+                    ),
+
+                    gameArea(
+                      '2 Players',
+                      0.06,
+                      0.414,
+                      0.43,
+                      0.19,
+                    ),
+
+                    gameArea(
+                      'Team',
+                      0.51,
+                      0.414,
+                      0.43,
+                      0.19,
+                    ),
+
+                    gameArea(
+                      '4 Players',
+                      0.015,
+                      0.63,
+                      0.32,
+                      0.19,
+                    ),
+
+                    gameArea(
+                      'Private',
+                      0.35,
+                      0.63,
+                      0.30,
+                      0.19,
+                    ),
+
+                    gameArea(
+                      'Tournament',
+                      0.665,
+                      0.63,
+                      0.32,
+                      0.19,
+                    ),
+
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Material(
+                        color: const Color(0xFF07552E),
+                        shape: const CircleBorder(
+                          side: BorderSide(
+                            color: Color(0xFFFFD166),
+                            width: 2,
+                          ),
+                        ),
+                        child: IconButton(
+                          tooltip: 'Shop',
+                          onPressed: () => openShop(context),
+                          icon: const Icon(
+                            Icons.shopping_cart_rounded,
+                            color: Color(0xFFFFD166),
+                            size: 28,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                gameBox(
-                  context,
-                  'Tournament',
-                  Icons.emoji_events_rounded,
-                ),
-              ],
-            ),
-          ],
+              ),
+            );
+          },
         ),
       ),
     );
