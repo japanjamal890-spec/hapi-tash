@@ -46,6 +46,7 @@ flutter:
     - assets/themes/
     - assets/room/royal_palace.png
     - assets/game/game_background.png
+    - assets/wallet/wallet_background.png
 
 flutter_launcher_icons:
   android: true
