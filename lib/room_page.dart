@@ -2602,6 +2602,54 @@ void _showSettings() {
   );
 }
 
+  Future<void> _showRoomMore() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF301B12),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('More', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
+            Row(children: [
+              Expanded(child: _roomMoreItem(Icons.settings_rounded, 'Settings', () => Navigator.pop(sheetContext, 'settings'))),
+              if (_canChangeMicLayout)
+                Expanded(child: _roomMoreItem(Icons.event_seat_rounded, 'Mic Mode', () => Navigator.pop(sheetContext, 'mic'))),
+            ]),
+          ]),
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    if (action == 'settings') _showSettings();
+    if (action == 'mic') await _showMicLayout();
+  }
+
+  Widget _roomMoreItem(IconData icon, String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        margin: const EdgeInsets.all(6),
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF49291A),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE9B75D)),
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, color: const Color(0xFFFFD47C), size: 30),
+          const SizedBox(height: 8),
+          Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        ]),
+      ),
+    );
+  }
+
   bool get _canChangeMicLayout {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty || _room == null) return false;
@@ -2621,7 +2669,7 @@ void _showSettings() {
     int selected = _layoutCount;
     final choice = await showDialog<int>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, refresh) => AlertDialog(
-        title: const Text('Sitting'),
+        title: const Text('Mic Mode'),
         content: SizedBox(width: double.maxFinite, child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min, children: [
             for (final n in [5, 10, 11, 12, 15])
@@ -2771,7 +2819,14 @@ void _showSettings() {
       resizeToAvoidBottomInset: false,
       backgroundColor: const Color(0xFF050A45),
       body: Stack(children: [
-        const Positioned.fill(child: CustomPaint(painter: _RoomStarPainter())),
+        Positioned.fill(
+          child: Image.asset(
+            'assets/room/royal_palace.png',
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF301A10)),
+          ),
+        ),
+        const Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Color(0x44000000)))),
         SafeArea(child: LayoutBuilder(builder: (context, constraints) {
         final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
         return Stack(children: [
@@ -2782,7 +2837,7 @@ void _showSettings() {
               child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                 Expanded(child: Container(
                   margin: const EdgeInsets.only(left: 0, right: 12), padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
-                  decoration: BoxDecoration(color: const Color(0xB5090D3D), border: Border.all(color: const Color(0xFF12BFFF), width: 3), borderRadius: const BorderRadius.only(topRight: Radius.circular(48), bottomRight: Radius.circular(48)), boxShadow: const [BoxShadow(color: Color(0x8820BFFF), blurRadius: 13)]),
+                  decoration: BoxDecoration(color: const Color(0xCC321C12), border: Border.all(color: const Color(0xFFE9B75D), width: 3), borderRadius: const BorderRadius.only(topRight: Radius.circular(48), bottomRight: Radius.circular(48)), boxShadow: const [BoxShadow(color: Color(0x8820BFFF), blurRadius: 13)]),
                   child: Row(children: [
                     _roomDpGrid(roomPhoto),
                     const SizedBox(width: 10),
@@ -2811,7 +2866,7 @@ void _showSettings() {
                   ]),
                 )),
                 _HeaderAction(icon: Icons.reply_rounded, flipHorizontal: true, onTap: _shareRoom),
-                if (_canChangeMicLayout) _HeaderAction(icon: Icons.event_seat_rounded, onTap: _showMicLayout),
+                _HeaderAction(icon: Icons.more_horiz_rounded, onTap: _showRoomMore),
                 _HeaderAction(icon: Icons.power_settings_new_rounded, onTap: _showPowerOptions),
               ]),
             ),
@@ -2856,17 +2911,17 @@ void _showSettings() {
                             height: 70,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              gradient: const RadialGradient(colors: [Color(0xFF8B8BFF), Color(0xFF252A9A), Color(0xFF10164E)]),
-                              border: Border.all(color: const Color(0xFF9AAEFF), width: 1.4),
-                              boxShadow: const [BoxShadow(color: Color(0x883A6CFF), blurRadius: 12)],
+                              gradient: const RadialGradient(colors: [Color(0xFF9D6931), Color(0xFF51301B), Color(0xFF21130E)]),
+                              border: Border.all(color: const Color(0xFFFFC45B), width: 3),
+                              boxShadow: const [BoxShadow(color: Color(0x88E9A83B), blurRadius: 12)],
                             ),
                             child: ClipOval(
                               child: occupied && photoUrl.isNotEmpty
                                   ? Image.network(photoUrl, width: 70, height: 70, fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => const Icon(Icons.mic_rounded, color: Colors.white, size: 35))
+                                      errorBuilder: (_, __, ___) => const Icon(Icons.event_seat_rounded, color: Color(0xFFFFD47C), size: 35))
                                   : occupied
                                       ? const Icon(Icons.person_rounded, color: Colors.white, size: 35)
-                                      : const Icon(Icons.mic_rounded, color: Colors.white, size: 35),
+                                      : const Icon(Icons.event_seat_rounded, color: Color(0xFFFFD47C), size: 35),
                             ),
                           ),
                         ),
