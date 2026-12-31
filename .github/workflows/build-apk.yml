@@ -136,7 +136,7 @@ jobs:
           ]:
               if f'android:name="{permission}"' not in s:
                   if "<application" not in s:
-                      raise SystemExit("ERROR: Android application tag not found")
+                      raise SystemExit("Android application tag not found")
 
                   s = s.replace(
                       "<application",
@@ -180,7 +180,7 @@ jobs:
                   count=1
               )
               if count != 1:
-                  raise SystemExit("ERROR: Settings plugins block not found")
+                  raise SystemExit("Settings plugins block not found")
 
           if 'id("com.google.firebase.crashlytics")' not in settings_text:
               settings_text, count = re.subn(
@@ -190,7 +190,7 @@ jobs:
                   count=1
               )
               if count != 1:
-                  raise SystemExit("ERROR: Crashlytics plugin not added")
+                  raise SystemExit("Crashlytics plugin not added")
 
           settings.write_text(settings_text)
 
@@ -202,7 +202,7 @@ jobs:
                   count=1
               )
               if count != 1:
-                  raise SystemExit("ERROR: App plugins block not found")
+                  raise SystemExit("App plugins block not found")
 
           if 'id("com.google.firebase.crashlytics")' not in s:
               s, count = re.subn(
@@ -212,10 +212,10 @@ jobs:
                   count=1
               )
               if count != 1:
-                  raise SystemExit("ERROR: App Crashlytics plugin not added")
+                  raise SystemExit("App Crashlytics plugin not added")
 
           p.write_text(s)
-          print("Android app, Google Services and Crashlytics configured.")
+          print("Android app and Firebase configured.")
           PY
 
       - name: Check Firebase configuration
@@ -235,7 +235,7 @@ jobs:
           clients = data.get("client", [])
 
           if project.get("project_id") != "hapi-tash-5c13a":
-              raise SystemExit("ERROR: Wrong Firebase project ID")
+              raise SystemExit("Wrong Firebase project ID")
 
           found = False
 
@@ -250,7 +250,7 @@ jobs:
                   found = True
 
           if not found:
-              raise SystemExit("ERROR: Firebase Android package not found")
+              raise SystemExit("Firebase Android package not found")
 
           print("Firebase project and Android package verified.")
           PY
@@ -268,6 +268,54 @@ jobs:
       - name: Install Flutter dependencies
         run: flutter pub get
 
+      - name: Diagnose music library permission
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path.home() / ".pub-cache/hosted/pub.dev"
+          packages = list(
+              root.glob("on_audio_query_pluse-*/android")
+          )
+
+          if not packages:
+              raise SystemExit("Music plugin Android source not found")
+
+          for package in packages:
+              print("Plugin:", package.parent.name)
+
+              for path in package.rglob("*"):
+                  if path.suffix not in (".kt", ".java"):
+                      continue
+
+                  lines = path.read_text(
+                      errors="replace"
+                  ).splitlines()
+
+                  for i, line in enumerate(lines):
+                      if any(term in line for term in (
+                          "MissingPermissions",
+                          "READ_MEDIA_",
+                          "READ_EXTERNAL_STORAGE",
+                          "WRITE_EXTERNAL_STORAGE"
+                      )):
+                          print(f"\n{path.name}:{i + 1}")
+
+                          for j in range(
+                              max(0, i - 4),
+                              min(len(lines), i + 5)
+                          ):
+                              print(f"{j + 1}: {lines[j]}")
+
+          print("---- Android Manifest ----")
+          print(
+              Path(
+                  "android/app/src/main/AndroidManifest.xml"
+              ).read_text()
+          )
+          PY
+
       - name: Fix ZEGO Android compile SDK
         shell: bash
         run: |
@@ -276,12 +324,13 @@ jobs:
           import re
 
           root = Path.home() / ".pub-cache/hosted/pub.dev"
+
           files = list(root.glob(
               "zego_express_engine-3.25.0/android/build.gradle"
           ))
 
           if not files:
-              raise SystemExit("ERROR: ZEGO build.gradle not found")
+              raise SystemExit("ZEGO build.gradle not found")
 
           p = files[0]
           s = p.read_text()
@@ -308,7 +357,7 @@ jobs:
               r'compileSdkVersion\s+36|compileSdk\s+36',
               s
           ):
-              raise SystemExit("ERROR: Could not set ZEGO compileSdk to 36")
+              raise SystemExit("Could not set ZEGO compileSdk to 36")
           PY
 
       - name: Configure ZEGO R8 keep rules
@@ -437,7 +486,7 @@ jobs:
              [ -z "$KEYSTORE_PASSWORD" ] || \
              [ -z "$KEY_PASSWORD" ] || \
              [ -z "$KEY_ALIAS" ]; then
-            echo "ERROR: Android signing secrets are missing."
+            echo "Android signing secrets are missing."
             exit 1
           fi
 
@@ -488,7 +537,7 @@ jobs:
               android_pos = s.find("android {")
 
               if android_pos < 0:
-                  raise SystemExit("ERROR: android block not found")
+                  raise SystemExit("android block not found")
 
               s = s[:android_pos] + config + s[android_pos:]
 
@@ -523,8 +572,6 @@ jobs:
 
               raise RuntimeError("Could not match Gradle braces")
 
-          android_close = matching_brace(s, android_open)
-
           if "create(\"release\")" not in s:
               signing = '''
               signingConfigs {
@@ -542,7 +589,7 @@ jobs:
           build_pos = s.find("buildTypes {", android_open)
 
           if build_pos < 0:
-              raise SystemExit("ERROR: buildTypes block not found")
+              raise SystemExit("buildTypes block not found")
 
           build_open = s.find("{", build_pos)
           build_close = matching_brace(s, build_open)
@@ -550,7 +597,7 @@ jobs:
           release_pos = s.find("release {", build_open, build_close)
 
           if release_pos < 0:
-              raise SystemExit("ERROR: release block not found")
+              raise SystemExit("release block not found")
 
           release_open = s.find("{", release_pos)
           release_close = matching_brace(s, release_open)
@@ -572,12 +619,9 @@ jobs:
           s = s[:release_open + 1] + block + s[release_close:]
 
           p.write_text(s)
-
           print("Permanent release signing configured.")
-          print("Release build will use the uploaded JKS key.")
           PY
 
-          echo "---- Signing configuration check ----"
           grep -n -E "signingConfigs|signingConfig|key.properties" \
             android/app/build.gradle.kts
 
