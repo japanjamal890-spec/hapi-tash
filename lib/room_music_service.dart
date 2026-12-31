@@ -132,28 +132,55 @@ class RoomMusicService {
 
   Future<bool> requestMusicPermission() async {
     try {
-      if (Platform.isAndroid) {
-        final status = await Permission.audio.request();
-
-        if (status.isGranted) {
-          return true;
-        }
-
-        final storage = await Permission.storage.request();
-
-        if (storage.isGranted) {
-          return true;
-        }
-
-        if (status.isPermanentlyDenied ||
-            storage.isPermanentlyDenied) {
-          await openAppSettings();
-        }
-
-        return false;
+      if (!Platform.isAndroid) {
+        return await _audioQuery.permissionsRequest();
       }
 
-      return await _audioQuery.permissionsRequest();
+      final audioStatus = await Permission.audio.status;
+
+      debugPrint('Audio permission status: $audioStatus');
+
+      if (audioStatus.isGranted) {
+        return true;
+      }
+
+      try {
+        final queryPermission =
+            await _audioQuery.permissionsStatus();
+
+        if (queryPermission) {
+          return true;
+        }
+      } catch (error) {
+        debugPrint('Audio query permission check: $error');
+      }
+
+      final result = await Permission.audio.request();
+
+      debugPrint('Audio permission request: $result');
+
+      if (result.isGranted) {
+        return true;
+      }
+
+      try {
+        final queryResult =
+            await _audioQuery.permissionsRequest();
+
+        if (queryResult) {
+          return true;
+        }
+      } catch (error) {
+        debugPrint('Audio query permission request: $error');
+      }
+
+      final storageStatus = await Permission.storage.status;
+
+      if (storageStatus.isGranted) {
+        return true;
+      }
+
+      return false;
     } catch (error) {
       debugPrint('Music permission error: $error');
       return false;
@@ -206,6 +233,8 @@ class RoomMusicService {
           ),
         );
       }
+
+      debugPrint('Phone songs found: ${found.length}');
 
       return found;
     } finally {
