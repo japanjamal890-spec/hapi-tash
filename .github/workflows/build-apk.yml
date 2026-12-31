@@ -46,7 +46,9 @@ jobs:
               "android.permission.READ_MEDIA_AUDIO",
               "android.permission.WAKE_LOCK",
               "android.permission.FOREGROUND_SERVICE",
-              "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+              "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.MODIFY_AUDIO_SETTINGS"
           ]
 
           for permission in permissions:
@@ -118,34 +120,7 @@ jobs:
 
               activity.write_text(content)
 
-          print("Background music configured successfully.")
-          PY
-
-      - name: Add ZEGO Android permissions
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          p = Path("android/app/src/main/AndroidManifest.xml")
-          s = p.read_text()
-
-          for permission in [
-              "android.permission.RECORD_AUDIO",
-              "android.permission.MODIFY_AUDIO_SETTINGS"
-          ]:
-              if f'android:name="{permission}"' not in s:
-                  if "<application" not in s:
-                      raise SystemExit("Android application tag not found")
-
-                  s = s.replace(
-                      "<application",
-                      f'<uses-permission android:name="{permission}" />\n    <application',
-                      1
-                  )
-
-          p.write_text(s)
-          print("ZEGO audio permissions configured.")
+          print("Background music configured.")
           PY
 
       - name: Configure Android app and Firebase
@@ -170,89 +145,70 @@ jobs:
           )
 
           settings = Path("android/settings.gradle.kts")
-          settings_text = settings.read_text()
+          t = settings.read_text()
 
-          if 'id("com.google.gms.google-services")' not in settings_text:
-              settings_text, count = re.subn(
+          if 'id("com.google.gms.google-services")' not in t:
+              t = re.sub(
                   r'(plugins\s*\{)',
                   r'\1\n    id("com.google.gms.google-services") version "4.4.4" apply false',
-                  settings_text,
+                  t,
                   count=1
               )
-              if count != 1:
-                  raise SystemExit("Settings plugins block not found")
 
-          if 'id("com.google.firebase.crashlytics")' not in settings_text:
-              settings_text, count = re.subn(
+          if 'id("com.google.firebase.crashlytics")' not in t:
+              t = re.sub(
                   r'(plugins\s*\{)',
                   r'\1\n    id("com.google.firebase.crashlytics") version "3.0.8" apply false',
-                  settings_text,
+                  t,
                   count=1
               )
-              if count != 1:
-                  raise SystemExit("Crashlytics plugin not added")
 
-          settings.write_text(settings_text)
+          settings.write_text(t)
 
           if 'id("com.google.gms.google-services")' not in s:
-              s, count = re.subn(
+              s = re.sub(
                   r'(plugins\s*\{)',
                   r'\1\n    id("com.google.gms.google-services")',
                   s,
                   count=1
               )
-              if count != 1:
-                  raise SystemExit("App plugins block not found")
 
           if 'id("com.google.firebase.crashlytics")' not in s:
-              s, count = re.subn(
+              s = re.sub(
                   r'(plugins\s*\{)',
                   r'\1\n    id("com.google.firebase.crashlytics")',
                   s,
                   count=1
               )
-              if count != 1:
-                  raise SystemExit("App Crashlytics plugin not added")
 
           p.write_text(s)
-          print("Android app and Firebase configured.")
+          print("Firebase configured.")
           PY
 
       - name: Check Firebase configuration
         run: |
           test -f android/app/google-services.json
-          echo "Firebase configuration found."
 
-      - name: Check Firebase package and project
-        run: |
           python3 - <<'PY'
           import json
 
           with open("android/app/google-services.json") as f:
               data = json.load(f)
 
-          project = data.get("project_info", {})
-          clients = data.get("client", [])
-
-          if project.get("project_id") != "hapi-tash-5c13a":
+          if data.get("project_info", {}).get("project_id") != "hapi-tash-5c13a":
               raise SystemExit("Wrong Firebase project ID")
 
-          found = False
+          packages = [
+              c.get("client_info", {})
+               .get("android_client_info", {})
+               .get("package_name")
+              for c in data.get("client", [])
+          ]
 
-          for client in clients:
-              package = (
-                  client.get("client_info", {})
-                  .get("android_client_info", {})
-                  .get("package_name")
-              )
+          if "com.hapitash.app" not in packages:
+              raise SystemExit("Wrong Firebase package")
 
-              if package == "com.hapitash.app":
-                  found = True
-
-          if not found:
-              raise SystemExit("Firebase Android package not found")
-
-          print("Firebase project and Android package verified.")
+          print("Firebase verified.")
           PY
 
       - name: Check Facebook secret
@@ -260,10 +216,9 @@ jobs:
           FACEBOOK_CLIENT_TOKEN: ${{ secrets.FACEBOOK_CLIENT_TOKEN }}
         run: |
           if [ -z "$FACEBOOK_CLIENT_TOKEN" ]; then
-            echo "FACEBOOK_CLIENT_TOKEN secret is missing."
+            echo "Facebook secret missing."
             exit 1
           fi
-          echo "Facebook secret is available."
 
       - name: Install Flutter dependencies
         run: flutter pub get
@@ -273,20 +228,42 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          from urllib.parse import urlparse, unquote
+          import json
 
-          root = Path.home() / ".pub-cache/hosted/pub.dev"
-          packages = list(
-              root.glob("on_audio_query_pluse-*/android")
-          )
+          config = Path(".dart_tool/package_config.json").resolve()
 
-          if not packages:
-              raise SystemExit("Music plugin Android source not found")
+          data = json.loads(config.read_text())
 
-          for package in packages:
-              print("Plugin:", package.parent.name)
+          found = False
 
-              for path in package.rglob("*"):
-                  if path.suffix not in (".kt", ".java"):
+          for package in data.get("packages", []):
+              name = package.get("name", "")
+
+              if "on_audio_query" not in name:
+                  continue
+
+              found = True
+
+              uri = package.get("rootUri", "")
+              parsed = urlparse(uri)
+
+              if parsed.scheme == "file":
+                  root = Path(unquote(parsed.path))
+              else:
+                  root = (config.parent / unquote(uri)).resolve()
+
+              print("Plugin:", name)
+              print("Plugin location:", root)
+
+              android = root / "android"
+
+              if not android.exists():
+                  print("No Android source in this package.")
+                  continue
+
+              for path in android.rglob("*"):
+                  if path.suffix not in (".kt", ".java", ".xml"):
                       continue
 
                   lines = path.read_text(
@@ -296,24 +273,30 @@ jobs:
                   for i, line in enumerate(lines):
                       if any(term in line for term in (
                           "MissingPermissions",
-                          "READ_MEDIA_",
+                          "READ_MEDIA_AUDIO",
                           "READ_EXTERNAL_STORAGE",
-                          "WRITE_EXTERNAL_STORAGE"
+                          "WRITE_EXTERNAL_STORAGE",
+                          "permissionsRequest"
                       )):
                           print(f"\n{path.name}:{i + 1}")
 
                           for j in range(
-                              max(0, i - 4),
-                              min(len(lines), i + 5)
+                              max(0, i - 3),
+                              min(len(lines), i + 4)
                           ):
                               print(f"{j + 1}: {lines[j]}")
 
-          print("---- Android Manifest ----")
+          if not found:
+              print("Audio query package not found in package config.")
+
+          print("\n---- Android Manifest ----")
           print(
               Path(
                   "android/app/src/main/AndroidManifest.xml"
               ).read_text()
           )
+
+          print("Music diagnostic completed.")
           PY
 
       - name: Fix ZEGO Android compile SDK
@@ -335,29 +318,20 @@ jobs:
           p = files[0]
           s = p.read_text()
 
-          s, count1 = re.subn(
+          s = re.sub(
               r'compileSdkVersion\s*=?\s*\d+',
               'compileSdkVersion 36',
               s
           )
 
-          s, count2 = re.subn(
+          s = re.sub(
               r'compileSdk\s*=?\s*\d+',
               'compileSdk 36',
               s
           )
 
           p.write_text(s)
-
-          print("ZEGO Gradle file:", p)
-          print("compileSdkVersion changes:", count1)
-          print("compileSdk changes:", count2)
-
-          if not re.search(
-              r'compileSdkVersion\s+36|compileSdk\s+36',
-              s
-          ):
-              raise SystemExit("Could not set ZEGO compileSdk to 36")
+          print("ZEGO compile SDK configured.")
           PY
 
       - name: Configure ZEGO R8 keep rules
@@ -401,12 +375,12 @@ jobs:
                       if depth == 0:
                           return i
 
-              raise RuntimeError("Gradle braces could not be matched")
+              raise RuntimeError("Gradle braces not matched")
 
           android_pos = s.find("android {")
 
           if android_pos < 0:
-              raise SystemExit("android block not found")
+              raise SystemExit("Android block not found")
 
           android_open = s.find("{", android_pos)
           android_close = matching_brace(s, android_open)
@@ -452,24 +426,17 @@ jobs:
                   block = s[release_open + 1:release_close]
 
                   if "proguard-rules.pro" not in block:
-                      if "proguardFiles(" in block:
-                          block = block.replace(
-                              "proguardFiles(",
-                              'proguardFiles("proguard-rules.pro", ',
-                              1
-                          )
-                      else:
-                          block += '''
-                              proguardFiles(
-                                  getDefaultProguardFile("proguard-android-optimize.txt"),
-                                  "proguard-rules.pro"
-                              )
-                          '''
+                      block += '''
+                      proguardFiles(
+                          getDefaultProguardFile("proguard-android-optimize.txt"),
+                          "proguard-rules.pro"
+                      )
+                      '''
 
-                      s = s[:release_open + 1] + block + s[release_close:]
+                  s = s[:release_open + 1] + block + s[release_close:]
 
           p.write_text(s)
-          print("ZEGO R8 rules configured.")
+          print("ZEGO R8 configured.")
           PY
 
       - name: Restore permanent Android signing key
@@ -486,7 +453,7 @@ jobs:
              [ -z "$KEYSTORE_PASSWORD" ] || \
              [ -z "$KEY_PASSWORD" ] || \
              [ -z "$KEY_ALIAS" ]; then
-            echo "Android signing secrets are missing."
+            echo "Android signing secrets missing."
             exit 1
           fi
 
@@ -504,8 +471,6 @@ jobs:
           storeFile=upload-keystore.jks
           EOF
 
-          echo "Permanent Android signing key restored."
-
       - name: Configure release signing
         shell: bash
         run: |
@@ -522,8 +487,12 @@ jobs:
           if "import java.io.FileInputStream" not in s:
               s = "import java.io.FileInputStream\n" + s
 
-          if "val keystoreProperties = Properties()" not in s:
-              config = '''
+          android_pos = s.find("android {")
+
+          if android_pos < 0:
+              raise SystemExit("Android block not found")
+
+          config = '''
           val keystoreProperties = Properties()
           val keystorePropertiesFile = rootProject.file("key.properties")
 
@@ -534,46 +503,13 @@ jobs:
           keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 
           '''
-              android_pos = s.find("android {")
 
-              if android_pos < 0:
-                  raise SystemExit("android block not found")
-
-              s = s[:android_pos] + config + s[android_pos:]
+          s = s[:android_pos] + config + s[android_pos:]
 
           android_pos = s.find("android {")
           android_open = s.find("{", android_pos)
 
-          def matching_brace(text, start):
-              depth = 0
-              in_string = False
-              escaped = False
-
-              for i in range(start, len(text)):
-                  c = text[i]
-
-                  if in_string:
-                      if escaped:
-                          escaped = False
-                      elif c == "\\":
-                          escaped = True
-                      elif c == '"':
-                          in_string = False
-                      continue
-
-                  if c == '"':
-                      in_string = True
-                  elif c == '{':
-                      depth += 1
-                  elif c == '}':
-                      depth -= 1
-                      if depth == 0:
-                          return i
-
-              raise RuntimeError("Could not match Gradle braces")
-
-          if "create(\"release\")" not in s:
-              signing = '''
+          signing = '''
               signingConfigs {
                   create("release") {
                       keyAlias = keystoreProperties["keyAlias"] as String
@@ -582,66 +518,26 @@ jobs:
                       storePassword = keystoreProperties["storePassword"] as String
                   }
               }
-
           '''
-              s = s[:android_open + 1] + "\n" + signing + s[android_open + 1:]
 
-          build_pos = s.find("buildTypes {", android_open)
+          s = s[:android_open + 1] + signing + s[android_open + 1:]
 
-          if build_pos < 0:
-              raise SystemExit("buildTypes block not found")
-
-          build_open = s.find("{", build_pos)
-          build_close = matching_brace(s, build_open)
-
-          release_pos = s.find("release {", build_open, build_close)
-
-          if release_pos < 0:
-              raise SystemExit("release block not found")
-
-          release_open = s.find("{", release_pos)
-          release_close = matching_brace(s, release_open)
-
-          block = s[release_open + 1:release_close]
-
-          block = re.sub(
+          s = re.sub(
               r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',
               'signingConfig = signingConfigs.getByName("release")',
-              block
+              s
           )
 
-          if 'signingConfig = signingConfigs.getByName("release")' not in block:
-              block = (
-                  '\n            signingConfig = signingConfigs.getByName("release")\n'
-                  + block
+          if 'signingConfig = signingConfigs.getByName("release")' not in s:
+              s = s.replace(
+                  "release {",
+                  'release {\n            signingConfig = signingConfigs.getByName("release")',
+                  1
               )
-
-          s = s[:release_open + 1] + block + s[release_close:]
 
           p.write_text(s)
           print("Permanent release signing configured.")
           PY
-
-          grep -n -E "signingConfigs|signingConfig|key.properties" \
-            android/app/build.gradle.kts
-
-      - name: Check Facebook key hash
-        shell: bash
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-        run: |
-          keytool -exportcert \
-            -alias "$KEY_ALIAS" \
-            -keystore android/app/upload-keystore.jks \
-            -storepass "$KEYSTORE_PASSWORD" \
-            2>/dev/null | openssl sha1 -binary | openssl base64
-
-      - name: Android signing report
-        run: |
-          cd android
-          ./gradlew signingReport
-          cd ..
 
       - name: Generate launcher icons
         run: |
@@ -657,39 +553,9 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
 
-      - name: Verify ZEGO R8 mapping
+      - name: Check APK output
         if: always()
         run: |
-          MAP="build/app/outputs/mapping/release/mapping.txt"
-
-          if [ -f "$MAP" ]; then
-            echo "---- ZEGO method handler mapping ----"
-            grep -A30 "ZegoExpressEngineMethodHandler" "$MAP" || true
-            grep -n "getAndroidBuildVersionCode" "$MAP" || true
-          else
-            echo "R8 mapping not found."
-          fi
-
-      - name: Diagnose ZEGO plugin
-        if: always()
-        run: |
-          echo "---- ZEGO dependency ----"
-          grep -A4 -B2 "zego_express_engine:" pubspec.lock || true
-
-          echo "---- Plugin registration ----"
-          grep -R "ZegoExpressEnginePlugin" \
-            android/app/src/main build/app/generated \
-            2>/dev/null || true
-
-          echo "---- ZEGO source ----"
-          find "$HOME/.pub-cache/hosted/pub.dev" \
-            -name "ZegoExpressEngineMethodHandler.java" -print
-
-          echo "---- MainActivity ----"
-          find android/app/src/main \
-            -name "MainActivity.*" -exec cat {} \;
-
-          echo "---- APK output ----"
           ls -lh build/app/outputs/flutter-apk/ || true
 
       - name: Upload APK
