@@ -6,6 +6,7 @@ import 'friend_api.dart';
 import 'chat_pages.dart';
 import 'room_page.dart';
 import 'game_page.dart';
+import 'wallet_page.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -1323,16 +1324,20 @@ Widget build(BuildContext context) {
           );
         }),
         const HapiGamePage(),
-        const EmptyBluePage(),
-        FriendPage(
-          onUnreadCountChanged: (count) {
-            if (!mounted) return;
-            setState(() => friendRequestCount = count);
-          },
-        ),
-        const HapiProfilePage(),
-      ],
-    ),
+HapiWalletPage(
+  onBack: () {
+    setState(() => selectedIndex = 0);
+  },
+),
+FriendPage(
+  onUnreadCountChanged: (count) {
+    if (!mounted) return;
+    setState(() => friendRequestCount = count);
+  },
+),
+const HapiProfilePage(),
+],
+),
     bottomNavigationBar: Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
