@@ -23,18 +23,27 @@ class HapiWalletPage extends StatelessWidget {
     '2.10M', '5.6M', '12.10M',
   ];
 
-  void showPack(BuildContext context, String name, int index) {
+  void showPack(
+    BuildContext context,
+    String name,
+    int index,
+  ) {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF06265C),
         title: Text(
           name,
-          style: const TextStyle(color: Colors.amber),
+          style: const TextStyle(
+            color: Colors.amber,
+          ),
         ),
         content: Text(
-          'Price: USD ${prices[index]}\nPurchase coming soon.',
-          style: const TextStyle(color: Colors.white),
+          'Price: USD ${prices[index]}\n'
+          'Purchase coming soon.',
+          style: const TextStyle(
+            color: Colors.white,
+          ),
         ),
         actions: [
           TextButton(
@@ -51,75 +60,82 @@ class HapiWalletPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFF05245A),
       body: SafeArea(
+        top: false,
         bottom: false,
-        child: Center(
-          child: AspectRatio(
-            aspectRatio: 1199 / 1312,
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final w = box.maxWidth;
-                final h = box.maxHeight;
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final w = box.maxWidth;
+            final h = box.maxHeight;
 
-                Widget tapArea(
-                  double x,
-                  double y,
-                  double width,
-                  double height,
-                  VoidCallback action,
-                ) {
-                  return Positioned(
-                    left: w * x,
-                    top: h * y,
-                    width: w * width,
-                    height: h * height,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: action,
-                      child: const SizedBox.expand(),
-                    ),
-                  );
-                }
+            Widget tapArea(
+              double x,
+              double y,
+              double width,
+              double height,
+              VoidCallback action,
+            ) {
+              return Positioned(
+                left: w * x,
+                top: h * y,
+                width: w * width,
+                height: h * height,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: action,
+                  child: const SizedBox.expand(),
+                ),
+              );
+            }
 
-                return Stack(
-                  children: [
-                    Positioned.fill(
-                      child: Image.asset(
-                        'assets/wallet/wallet_background.png',
-                        fit: BoxFit.fill,
-                      ),
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                // Full page wallet background
+                Positioned.fill(
+                  child: Image.asset(
+                    'assets/wallet/wallet_background.png',
+                    fit: BoxFit.fill,
+                    alignment: Alignment.center,
+                    filterQuality: FilterQuality.high,
+                  ),
+                ),
+
+                // Back button
+                tapArea(
+                  0.01, 0.01, 0.12, 0.11,
+                  onBack,
+                ),
+
+                // Diamond packs
+                for (int i = 0; i < 6; i++)
+                  tapArea(
+                    0.04 + (i % 3) * 0.32,
+                    0.23 + (i ~/ 3) * 0.195,
+                    0.30,
+                    0.18,
+                    () => showPack(
+                      context,
+                      '${diamonds[i]} Diamonds',
+                      i,
                     ),
-                    tapArea(
-                      0.01, 0.01, 0.12, 0.11, onBack,
+                  ),
+
+                // Chip packs
+                for (int i = 0; i < 6; i++)
+                  tapArea(
+                    0.04 + (i % 3) * 0.32,
+                    0.625 + (i ~/ 3) * 0.18,
+                    0.30,
+                    0.17,
+                    () => showPack(
+                      context,
+                      '${chips[i]} Chips',
+                      i,
                     ),
-                    for (int i = 0; i < 6; i++)
-                      tapArea(
-                        0.04 + (i % 3) * 0.32,
-                        0.23 + (i ~/ 3) * 0.195,
-                        0.30,
-                        0.18,
-                        () => showPack(
-                          context,
-                          '${diamonds[i]} Diamonds',
-                          i,
-                        ),
-                      ),
-                    for (int i = 0; i < 6; i++)
-                      tapArea(
-                        0.04 + (i % 3) * 0.32,
-                        0.625 + (i ~/ 3) * 0.18,
-                        0.30,
-                        0.17,
-                        () => showPack(
-                          context,
-                          '${chips[i]} Chips',
-                          i,
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );
