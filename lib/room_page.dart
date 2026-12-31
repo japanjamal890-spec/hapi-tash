@@ -2855,9 +2855,16 @@ void _showSettings() {
                         decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(colors: [Color(0xFF21D9FF), Color(0xFF0878F9)]), border: Border.all(color: Colors.white70, width: 1.2), boxShadow: const [BoxShadow(color: Color(0x8835C9E8), blurRadius: 9)]),
                         child: const Icon(Icons.person_rounded, color: Colors.white, size: 23))
                     else if (isMember)
-                      Container(width: 39, height: 34, alignment: Alignment.center,
-                        decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFFF0B8), Color(0xFFFFD166), Color(0xFFB8862B)]), borderRadius: BorderRadius.circular(8), border: Border.all(color: const Color(0xFFFFF4CC), width: 1.4), boxShadow: const [BoxShadow(color: Color(0x99FFD166), blurRadius: 9), BoxShadow(color: Color(0xAA020A48), blurRadius: 3, offset: Offset(2, 2))]),
-                        child: const Text('1', style: TextStyle(color: Color(0xFF593600), fontSize: 15, fontWeight: FontWeight.w900)))
+                      Container(
+                        width: 48, height: 40, alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFFF1B0), Color(0xFFE5A928), Color(0xFF805015)]),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFFFE6A0), width: 2),
+                          boxShadow: const [BoxShadow(color: Color(0xAAE7A52D), blurRadius: 8), BoxShadow(color: Color(0x99000000), blurRadius: 4, offset: Offset(1, 3))],
+                        ),
+                        child: const Text('1', style: TextStyle(color: Color(0xFF4B2905), fontSize: 22, fontWeight: FontWeight.w900)),
+                      )
                     else
                       InkWell(onTap: _joining ? null : _joinRoom, borderRadius: BorderRadius.circular(28),
                         child: Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
@@ -2934,7 +2941,7 @@ void _showSettings() {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900),
+                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900, shadows: [Shadow(color: Colors.black, blurRadius: 4)]),
                   ),
                 ]);
               })),
@@ -2947,25 +2954,23 @@ void _showSettings() {
               padding: EdgeInsets.only(bottom: 190 + keyboardInset),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const SizedBox(height: 20),
-            Align(alignment: Alignment.centerLeft, child: Container(
-              margin: const EdgeInsets.only(left: 14, right: 54), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(color: const Color(0x99101655), border: Border.all(color: const Color(0xFF283CFF), width: 1.1), borderRadius: BorderRadius.circular(22), boxShadow: const [BoxShadow(color: Color(0x443A3CFF), blurRadius: 10)]),
-              child: const Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.campaign_rounded, color: Color(0xFFFFD34F), size: 24), SizedBox(width: 9), Flexible(child: Text('Welcome to Hapi Tash! Be respectful, enjoy the game and make every room friendly for everyone.', style: TextStyle(color: Color(0xFF20E6F2), fontWeight: FontWeight.w800, fontSize: 13)))]),
-            )),
-            const SizedBox(height: 14),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Align(
-              alignment: Alignment.centerLeft,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.description_rounded, color: Colors.white, size: 25), const SizedBox(width: 9),
-                const Text('Description', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w900)),
-                if (isOwner) IconButton(visualDensity: VisualDensity.compact, padding: const EdgeInsets.only(left: 5), constraints: const BoxConstraints(), onPressed: _editDescriptionDialog, icon: const Icon(Icons.edit_rounded, color: Colors.white, size: 21)),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 14),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: const Color(0xED100D0B), borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFDAA64D), width: 1.5), boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 3))]),
+              child: const Row(children: [Icon(Icons.campaign_rounded, color: Color(0xFFFFD479), size: 28), SizedBox(width: 10), Expanded(child: Text('Welcome to Hapi Tash! Be respectful, enjoy the game and make every room friendly for everyone.', style: TextStyle(color: Color(0xFFFFE7B6), fontWeight: FontWeight.w800, fontSize: 14)))]),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 14),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: const Color(0xED100D0B), borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFDAA64D), width: 1.5), boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 3))]),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [const Icon(Icons.description_rounded, color: Color(0xFFFFD479), size: 25), const SizedBox(width: 9), const Expanded(child: Text('Description', style: TextStyle(color: Color(0xFFFFD479), fontSize: 19, fontWeight: FontWeight.w900))),
+                  if (isOwner) IconButton(onPressed: _editDescriptionDialog, icon: const Icon(Icons.edit_rounded, color: Color(0xFFFFD479))),]),
+                Text((_room!['description'] ?? '').toString(), style: const TextStyle(color: Colors.white, height: 1.5, fontSize: 15)),
               ]),
-            )),
-            Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text((_room!['description'] ?? '').toString(), textAlign: TextAlign.left,
-                style: const TextStyle(color: Colors.white70, height: 1.5, fontSize: 16, fontWeight: FontWeight.w500)),
-            )),
+            ),
             // Room notice, description and messages scroll together.
             ListView.builder(
               shrinkWrap: true,
@@ -4122,16 +4127,16 @@ class _HeaderAction extends StatelessWidget {
         width: 43,
         height: 43,
         decoration: BoxDecoration(
-          color: const Color(0xCC10134F),
-          borderRadius: BorderRadius.circular(13),
-          border: Border.all(color: const Color(0xFF35C9E8), width: 1.2),
-          boxShadow: const [BoxShadow(color: Color(0x5535C9E8), blurRadius: 8)],
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF805221), Color(0xFF38200F), Color(0xFF1C1009)]),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: const Color(0xFFFFD479), width: 1.5),
+          boxShadow: const [BoxShadow(color: Color(0x77E9A83B), blurRadius: 8), BoxShadow(color: Color(0x99000000), blurRadius: 3, offset: Offset(1, 3))],
         ),
         child: Center(
           child: Transform(
             alignment: Alignment.center,
             transform: Matrix4.identity()..scaleByDouble(flipHorizontal ? -1.0 : 1.0, 1.0, 1.0, 1.0),
-            child: Icon(icon, color: Colors.white, size: 22),
+            child: Icon(icon, color: const Color(0xFFFFD479), size: 24),
           ),
         ),
       ),
@@ -4202,10 +4207,10 @@ class _RoomComposer extends StatelessWidget {
                   vertical: 7,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xAA10165C),
+                  color: const Color(0xF01A100A),
                   border: const Border(
                     left: BorderSide(
-                      color: Color(0xFF35C9E8),
+                      color: Color(0xFFE8B85E),
                       width: 3,
                     ),
                   ),
@@ -4279,8 +4284,8 @@ class _RoomComposer extends StatelessWidget {
             // MESSAGE BAR WITH MIC, SPEAKER, EMOJI, GIFT AND SEND
             Container(
               decoration: BoxDecoration(
-                color: const Color(0xB0101655),
-                border: Border.all(color: const Color(0xFF2588C9)),
+                color: const Color(0xF01A100A),
+                border: Border.all(color: const Color(0xFFE8B85E), width: 1.5),
                 borderRadius: BorderRadius.circular(28),
               ),
               constraints: const BoxConstraints(
@@ -4308,6 +4313,7 @@ class _RoomComposer extends StatelessWidget {
                                                   maxLength,
                       }) => null,
                       textInputAction: TextInputAction.send,
+                      onEditingComplete: () {},
                       onSubmitted: (_) => onSend(),
                       style: const TextStyle(
                         color: Colors.white,
@@ -4531,14 +4537,16 @@ class _ComposerIcon extends StatelessWidget {
   const _ComposerIcon({required this.icon, required this.color, required this.label, required this.onTap});
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 38,
-    height: 38,
-    child: IconButton(
-      tooltip: label,
-      padding: EdgeInsets.zero,
-      onPressed: () => onTap(label),
-      icon: Icon(icon, color: color, size: 22),
-    ),
+    width: 38, height: 40,
+    child: Tooltip(message: label, child: InkWell(
+      borderRadius: BorderRadius.circular(12), onTap: () => onTap(label),
+      child: Container(margin: const EdgeInsets.all(2), decoration: BoxDecoration(
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF805221), Color(0xFF38200F), Color(0xFF1C1009)]),
+        borderRadius: BorderRadius.circular(11), border: Border.all(color: const Color(0xFFE8B85E), width: 1.2),
+        boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 3, offset: Offset(1, 2))]),
+        child: Icon(icon, color: color == Colors.white ? const Color(0xFFFFD479) : color, size: 22),
+      ),
+    )),
   );
 }
 
