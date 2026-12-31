@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'room_music_service.dart';
+import 'room_local_music_page.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -3103,62 +3104,12 @@ class _RoomMusicPageState extends State<_RoomMusicPage> {
   setState(() => busy = true);
 
   try {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.audio,
-      allowMultiple: true,
-      withData: false,
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const RoomLocalMusicPage(),
+      ),
     );
-
-    if (result == null) return;
-
-    final directory = await getApplicationDocumentsDirectory();
-
-    final musicDir = Directory(
-      '${directory.path}/hapi_room_music',
-    );
-
-    await musicDir.create(recursive: true);
-
-    int added = 0;
-
-    for (final file in result.files) {
-      final path = file.path;
-
-      if (path == null || path.isEmpty) continue;
-
-      final source = File(path);
-
-      if (!await source.exists()) continue;
-
-      final id =
-          '${DateTime.now().microsecondsSinceEpoch}_$added';
-
-      final extension = file.extension ?? 'mp3';
-
-      final destination =
-          '${musicDir.path}/$id.$extension';
-
-      await source.copy(destination);
-
-      await music.addSong(
-        RoomMusicSong(
-          id: id,
-          title: file.name,
-          artist: 'Phone Music',
-          path: destination,
-        ),
-      );
-
-      added++;
-    }
-
-    if (!mounted) return;
-
-    message('$added songs added');
-  } catch (e) {
-    if (mounted) {
-      message('Music error: $e');
-    }
   } finally {
     if (mounted) {
       setState(() => busy = false);
