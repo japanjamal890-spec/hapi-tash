@@ -132,52 +132,31 @@ class RoomMusicService {
 
   Future<bool> requestMusicPermission() async {
     try {
-      if (!Platform.isAndroid) {
-        return await _audioQuery.permissionsRequest();
-      }
+      // Always request permission through the music plugin.
+      final bool granted =
+          await _audioQuery.permissionsRequest();
 
-      final audioStatus = await Permission.audio.status;
+      debugPrint('Music plugin permission: $granted');
 
-      debugPrint('Audio permission status: $audioStatus');
-
-      if (audioStatus.isGranted) {
+      if (granted) {
         return true;
       }
 
-      try {
-        final queryPermission =
-            await _audioQuery.permissionsStatus();
+      // Android permission fallback.
+      if (Platform.isAndroid) {
+        final audio = await Permission.audio.request();
 
-        if (queryPermission) {
+        debugPrint('Android audio permission: $audio');
+
+        if (audio.isGranted) {
           return true;
         }
-      } catch (error) {
-        debugPrint('Audio query permission check: $error');
-      }
 
-      final result = await Permission.audio.request();
+        final storage = await Permission.storage.request();
 
-      debugPrint('Audio permission request: $result');
-
-      if (result.isGranted) {
-        return true;
-      }
-
-      try {
-        final queryResult =
-            await _audioQuery.permissionsRequest();
-
-        if (queryResult) {
+        if (storage.isGranted) {
           return true;
         }
-      } catch (error) {
-        debugPrint('Audio query permission request: $error');
-      }
-
-      final storageStatus = await Permission.storage.status;
-
-      if (storageStatus.isGranted) {
-        return true;
       }
 
       return false;
@@ -194,7 +173,9 @@ class RoomMusicService {
       final permission = await requestMusicPermission();
 
       if (!permission) {
-        throw Exception('Music library permission denied.');
+        throw Exception(
+          'Music permission denied. Allow music access in Settings.',
+        );
       }
 
       final List<SongModel> result =
@@ -283,7 +264,7 @@ class RoomMusicService {
     songs.value = updated;
     await _saveSongs();
 
-    // Remove from the app list only.
+    // Remove from Hapi Tash only.
     // Never delete the original phone audio file.
   }
 
