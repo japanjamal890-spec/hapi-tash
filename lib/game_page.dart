@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 class HapiGamePage extends StatelessWidget {
   const HapiGamePage({super.key});
 
+  static const double _visibleImageFraction = 0.89;
+
   void openGame(BuildContext context, String name) {
     Navigator.push(
       context,
@@ -56,24 +58,14 @@ class HapiGamePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const imageRatio = 1003 / 1568;
-
     return Scaffold(
-      backgroundColor: const Color(0xFF00532E),
+      backgroundColor: const Color(0xFF061B3A),
       body: SafeArea(
         bottom: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
             final height = constraints.maxHeight;
-
-            double imageWidth = width;
-            double imageHeight = width / imageRatio;
-
-            if (imageHeight > height) {
-              imageHeight = height;
-              imageWidth = height * imageRatio;
-            }
 
             Widget gameArea(
               String name,
@@ -83,10 +75,10 @@ class HapiGamePage extends StatelessWidget {
               double h,
             ) {
               return Positioned(
-                left: imageWidth * x,
-                top: imageHeight * y,
-                width: imageWidth * w,
-                height: imageHeight * h,
+                left: width * x,
+                top: height * y / _visibleImageFraction,
+                width: width * w,
+                height: height * h / _visibleImageFraction,
                 child: Semantics(
                   button: true,
                   label: name,
@@ -101,16 +93,21 @@ class HapiGamePage extends StatelessWidget {
               );
             }
 
-            return Center(
-              child: SizedBox(
-                width: imageWidth,
-                height: imageHeight,
+            return SizedBox(
+              width: width,
+              height: height,
+              child: ClipRect(
                 child: Stack(
                   children: [
-                    Positioned.fill(
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      width: width,
+                      height: height / _visibleImageFraction,
                       child: Image.asset(
                         'assets/game/game_background.png',
                         fit: BoxFit.fill,
+                        alignment: Alignment.topCenter,
                       ),
                     ),
 
