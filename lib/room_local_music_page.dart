@@ -1,3 +1,4 @@
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -32,6 +33,8 @@ class _RoomLocalMusicPageState
     });
 
     try {
+      await music.initialize();
+
       final songs = await music.scanPhoneSongs();
       final Map<String, List<RoomMusicSong>> result = {};
 
@@ -88,7 +91,7 @@ class _RoomLocalMusicPageState
         title: const Text('Local Upload'),
         actions: [
           IconButton(
-            onPressed: loadFolders,
+            onPressed: loading ? null : loadFolders,
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -154,7 +157,7 @@ class _RoomLocalMusicPageState
   }
 }
 
-class LocalFolderSongsPage extends StatelessWidget {
+class LocalFolderSongsPage extends StatefulWidget {
   final String name;
   final List<RoomMusicSong> songs;
 
@@ -165,62 +168,197 @@ class LocalFolderSongsPage extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final music = RoomMusicService.instance;
+  State<LocalFolderSongsPage> createState() =>
+      _LocalFolderSongsPageState();
+}
 
+class _LocalFolderSongsPageState
+    extends State<LocalFolderSongsPage> {
+  final music = RoomMusicService.instance;
+  bool adding = false;
+
+  bool isAdded(RoomMusicSong song) {
+    return music.songs.value.any(
+      (item) => item.path == song.path,
+    );
+  }
+
+  Future<void> addSingleSong(RoomMusicSong song) async {
+    if (adding || isAdded(song)) return;
+
+    setState(() => adding = true);
+
+    try {
+      await music.addSong(song);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Song added to My Music'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Add failed: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => adding = false);
+      }
+    }
+  }
+
+  Future<void> addAllSongs() async {
+    if (adding) return;
+
+    setState(() => adding = true);
+
+    int added = 0;
+
+    try {
+      for (final song in widget.songs) {
+        if (!isAdded(song)) {
+          await music.addSong(song);
+          added++;
+        }
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            added == 0
+                ? 'All songs already added'
+                : '$added songs added to My Music',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Add failed: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => adding = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF061747),
       appBar: AppBar(
         backgroundColor: const Color(0xFF075B9F),
         foregroundColor: Colors.white,
-        title: Text(name),
+        title: Text(widget.name),
       ),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(12),
-        itemCount: songs.length,
-        itemBuilder: (context, index) {
-          final song = songs[index];
-
-          return Card(
-            color: const Color(0xFF173F86),
-            child: ListTile(
-              leading: const Icon(
-                Icons.music_note,
-                color: Colors.white,
-              ),
-              title: Text(
-                song.title,
-                style: const TextStyle(
-                  color: Colors.white,
+      body: ValueListenableBuilder<List<RoomMusicSong>>(
+        valueListenable: music.songs,
+        builder: (context, savedSongs, child) {
+          final allAdded = widget.songs.isNotEmpty &&
+              widget.songs.every(
+                (song) => savedSongs.any(
+                  (item) => item.path == song.path,
                 ),
-              ),
-              subtitle: Text(
-                song.artist,
-                style: const TextStyle(
-                  color: Colors.white70,
-                ),
-              ),
-              trailing: IconButton(
-                icon: const Icon(
-                  Icons.add_circle,
-                  color: Colors.white,
-                ),
-                onPressed: () async {
-                  await music.addSong(song);
+              );
 
-                  if (!context.mounted) return;
-
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Song added to My Music',
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: allAdded
+                          ? Colors.green
+                          : const Color(0xFF075B9F),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 14,
                       ),
                     ),
-                  );
-                },
+                    onPressed: adding ||
+                            allAdded ||
+                            widget.songs.isEmpty
+                        ? null
+                        : addAllSongs,
+                    icon: Icon(
+                      allAdded
+                          ? Icons.check_circle
+                          : Icons.library_add,
+                    ),
+                    label: Text(
+                      adding
+                          ? 'Adding...'
+                          : allAdded
+                              ? 'All Added'
+                              : 'Add All Songs',
+                    ),
+                  ),
+                ),
               ),
-            ),
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: widget.songs.length,
+                  itemBuilder: (context, index) {
+                    final song = widget.songs[index];
+
+                    final added = savedSongs.any(
+                      (item) => item.path == song.path,
+                    );
+
+                    return Card(
+                      color: const Color(0xFF173F86),
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.music_note,
+                          color: Colors.white,
+                        ),
+                        title: Text(
+                          song.title,
+                          style: const TextStyle(
+                            color: Colors.white,
+                          ),
+                        ),
+                        subtitle: Text(
+                          song.artist,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                          ),
+                        ),
+                        trailing: IconButton(
+                          tooltip: added
+                              ? 'Added'
+                              : 'Add Song',
+                          icon: Icon(
+                            added
+                                ? Icons.check_circle
+                                : Icons.add_circle,
+                            color: added
+                                ? Colors.greenAccent
+                                : Colors.white,
+                            size: 30,
+                          ),
+                          onPressed: added || adding
+                              ? null
+                              : () => addSingleSong(song),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           );
         },
       ),
