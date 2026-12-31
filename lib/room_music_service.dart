@@ -132,9 +132,27 @@ class RoomMusicService {
 
   Future<bool> requestMusicPermission() async {
     try {
-      // Always request permission through the music plugin.
-      final bool granted =
-          await _audioQuery.permissionsRequest();
+      if (Platform.isAndroid) {
+        final audioStatus = await Permission.audio.request();
+
+        debugPrint('Audio permission: $audioStatus');
+
+        if (!audioStatus.isGranted) {
+          final storageStatus =
+              await Permission.storage.request();
+
+          if (!storageStatus.isGranted) {
+            return false;
+          }
+        }
+
+        // Required by the current Android music query plugin.
+        final imageStatus = await Permission.photos.request();
+
+        debugPrint('Images permission: $imageStatus');
+      }
+
+      final granted = await _audioQuery.permissionsRequest();
 
       debugPrint('Music plugin permission: $granted');
 
@@ -142,24 +160,7 @@ class RoomMusicService {
         return true;
       }
 
-      // Android permission fallback.
-      if (Platform.isAndroid) {
-        final audio = await Permission.audio.request();
-
-        debugPrint('Android audio permission: $audio');
-
-        if (audio.isGranted) {
-          return true;
-        }
-
-        final storage = await Permission.storage.request();
-
-        if (storage.isGranted) {
-          return true;
-        }
-      }
-
-      return false;
+      return await _audioQuery.permissionsStatus();
     } catch (error) {
       debugPrint('Music permission error: $error');
       return false;
@@ -174,7 +175,9 @@ class RoomMusicService {
 
       if (!permission) {
         throw Exception(
-          'Music permission denied. Allow music access in Settings.',
+          'Music library permission required. '
+          'Allow Music and Audio and Photos permissions '
+          'in app settings.',
         );
       }
 
@@ -218,6 +221,9 @@ class RoomMusicService {
       debugPrint('Phone songs found: ${found.length}');
 
       return found;
+    } catch (error) {
+      debugPrint('Music scan error: $error');
+      rethrow;
     } finally {
       loading.value = false;
     }
