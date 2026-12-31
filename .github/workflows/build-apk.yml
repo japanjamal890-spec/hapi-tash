@@ -44,6 +44,7 @@ jobs:
 
           permissions = [
               "android.permission.READ_MEDIA_AUDIO",
+              "android.permission.READ_MEDIA_IMAGES",
               "android.permission.WAKE_LOCK",
               "android.permission.FOREGROUND_SERVICE",
               "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
@@ -232,18 +233,13 @@ jobs:
           import json
 
           config = Path(".dart_tool/package_config.json").resolve()
-
           data = json.loads(config.read_text())
-
-          found = False
 
           for package in data.get("packages", []):
               name = package.get("name", "")
 
               if "on_audio_query" not in name:
                   continue
-
-              found = True
 
               uri = package.get("rootUri", "")
               parsed = urlparse(uri)
@@ -259,7 +255,6 @@ jobs:
               android = root / "android"
 
               if not android.exists():
-                  print("No Android source in this package.")
                   continue
 
               for path in android.rglob("*"):
@@ -274,6 +269,7 @@ jobs:
                       if any(term in line for term in (
                           "MissingPermissions",
                           "READ_MEDIA_AUDIO",
+                          "READ_MEDIA_IMAGES",
                           "READ_EXTERNAL_STORAGE",
                           "WRITE_EXTERNAL_STORAGE",
                           "permissionsRequest"
@@ -285,9 +281,6 @@ jobs:
                               min(len(lines), i + 4)
                           ):
                               print(f"{j + 1}: {lines[j]}")
-
-          if not found:
-              print("Audio query package not found in package config.")
 
           print("\n---- Android Manifest ----")
           print(
