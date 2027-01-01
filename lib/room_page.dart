@@ -5287,12 +5287,16 @@ class _CrewClubImagePage extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.asset(
-              'assets/crew_club/crew_club.png',
-              fit: BoxFit.fill,
-              errorBuilder: (_, __, ___) => const Center(
-                child: Text('Crew Club image not found',
-                    style: TextStyle(color: Colors.white)),
+            Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: Image.asset(
+                'assets/crew_club/crew_club.png',
+                fit: BoxFit.contain,
+                alignment: Alignment.topCenter,
+                errorBuilder: (_, __, ___) => const Center(
+                  child: Text('Crew Club image not found',
+                      style: TextStyle(color: Colors.white)),
+                ),
               ),
             ),
             Positioned(
