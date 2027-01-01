@@ -43,6 +43,7 @@ flutter:
     - assets/cards/
     - assets/ornaments/
     - assets/themes/
+    - assets/entries/
     - assets/room/royal_palace.png
     - assets/game/game_background.png
     - assets/wallet/wallet_background.png
