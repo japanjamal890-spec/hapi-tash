@@ -2855,7 +2855,10 @@ void _showSettings() {
                         decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(colors: [Color(0xFF21D9FF), Color(0xFF0878F9)]), border: Border.all(color: Colors.white70, width: 1.2), boxShadow: const [BoxShadow(color: Color(0x8835C9E8), blurRadius: 9)]),
                         child: const Icon(Icons.person_rounded, color: Colors.white, size: 23))
                     else if (isMember)
-                      Container(
+                      InkWell(
+                        onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const _CrewClubImagePage())),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
                         width: 48, height: 40, alignment: Alignment.center,
                         decoration: BoxDecoration(
                           gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFFF1B0), Color(0xFFE5A928), Color(0xFF805015)]),
@@ -2864,6 +2867,7 @@ void _showSettings() {
                           boxShadow: const [BoxShadow(color: Color(0xAAE7A52D), blurRadius: 8), BoxShadow(color: Color(0x99000000), blurRadius: 4, offset: Offset(1, 3))],
                         ),
                         child: const Text('1', style: TextStyle(color: Color(0xFF4B2905), fontSize: 22, fontWeight: FontWeight.w900)),
+                        ),
                       )
                     else
                       InkWell(onTap: _joining ? null : _joinRoom, borderRadius: BorderRadius.circular(28),
@@ -5268,5 +5272,45 @@ class _RoomControlPageState extends State<_RoomControlPage> {
     }
     try { await call('action', {'action': action, 'userUid': uid, if (seat != null) 'seatNo': seat}); notice('Action saved'); }
     catch (e) { notice(e); }
+  }
+}
+
+
+class _CrewClubImagePage extends StatelessWidget {
+  const _CrewClubImagePage();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF075B9F),
+      body: SafeArea(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.asset(
+              'assets/crew_club/crew_club.png',
+              fit: BoxFit.fill,
+              errorBuilder: (_, __, ___) => const Center(
+                child: Text('Crew Club image not found',
+                    style: TextStyle(color: Colors.white)),
+              ),
+            ),
+            Positioned(
+              top: 8,
+              left: 8,
+              child: Material(
+                color: const Color(0xAA064A96),
+                shape: const CircleBorder(),
+                child: IconButton(
+                  tooltip: 'Back',
+                  icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
