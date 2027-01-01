@@ -2228,7 +2228,7 @@ String _stringValue(
                 _ProfileMenuTile(icon: Icons.crop_portrait_rounded, title: 'Frame', subtitle: 'Profile picture frames', onTap: () => _openCollection('Frame')),
                 _ProfileMenuTile(icon: Icons.palette_rounded, title: 'Themes', subtitle: 'Personalise your profile', onTap: () => _openCollection('Themes')),
                 _ProfileMenuTile(icon: Icons.auto_awesome_rounded, title: 'Ornament', subtitle: 'Decorative profile effects', onTap: () => _openCollection('Ornament')),
-                _ProfileMenuTile(icon: Icons.login_rounded, title: 'Entry', subtitle: 'Room entry effects', onTap: () => _comingSoon(context, 'Entry')),
+                _ProfileMenuTile(icon: Icons.login_rounded, title: 'Entry', subtitle: 'Room entry effects', onTap: () => _openCollection('Entry')),
                 _ProfileMenuTile(icon: Icons.account_balance_wallet_rounded, title: 'My Wallet', subtitle: 'Wallet overview', onTap: () => _comingSoon(context, 'My Wallet')),
                 const SizedBox(height: 12),
                 _sectionHeading('BADGES'),
@@ -5100,7 +5100,13 @@ class HapiCollectionPage extends StatelessWidget {
     'Electric Sparks', 'Obsidian Spikes', 'Enchanted Runes', 'Titan Crest',
   ];
 
-  List<String> get _names => section == 'Card' ? _cards : section == 'Frame' ? _frames : section == 'Themes' ? _themes : _ornaments;
+  static const List<String> _entries = [
+    'Royal Stallion', 'Golden Phantom', 'Lion Emperor', 'Tiger Fury',
+    'Dragon Inferno', 'Thunder Bear', 'Lioness Queen', 'Sky Legend',
+    'Shadow Rider', 'Imperial King',
+  ];
+
+  List<String> get _names => section == 'Card' ? _cards : section == 'Frame' ? _frames : section == 'Themes' ? _themes : section == 'Entry' ? _entries : _ornaments;
 
   Widget _preview(String name, {bool large = false}) {
     final index = _names.indexOf(name);
@@ -5112,6 +5118,36 @@ class HapiCollectionPage extends StatelessWidget {
 
 final isCard = section == 'Card';
 final isOrnament = section == 'Ornament';
+
+if (section == 'Entry') {
+  const entryIcons = [
+    Icons.pets_rounded, Icons.directions_car_rounded,
+    Icons.pets_rounded, Icons.pets_rounded,
+    Icons.local_fire_department_rounded, Icons.pets_rounded,
+    Icons.pets_rounded, Icons.flight_rounded,
+    Icons.two_wheeler_rounded, Icons.workspace_premium_rounded,
+  ];
+  return AspectRatio(
+    aspectRatio: .76,
+    child: Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFFFC94D), width: 2),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF54300D), Color(0xFF1D1107), Color(0xFF080604)],
+        ),
+      ),
+      child: Center(child: Icon(
+        entryIcons[index < 0 ? 0 : index],
+        size: large ? 90 : 48,
+        color: const Color(0xFFFFD36A),
+      )),
+    ),
+  );
+}
+
 
 if (isTheme) {
   return AspectRatio(
@@ -5401,10 +5437,10 @@ Future<void> _save() async {
                   ? 180
                   : widget.section == 'Ornament'
                       ? 170
-                      : widget.section == 'Themes'
+                      : widget.section == 'Themes' || widget.section == 'Entry'
                           ? 300
                           : 140,
-              width: widget.section == 'Card' || widget.section == 'Themes'
+              width: widget.section == 'Card' || widget.section == 'Themes' || widget.section == 'Entry'
                   ? double.infinity
                   : widget.section == 'Ornament'
                       ? 220
@@ -5429,7 +5465,7 @@ Future<void> _save() async {
           padding: const EdgeInsets.all(12),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns, crossAxisSpacing: 10, mainAxisSpacing: 12,
-            childAspectRatio: widget.section == 'Themes' ? .76 : widget.section == 'Card' ? 1.12 : widget.section == 'Frame' ? .76 : .88,
+            childAspectRatio: widget.section == 'Entry' ? .65 : widget.section == 'Themes' ? .76 : widget.section == 'Card' ? 1.12 : widget.section == 'Frame' ? .76 : .88,
           ),
           itemCount: collection._names.length,
           itemBuilder: (context, index) {
