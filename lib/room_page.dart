@@ -1659,7 +1659,7 @@ Future<void> _closeRoomLive() async {
     _joinBannerTimer = Timer(
   Duration(
     milliseconds: next['entry'] == 'Royal Stallion'
-        ? 16000
+        ? 60000
         : 4600,
   ),
   _showNextJoinBanner,
@@ -2997,12 +2997,14 @@ void _showSettings() {
               ]),
             )),
               if (_activeJoinedVisitor != null)
-                Positioned(
-                  top: 4, left: 6, right: 6,
+                Positioned.fill(
                   child: IgnorePointer(
                     child: _RoyalStallionRoomEntry(
                       key: ValueKey('${_activeJoinedVisitor!['user_uid']}_${_activeJoinedVisitor!['entry']}'),
                       member: _activeJoinedVisitor!,
+                      onFinished: () {
+                        if (mounted) _showNextJoinBanner();
+                      },
                     ),
                   ),
                 ),
@@ -5227,7 +5229,8 @@ class _CrewClubImagePage extends StatelessWidget {
 
 class _RoyalStallionRoomEntry extends StatefulWidget {
   final Map<String, dynamic> member;
-  const _RoyalStallionRoomEntry({super.key, required this.member});
+  final VoidCallback? onFinished;
+  const _RoyalStallionRoomEntry({super.key, required this.member, this.onFinished});
 
   @override
   State<_RoyalStallionRoomEntry> createState() => _RoyalStallionRoomEntryState();
@@ -5257,12 +5260,21 @@ class _RoyalStallionRoomEntryState extends State<_RoyalStallionRoomEntry> {
       await video.setVolume(1.0);
       if (!mounted) return;
       setState(() => _ready = true);
+      video.addListener(_onVideoUpdate);
       await video.play();
     } catch (_) {}
   }
 
+  void _onVideoUpdate() {
+    final video = _video;
+    if (video != null && video.value.isCompleted && mounted) {
+      widget.onFinished?.call();
+    }
+  }
+
   @override
   void dispose() {
+    _video?.removeListener(_onVideoUpdate);
     _video?.dispose();
     super.dispose();
   }
@@ -5271,16 +5283,22 @@ class _RoyalStallionRoomEntryState extends State<_RoyalStallionRoomEntry> {
   Widget build(BuildContext context) {
     final name = (widget.member['name'] ?? widget.member['display_name'] ??
         widget.member['user_name'] ?? 'A user').toString();
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 450),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, child) => Opacity(
-        opacity: value,
-        child: Transform.translate(offset: Offset(-30 * (1 - value), 0), child: child),
-      ),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(
+    return LayoutBuilder(builder: (context, constraints) {
+      return Stack(fit: StackFit.expand, children: [
+        if (_horse && _ready && _video != null)
+          Positioned.fill(child: ClipRect(child: FittedBox(
+            fit: BoxFit.cover,
+            child: SizedBox(width: _video!.value.size.width,
+              height: _video!.value.size.height, child: VideoPlayer(_video!)),
+          ))),
+        Positioned(left: 8, right: 8, bottom: 12,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 450),
+            curve: Curves.easeOutCubic,
+            builder: (context, value, child) => Opacity(opacity: value,
+              child: Transform.translate(offset: Offset(-30 * (1 - value), 0), child: child)),
+            child: Container(
           height: 52,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
@@ -5298,22 +5316,9 @@ class _RoyalStallionRoomEntryState extends State<_RoyalStallionRoomEntry> {
             const Icon(Icons.auto_awesome, color: Color(0xFFFFE19A), size: 24),
           ]),
         ),
-        if (_horse && _ready && _video != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: SizedBox(
-                width: double.infinity, height: 200,
-                child: FittedBox(
-                  fit: BoxFit.cover,
-                  child: SizedBox(width: _video!.value.size.width,
-                    height: _video!.value.size.height, child: VideoPlayer(_video!)),
-                ),
-              ),
-            ),
           ),
-      ]),
-    );
+        ),
+      ]);
+    });
   }
 }
