@@ -1658,9 +1658,7 @@ Future<void> _closeRoomLive() async {
     // Keep the arrival visible long enough to read before moving to the next.
     _joinBannerTimer = Timer(
   Duration(
-    milliseconds: next['entry'] == 'Royal Stallion'
-        ? 60000
-        : 4600,
+    milliseconds: 8000,
   ),
   _showNextJoinBanner,
 );
@@ -5256,11 +5254,10 @@ class _RoyalStallionRoomEntryState extends State<_RoyalStallionRoomEntry> {
     try {
       await video.initialize();
       if (!mounted) return;
-      await video.setLooping(false);
+      await video.setLooping(true);
       await video.setVolume(1.0);
       if (!mounted) return;
       setState(() => _ready = true);
-      video.addListener(_onVideoUpdate);
       await video.play();
     } catch (_) {}
   }
@@ -5274,7 +5271,6 @@ class _RoyalStallionRoomEntryState extends State<_RoyalStallionRoomEntry> {
 
   @override
   void dispose() {
-    _video?.removeListener(_onVideoUpdate);
     _video?.dispose();
     super.dispose();
   }
