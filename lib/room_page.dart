@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'room_music_service.dart';
 import 'room_local_music_page.dart';
-
+import 'package:video_player/video_player.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
@@ -5330,9 +5330,9 @@ class _CrewClubImagePage extends StatelessWidget {
       ),
     );
   }
+}
 
-
-  class _RoyalStallionRoomEntry extends StatefulWidget {
+class _RoyalStallionRoomEntry extends StatefulWidget {
   final Map<String, dynamic> member;
 
   const _RoyalStallionRoomEntry({
