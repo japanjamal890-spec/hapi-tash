@@ -5121,9 +5121,12 @@ final isCard = section == 'Card';
 final isOrnament = section == 'Ornament';
 
 if (section == 'Entry') {
-  if (name == 'Royal Stallion' && large) {
-    return const RoyalStallionPreview();
-  }
+  if (name == 'Royal Stallion') {
+  return ClipRRect(
+    borderRadius: BorderRadius.circular(16),
+    child: const RoyalStallionPreview(),
+  );
+}
 
   const entryIcons = [
     Icons.pets_rounded, Icons.directions_car_rounded,
