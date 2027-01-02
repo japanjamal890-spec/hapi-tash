@@ -21,6 +21,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:http/http.dart' as http;
+import 'package:video_player/video_player.dart';
 import 'dart:convert';
 
 
@@ -5120,6 +5121,10 @@ final isCard = section == 'Card';
 final isOrnament = section == 'Ornament';
 
 if (section == 'Entry') {
+  if (name == 'Royal Stallion' && large) {
+    return const RoyalStallionPreview();
+  }
+
   const entryIcons = [
     Icons.pets_rounded, Icons.directions_car_rounded,
     Icons.pets_rounded, Icons.pets_rounded,
@@ -5127,23 +5132,33 @@ if (section == 'Entry') {
     Icons.pets_rounded, Icons.flight_rounded,
     Icons.two_wheeler_rounded, Icons.workspace_premium_rounded,
   ];
+
   return AspectRatio(
     aspectRatio: .76,
     child: Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFFFC94D), width: 2),
+        border: Border.all(
+          color: const Color(0xFFFFC94D),
+          width: 2,
+        ),
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF54300D), Color(0xFF1D1107), Color(0xFF080604)],
+          colors: [
+            Color(0xFF54300D),
+            Color(0xFF1D1107),
+            Color(0xFF080604),
+          ],
         ),
       ),
-      child: Center(child: Icon(
-        entryIcons[index < 0 ? 0 : index],
-        size: large ? 90 : 48,
-        color: const Color(0xFFFFD36A),
-      )),
+      child: Center(
+        child: Icon(
+          entryIcons[index < 0 ? 0 : index],
+          size: large ? 90 : 48,
+          color: const Color(0xFFFFD36A),
+        ),
+      ),
     ),
   );
 }
@@ -5493,3 +5508,81 @@ Future<void> _save() async {
     );
   }
 }
+
+
+class RoyalStallionPreview extends StatefulWidget {
+  const RoyalStallionPreview({super.key});
+
+  @override
+  State<RoyalStallionPreview> createState() =>
+      _RoyalStallionPreviewState();
+}
+
+class _RoyalStallionPreviewState
+    extends State<RoyalStallionPreview> {
+  late final VideoPlayerController _controller;
+  bool _ready = false;
+  bool _error = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _controller = VideoPlayerController.asset(
+      'assets/entries/royal_stallion.mp4',
+    );
+
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      await _controller.initialize();
+
+      if (!mounted) return;
+
+      await _controller.setLooping(true);
+      await _controller.setVolume(1.0);
+
+      if (!mounted) return;
+
+      setState(() => _ready = true);
+      await _controller.play();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = true);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        color: Colors.black,
+        alignment: Alignment.center,
+        child: _error
+            ? const Text(
+                'Video unavailable',
+                style: TextStyle(color: Colors.white),
+              )
+            : !_ready
+                ? const CircularProgressIndicator(
+                    color: Color(0xFFFFC94D),
+                  )
+                : AspectRatio(
+                    aspectRatio: _controller.value.aspectRatio,
+                    child: VideoPlayer(_controller),
+                  ),
+      ),
+    );
+  }
+}
+
