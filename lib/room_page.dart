@@ -1656,9 +1656,16 @@ Future<void> _closeRoomLive() async {
     // appear immediately even on a slow or unavailable image connection.
     setState(() => _activeJoinedVisitor = next);
     // Keep the arrival visible long enough to read before moving to the next.
-    _joinBannerTimer = Timer(const Duration(milliseconds: 4600), _showNextJoinBanner);
+    _joinBannerTimer = Timer(
+  Duration(
+    milliseconds: next['entry'] == 'Royal Stallion'
+        ? 12000
+        : 4600,
+  ),
+  _showNextJoinBanner,
+);
   }
-
+  
   Future<void> _loadMyProfile() async {
     try {
       final profileResult = await FriendApi.getMyProfile();
@@ -5407,7 +5414,7 @@ class _RoyalStallionRoomEntryState
           Positioned(
             left: 16,
             right: 16,
-            bottom: 80,
+            top: 100,
             child: Row(
               children: [
                 _MemberAvatar(
