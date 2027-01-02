@@ -5453,4 +5453,3 @@ class _RoyalStallionRoomEntryState
     );
   }
 }
-}
