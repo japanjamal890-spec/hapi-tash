@@ -2959,17 +2959,8 @@ void _showSettings() {
                 ])),
               ],
             )),
-            if (_activeJoinedVisitor != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                child: IgnorePointer(
-                  child: _RoyalStallionRoomEntry(
-                    key: ValueKey('${_activeJoinedVisitor!['user_uid']}_${_activeJoinedVisitor!['entry']}'),
-                    member: _activeJoinedVisitor!,
-                  ),
-                ),
-              ),
-            Expanded(child: SingleChildScrollView(
+            Expanded(child: Stack(children: [
+              Positioned.fill(child: SingleChildScrollView(
               controller: _roomContentScroll,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
               padding: EdgeInsets.only(bottom: 190 + keyboardInset),
@@ -3005,6 +2996,17 @@ void _showSettings() {
             ),
               ]),
             )),
+              if (_activeJoinedVisitor != null)
+                Positioned(
+                  top: 4, left: 6, right: 6,
+                  child: IgnorePointer(
+                    child: _RoyalStallionRoomEntry(
+                      key: ValueKey('${_activeJoinedVisitor!['user_uid']}_${_activeJoinedVisitor!['entry']}'),
+                      member: _activeJoinedVisitor!,
+                    ),
+                  ),
+                ),
+            ])),
           ]),
           Positioned(left: 0, right: 0, bottom: keyboardInset, child: _RoomComposer(
             controller: _chatController, focusNode: _chatFocus, replyTo: _replyTo, onSend: _sendRoomMessage,
@@ -5269,57 +5271,49 @@ class _RoyalStallionRoomEntryState extends State<_RoyalStallionRoomEntry> {
   Widget build(BuildContext context) {
     final name = (widget.member['name'] ?? widget.member['display_name'] ??
         widget.member['user_name'] ?? 'A user').toString();
-    final id = (widget.member['public_id'] ?? '').toString();
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 420),
+      duration: const Duration(milliseconds: 450),
       curve: Curves.easeOutCubic,
       builder: (context, value, child) => Opacity(
         opacity: value,
-        child: Transform.translate(offset: Offset(-24 * (1 - value), 0), child: child),
+        child: Transform.translate(offset: Offset(-30 * (1 - value), 0), child: child),
       ),
-      child: Container(
-        height: _horse ? 94 : 58,
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [Color(0xFF21150D), Color(0xFF65421C), Color(0xFF24170F)]),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE9B75D), width: 1.5),
-          boxShadow: const [BoxShadow(color: Color(0x667B4C19), blurRadius: 8)],
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          height: 52,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [Color(0xFF542A0C), Color(0xFFE8A82E), Color(0xFF62320E)]),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: const Color(0xFFFFDC83), width: 2),
+            boxShadow: const [BoxShadow(color: Color(0xCCFFB329), blurRadius: 12)],
+          ),
+          child: Row(children: [
+            _MemberAvatar(member: widget.member, radius: 18),
+            const SizedBox(width: 8),
+            Expanded(child: Text('$name is coming', maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900,
+                shadows: [Shadow(color: Colors.black, blurRadius: 4)]))),
+            const Icon(Icons.auto_awesome, color: Color(0xFFFFE19A), size: 24),
+          ]),
         ),
-        child: Row(children: [
-          if (_horse && _ready && _video != null) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
+        if (_horse && _ready && _video != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
               child: SizedBox(
-                width: 68, height: 82,
+                width: double.infinity, height: 200,
                 child: FittedBox(
                   fit: BoxFit.cover,
-                  child: SizedBox(
-                    width: _video!.value.size.width,
-                    height: _video!.value.size.height,
-                    child: VideoPlayer(_video!),
-                  ),
+                  child: SizedBox(width: _video!.value.size.width,
+                    height: _video!.value.size.height, child: VideoPlayer(_video!)),
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-          ],
-          _MemberAvatar(member: widget.member, radius: 20),
-          const SizedBox(width: 8),
-          Expanded(child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFFFD98A), fontSize: 15, fontWeight: FontWeight.w900)),
-              Text(id.isEmpty ? 'is coming' : 'ID: $id • is coming',
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
-            ],
-          )),
-        ]),
-      ),
+          ),
+      ]),
     );
   }
 }
