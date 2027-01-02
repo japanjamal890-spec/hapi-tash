@@ -2991,11 +2991,12 @@ void _showSettings() {
           ]),
           // A floating arrival announcement travels from one screen edge
           // to the other above the room notice and below the microphone seats.
-          if (_activeJoinedVisitor != null)
-            Positioned(
-              top: 150,
-              left: 0,
-              right: 0,
+          if (_activeJoinedVisitor != null &&
+    _activeJoinedVisitor!['entry'] != 'Royal Stallion')
+  Positioned(
+    top: 150,
+    left: 0,
+    right: 0,
               child: IgnorePointer(
                 child: ClipRect(
                   child: TweenAnimationBuilder<double>(
@@ -3102,6 +3103,18 @@ builder: (context, value, child) {
                 ),
               ),
             ),
+          if (_activeJoinedVisitor != null &&
+    _activeJoinedVisitor!['entry'] == 'Royal Stallion')
+  Positioned.fill(
+    child: IgnorePointer(
+      child: _RoyalStallionRoomEntry(
+        key: ValueKey(
+          _activeJoinedVisitor!['user_uid'],
+        ),
+        member: _activeJoinedVisitor!,
+      ),
+    ),
+  ),
           Positioned(left: 0, right: 0, bottom: keyboardInset, child: _RoomComposer(
             controller: _chatController, focusNode: _chatFocus, replyTo: _replyTo, onSend: _sendRoomMessage,
             onCancelReply: () => setState(() => _replyTo = null),
@@ -5317,4 +5330,127 @@ class _CrewClubImagePage extends StatelessWidget {
       ),
     );
   }
+
+
+  class _RoyalStallionRoomEntry extends StatefulWidget {
+  final Map<String, dynamic> member;
+
+  const _RoyalStallionRoomEntry({
+    super.key,
+    required this.member,
+  });
+
+  @override
+  State<_RoyalStallionRoomEntry> createState() =>
+      _RoyalStallionRoomEntryState();
+}
+
+class _RoyalStallionRoomEntryState
+    extends State<_RoyalStallionRoomEntry> {
+  late final VideoPlayerController _video;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _video = VideoPlayerController.asset(
+      'assets/entries/royal_stallion.mp4',
+    );
+
+    _start();
+  }
+
+  Future<void> _start() async {
+    try {
+      await _video.initialize();
+      if (!mounted) return;
+
+      await _video.setLooping(false);
+      await _video.setVolume(1.0);
+
+      if (!mounted) return;
+      setState(() => _ready = true);
+
+      await _video.play();
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _video.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name =
+        widget.member['name']?.toString() ?? 'User';
+
+    final id =
+        widget.member['public_id']?.toString() ?? '';
+
+    return Material(
+      color: Colors.transparent,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (_ready)
+            FittedBox(
+              fit: BoxFit.cover,
+              child: SizedBox(
+                width: _video.value.size.width,
+                height: _video.value.size.height,
+                child: VideoPlayer(_video),
+              ),
+            ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 80,
+            child: Row(
+              children: [
+                _MemberAvatar(
+                  member: widget.member,
+                  radius: 28,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: const TextStyle(
+                          color: Colors.amber,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          shadows: [
+                            Shadow(
+                              color: Colors.black,
+                              blurRadius: 8,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        'ID: $id • is coming',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 }
