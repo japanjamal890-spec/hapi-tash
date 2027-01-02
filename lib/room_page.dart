@@ -1659,7 +1659,7 @@ Future<void> _closeRoomLive() async {
     _joinBannerTimer = Timer(
   Duration(
     milliseconds: next['entry'] == 'Royal Stallion'
-        ? 12000
+        ? 16000
         : 4600,
   ),
   _showNextJoinBanner,
@@ -2959,6 +2959,16 @@ void _showSettings() {
                 ])),
               ],
             )),
+            if (_activeJoinedVisitor != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                child: IgnorePointer(
+                  child: _RoyalStallionRoomEntry(
+                    key: ValueKey('${_activeJoinedVisitor!['user_uid']}_${_activeJoinedVisitor!['entry']}'),
+                    member: _activeJoinedVisitor!,
+                  ),
+                ),
+              ),
             Expanded(child: SingleChildScrollView(
               controller: _roomContentScroll,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
@@ -2996,132 +3006,6 @@ void _showSettings() {
               ]),
             )),
           ]),
-          // A floating arrival announcement travels from one screen edge
-          // to the other above the room notice and below the microphone seats.
-          if (_activeJoinedVisitor != null &&
-    _activeJoinedVisitor!['entry'] != 'Royal Stallion')
-  Positioned(
-    top: 150,
-    left: 0,
-    right: 0,
-              child: IgnorePointer(
-                child: ClipRect(
-                  child: TweenAnimationBuilder<double>(
-                    key: ValueKey<String>(
-                      (_activeJoinedVisitor!['user_uid'] ??
-                              _activeJoinedVisitor!['public_id'] ??
-                              _activeJoinedVisitor!['name'] ??
-                              '')
-                          .toString(),
-                    ),
-                    tween: Tween<double>(begin: 0.0, end: 1.0),
-duration: const Duration(milliseconds: 4600),
-curve: Curves.linear,
-builder: (context, value, child) {
-  final slide = value < 0.10
-      ? -0.55 + (value / 0.10) * 0.55
-      : value < 0.82
-          ? 0.0
-          : ((value - 0.82) / 0.18) * 1.25;
-  final opacity = value < 0.10
-      ? (value / 0.10).clamp(0.0, 1.0)
-      : value < 0.82
-          ? 1.0
-          : (1.0 - ((value - 0.82) / 0.18)).clamp(0.0, 1.0);
-  return Opacity(
-    opacity: opacity,
-    child: Transform.translate(
-      offset: Offset(slide * MediaQuery.of(context).size.width * 0.72, 0),
-      child: child,
-    ),
-  );
-},
-                    child: Center(
-                      child: Container(
-                        constraints: const BoxConstraints(maxWidth: 285),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 13,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xE610183B),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: const Color(0x886FE8FF),
-                            width: 1,
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x5524BFEA),
-                              blurRadius: 12,
-                              spreadRadius: 1,
-                            ),
-                            BoxShadow(
-                              color: Color(0xAA02091F),
-                              blurRadius: 8,
-                              offset: Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _MemberAvatar(
-                              member: _activeJoinedVisitor!,
-                              radius: 16,
-                            ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    (_activeJoinedVisitor!['name'] ?? _activeJoinedVisitor!['display_name'] ?? _activeJoinedVisitor!['user_name'] ?? 'A user')
-                                        .toString(),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                  Text(
-                                    ((_activeJoinedVisitor!['public_id'] ?? '').toString().trim().isEmpty
-                                        ? 'is coming'
-                                        : 'ID: ${(_activeJoinedVisitor!['public_id'] ?? '').toString()}  •  is coming'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Color(0xFF9BEAFF),
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          if (_activeJoinedVisitor != null &&
-    _activeJoinedVisitor!['entry'] == 'Royal Stallion')
-  Positioned.fill(
-    child: IgnorePointer(
-      child: _RoyalStallionRoomEntry(
-        key: ValueKey(
-          _activeJoinedVisitor!['user_uid'],
-        ),
-        member: _activeJoinedVisitor!,
-      ),
-    ),
-  ),
           Positioned(left: 0, right: 0, bottom: keyboardInset, child: _RoomComposer(
             controller: _chatController, focusNode: _chatFocus, replyTo: _replyTo, onSend: _sendRoomMessage,
             onCancelReply: () => setState(() => _replyTo = null),
@@ -5341,121 +5225,100 @@ class _CrewClubImagePage extends StatelessWidget {
 
 class _RoyalStallionRoomEntry extends StatefulWidget {
   final Map<String, dynamic> member;
-
-  const _RoyalStallionRoomEntry({
-    super.key,
-    required this.member,
-  });
+  const _RoyalStallionRoomEntry({super.key, required this.member});
 
   @override
-  State<_RoyalStallionRoomEntry> createState() =>
-      _RoyalStallionRoomEntryState();
+  State<_RoyalStallionRoomEntry> createState() => _RoyalStallionRoomEntryState();
 }
 
-class _RoyalStallionRoomEntryState
-    extends State<_RoyalStallionRoomEntry> {
-  late final VideoPlayerController _video;
+class _RoyalStallionRoomEntryState extends State<_RoyalStallionRoomEntry> {
+  VideoPlayerController? _video;
   bool _ready = false;
+  bool get _horse => widget.member['entry'] == 'Royal Stallion';
 
   @override
   void initState() {
     super.initState();
-
-    _video = VideoPlayerController.asset(
-      'assets/entries/royal_stallion.mp4',
-    );
-
-    _start();
+    if (_horse) {
+      _video = VideoPlayerController.asset('assets/entries/royal_stallion.mp4');
+      _start();
+    }
   }
 
   Future<void> _start() async {
+    final video = _video;
+    if (video == null) return;
     try {
-      await _video.initialize();
+      await video.initialize();
       if (!mounted) return;
-
-      await _video.setLooping(false);
-      await _video.setVolume(1.0);
-
+      await video.setLooping(false);
+      await video.setVolume(1.0);
       if (!mounted) return;
       setState(() => _ready = true);
-
-      await _video.play();
+      await video.play();
     } catch (_) {}
   }
 
   @override
   void dispose() {
-    _video.dispose();
+    _video?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final name =
-        widget.member['name']?.toString() ?? 'User';
-
-    final id =
-        widget.member['public_id']?.toString() ?? '';
-
-    return Material(
-      color: Colors.transparent,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (_ready)
-            FittedBox(
-              fit: BoxFit.cover,
+    final name = (widget.member['name'] ?? widget.member['display_name'] ??
+        widget.member['user_name'] ?? 'A user').toString();
+    final id = (widget.member['public_id'] ?? '').toString();
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) => Opacity(
+        opacity: value,
+        child: Transform.translate(offset: Offset(-24 * (1 - value), 0), child: child),
+      ),
+      child: Container(
+        height: _horse ? 94 : 58,
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [Color(0xFF21150D), Color(0xFF65421C), Color(0xFF24170F)]),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE9B75D), width: 1.5),
+          boxShadow: const [BoxShadow(color: Color(0x667B4C19), blurRadius: 8)],
+        ),
+        child: Row(children: [
+          if (_horse && _ready && _video != null) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
               child: SizedBox(
-                width: _video.value.size.width,
-                height: _video.value.size.height,
-                child: VideoPlayer(_video),
-              ),
-            ),
-          Positioned(
-            left: 16,
-            right: 16,
-            top: 100,
-            child: Row(
-              children: [
-                _MemberAvatar(
-                  member: widget.member,
-                  radius: 28,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        name,
-                        style: const TextStyle(
-                          color: Colors.amber,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          shadows: [
-                            Shadow(
-                              color: Colors.black,
-                              blurRadius: 8,
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        'ID: $id • is coming',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
+                width: 68, height: 82,
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  child: SizedBox(
+                    width: _video!.value.size.width,
+                    height: _video!.value.size.height,
+                    child: VideoPlayer(_video!),
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: 8),
+          ],
+          _MemberAvatar(member: widget.member, radius: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Color(0xFFFFD98A), fontSize: 15, fontWeight: FontWeight.w900)),
+              Text(id.isEmpty ? 'is coming' : 'ID: $id • is coming',
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+            ],
+          )),
+        ]),
       ),
     );
   }
